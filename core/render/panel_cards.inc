@@ -708,8 +708,9 @@ void drawLinkAudio(const Pen& pen, double x, double y, const WidgetContext& ctx)
         const double dbm = f(ctx, kNetSignalDbm);
         const Level sig = levelOf(dbm, th.wifiWarnDbm, th.wifiCritDbm, true);
         iconAntenna(pen, tx + 10, ty + 28, std::max(1, wifiBars(dbm, th)), colorOf(sig));
-        pen.text(tx + 52, ty + 26, i(ctx, kNetHomeWifi) != 0 ? "Wi-Fi" : "Dongle", 15, kTextMuted);
-        if (!std::isnan(dbm)) pen.text(tx + halfW - 10, ty + 26, num(dbm, 0) + " dBm", 13, colorOf(sig), false, true);
+        const double nameW = pen.text(tx + 52, ty + 26, i(ctx, kNetHomeWifi) != 0 ? "Wi-Fi" : "Dongle", 15, kTextMuted);
+        // the signal right after the link's name, not pushed to the far edge
+        if (!std::isnan(dbm)) pen.text(tx + 52 + nameW + 10, ty + 26, num(dbm, 0) + " dBm", 13, colorOf(sig));
         double cx = tx + 10;
         const double b = ty + 66;
         for (int k = 0; k < 2; ++k) {
