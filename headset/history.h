@@ -61,4 +61,5 @@ struct ControllerBattery {
 struct ControllerStatus {
     ControllerBattery left;
     ControllerBattery right;
+    double hmdPct = std::numeric_limits<double>::quiet_NaN();  ///< headset battery as SteamVR shows it (%), NaN if unknown
 };

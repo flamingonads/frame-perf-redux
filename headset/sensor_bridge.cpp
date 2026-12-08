@@ -213,6 +213,7 @@ void SensorBridge::readFrameTiming(double now) {
 
 void SensorBridge::readControllers(double now) {
     const ControllerStatus c = vr_ != nullptr ? vr_->readControllers() : ControllerStatus();
+    sensors_.setSteamVrBatteryPct(c.hmdPct);
     const Reason absent = vr_ != nullptr ? Reason::NotConnected : Reason::NoSteamVr;
     const auto put = [&](const ControllerBattery& b, uint16_t pctId, uint16_t chargingId) {
         if (!b.present) {

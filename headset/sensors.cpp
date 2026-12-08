@@ -424,9 +424,23 @@ void Sensors::readPower(SensorSample& sample) {
     sample.powerUnmeasuredW = sensor_math::powerTree(readings).unmeasuredW;
 }
 
+namespace {
+double monotonicSeconds() {
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) / 1e9;
+}
+}  // namespace
+
+void Sensors::setSteamVrBatteryPct(double pct) {
+    steamVrBatteryPct_ = pct;
+    steamVrBatteryAt_ = monotonicSeconds();
+}
+
 void Sensors::readBattery(SensorSample& sample) {
     long long v = 0;
     sample.batteryPct = readLong(batCapacity_, v) ? static_cast<double>(v) : kNoValue;
+    if (!std::isnan(steamVrBatteryPct_) && monotonicSeconds() - steamVrBatteryAt_ < 30.0) sample.batteryPct = steamVrBatteryPct_;
     sample.batteryVoltageV = readLong(batVoltage_, v) ? static_cast<double>(v) / 1e6 : kNoValue;     // µV → V
     sample.batteryCurrentMa = readLong(batCurrent_, v) ? static_cast<double>(v) / 1000.0 : kNoValue;  // µA → mA
     sample.batteryTempC = readLong(batTemp_, v) ? static_cast<double>(v) / 10.0 : kNoValue;           // 0.1℃ → ℃

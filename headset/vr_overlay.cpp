@@ -731,6 +731,11 @@ ControllerStatus VrOverlay::readControllers() {
     if (!connected_) return status;
     status.left = readControllerBattery(vr::TrackedControllerRole_LeftHand);
     status.right = readControllerBattery(vr::TrackedControllerRole_RightHand);
+    // The headset's battery as SteamVR shows it. The kernel's capacity reads several points lower on the Frame.
+    vr::ETrackedPropertyError error = vr::TrackedProp_Success;
+    const float hmd = vr::VRSystem()->GetFloatTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd,
+                                                                    vr::Prop_DeviceBatteryPercentage_Float, &error);
+    if (error == vr::TrackedProp_Success && hmd > 0.0f) status.hmdPct = std::clamp(hmd * 100.0, 0.0, 100.0);
     return status;
 }
 

@@ -116,6 +116,8 @@ public:
     Sensors() = default;
     ~Sensors();
     Sensors(const Sensors&) = delete;
+    double steamVrBatteryPct_ = std::numeric_limits<double>::quiet_NaN();
+    double steamVrBatteryAt_ = -1e9;  ///< monotonic seconds of the last setSteamVrBatteryPct()
     Sensors& operator=(const Sensors&) = delete;
 
     /**
@@ -152,6 +154,11 @@ public:
     void readPower(SensorSample& sample);
     /** power_supply battery + charger + USB-C source, vadc USB input → the battery / charger / source fields. */
     void readBattery(SensorSample& sample);
+    /**
+     * The headset battery % as SteamVR shows it (NaN: unknown). readBattery() reports it instead of the kernel's
+     * capacity while it is fresh (set within the last 30 s), so the panel matches SteamVR.
+     */
+    void setSteamVrBatteryPct(double pct);
     /** /proc/uptime → uptimeS. */
     void readUptime(SensorSample& sample);
     /**
