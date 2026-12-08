@@ -2,6 +2,22 @@
 
 Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay). The original's own history is in [CHANGELOG.md](CHANGELOG.md) (Japanese).
 
+## 1.0.0 (unreleased)
+
+The fork now has its own version numbers, starting at 1.0.0, because it has grown apart from the original (0.4.x).
+
+### PC streaming
+
+- A small helper on the PC sends its stats to the headset while you stream: PC CPU and GPU load, temperatures, frame times, RAM and VRAM, GPU fan speed, and the stream's latency. Everything PC-related stays hidden when you are not streaming.
+- Overview shows a PC lane above the headset's lane in the CPU and GPU strips, with the fan speeds in the strips' top line.
+- Memory adds PC RAM and VRAM as two thin bars under the headset's bar. Bar labels sit inside the bars and show their amount when it fits.
+- New Streaming card: latency, worst 5 %, a graph, and a bar splitting the delay into PC, Wi-Fi and headset. It records in the background like the frame-time graphs.
+- Cards added by this fork carry a small R tag in the Layout page, and "Redux" in the Layout list.
+
+### Fixes
+
+- Reprojected and Dropped no longer show the last game's totals after it quits.
+
 ## 0.4.1 (2026-11-27)
 
 First release of the fork, based on the original's 0.4.0 plus its unreleased changes up to commit 066a5c8.
