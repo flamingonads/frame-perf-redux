@@ -173,18 +173,27 @@ void iconFan(const Pen& pen, double x, double cy, Color c) {
     cairo_restore(pen.cr);
 }
 
+/** Two controllers leaning apart in an open V, 22 x 18 */
 void iconController(const Pen& pen, double x, double cy, Color c) {
+    const auto one = [&](double px, double angle) {
+        cairo_save(pen.cr);
+        cairo_translate(pen.cr, px, cy + 8);  // pivot at the bottom of the handle
+        cairo_rotate(pen.cr, angle);
+        cairo_new_path(pen.cr);
+        cairo_arc(pen.cr, 0, -12, 4.2, 0, 2 * M_PI);
+        cairo_stroke(pen.cr);
+        cairo_move_to(pen.cr, -2, -8);
+        cairo_line_to(pen.cr, -1.5, 0);
+        cairo_line_to(pen.cr, 1.5, 0);
+        cairo_line_to(pen.cr, 2, -8);
+        cairo_stroke(pen.cr);
+        cairo_restore(pen.cr);
+    };
     cairo_save(pen.cr);
     pen.color(c);
     cairo_set_line_width(pen.cr, 1.6);
-    cairo_new_path(pen.cr);
-    cairo_arc(pen.cr, x + 7, cy - 4, 4.2, 0, 2 * M_PI);
-    cairo_stroke(pen.cr);
-    cairo_move_to(pen.cr, x + 5, cy);
-    cairo_line_to(pen.cr, x + 5.5, cy + 8);
-    cairo_line_to(pen.cr, x + 8.5, cy + 8);
-    cairo_line_to(pen.cr, x + 9, cy);
-    cairo_stroke(pen.cr);
+    one(x + 8, -0.28);
+    one(x + 14, 0.28);
     cairo_restore(pen.cr);
 }
 
@@ -797,9 +806,9 @@ void drawPowerBattery(const Pen& pen, double x, double y, const WidgetContext& c
 
     const double lp = f(ctx, kCtrlLeftPct), rp = f(ctx, kCtrlRightPct);
     const double cw = 52;
-    double ex = r - (cw + 4) * 2 - 8 - 14 - 16;
+    double ex = r - (cw + 4) * 2 - 8 - 14 - 24;
     iconController(pen, ex, cy, kTextMuted);
-    ex += 20;
+    ex += 28;
     ex += drawToneBattery(pen, ex, cy, lp, levelOf(lp, th.controllerWarnPct, th.controllerCritPct, true), false, cw) + 8;
     drawToneBattery(pen, ex, cy, rp, levelOf(rp, th.controllerWarnPct, th.controllerCritPct, true), false, cw);
 }
