@@ -118,16 +118,13 @@ void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx,
     pen.text(tx + 4, ty + 19, "Streaming", 17, kTextMuted);
     ty += kPcTitleH;
 
-    // "56 ms latency" over "59 ms worst 5 %": the numbers end at the same x, so the "ms" line up
+    // "56 ms latency", same size as the Overview's CPU and GPU lanes, centred on the graph beside it.
+    // (The "worst 5 %" line was dropped: it only covered the last second.)
     const std::string total = ok(ctx, kStreamTotalMs) ? num(f(ctx, kStreamTotalMs), 0) : "--";
-    const std::string p95 = ok(ctx, kStreamTotalP95Ms) ? num(f(ctx, kStreamTotalP95Ms), 0) : "--";
-    // Same sizes as the Overview's CPU and GPU lanes; each line centred on the graph or the bar beside it
-    const double numEnd = tx + 6 + std::max(pen.measure(total, 25, true), pen.measure(p95, 17, true));
-    const double b1 = ty + kStGraphH / 2 + 9, b2 = ty + kStGraphH + 6 + kStBarH / 2 + 6;
+    const double numEnd = tx + 6 + pen.measure(total, 25, true);
+    const double b1 = ty + kStGraphH / 2 + 9;
     pen.text(numEnd, b1, total, 25, kText, true, true);
     pen.text(numEnd + 4, b1, "ms latency", 14, kTextMuted);
-    pen.text(numEnd, b2, p95, 17, kText, true, true);  // smaller: the latency is the headline
-    pen.text(numEnd + 4, b2, "ms worst 5 %", 13, kTextMuted);
 
     // Graph and bar line up with the Overview strips' graphs (146 px in, 10 px short of the edge)
     const double gx = tx + 146, gw = innerW - 146 - 10, gy = ty, gh = kStGraphH;

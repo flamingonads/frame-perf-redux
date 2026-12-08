@@ -385,6 +385,18 @@ double loadLineScale(const Pen& pen, double width) {
     return std::clamp(width / w1, 1.0, 1.4);
 }
 
+// The graphs stop kGraphLabelW short so two small grey ms labels fit to their right, outside the graph:
+// the budget level beside the dashed line, the latest value at the bottom
+constexpr double kGraphLabelW = 28;
+
+void drawGraphMs(const Pen& pen, const GraphArea& area, double budgetMs, const History& history) {
+    const double lx = area.x + area.w + 4;
+    if (budgetMs > 0) pen.text(lx, std::round(area.yOf(budgetMs)) + 3.5, num(budgetMs, 1), 9, kTextMuted);
+    const auto& pts = history.points();
+    if (!pts.empty() && pts.back().v == pts.back().v)
+        pen.text(lx, area.y + area.h - 1, num(pts.back().v, 1), 9, kTextMuted);
+}
+
 void drawStripLane(const Pen& pen, double x, double gx, double gy, double gw, double gh, bool gpu, bool isPc,
                    const WidgetContext& ctx, const History& history, double budgetMs) {
     const Thresholds& th = ctx.thresholds;
@@ -401,6 +413,7 @@ void drawStripLane(const Pen& pen, double x, double gx, double gy, double gw, do
     const double warn = budgetMs > 0 ? budgetMs * th.frameWarnRatio : 1e9;
     const double crit = budgetMs > 0 ? budgetMs * th.frameCritRatio : 1e9;
     drawLevelSeries(pen, area, history, c, warn, crit);
+    drawGraphMs(pen, area, budgetMs, history);
 }
 
 void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, const WidgetContext& ctx,
@@ -411,7 +424,7 @@ void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, c
     const bool laneThrottled = i(ctx, gpu ? kThrottleGpu : kThrottleCpu) != 0;
     if (pcHistory != nullptr) {
         pen.text(x + 10, y + 20, gpu ? "GPU" : "CPU", 15, gpu ? kGpu : kAccent, true);
-        const double gx = x + 146, gw = w - 146 - 10, gy = y + 26, gh = stripH - 26 - 8;
+        const double gx = x + 146, gw = w - 146 - 10 - kGraphLabelW, gy = y + 26, gh = stripH - 26 - 8;
         const double laneH = (gh - 6) / 2;
         drawStripLane(pen, x, gx, gy, gw, laneH, gpu, true, ctx, *pcHistory, budgetMs);
         drawStripLane(pen, x, gx, gy + laneH + 6, gw, laneH, gpu, false, ctx, history, budgetMs);
@@ -426,7 +439,7 @@ void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, c
     pen.text(x + 10, y + 20, gpu ? "GPU" : "CPU", 15, gpu ? kGpu : kAccent, true);
 
     // Graph: worst frame time per read, budget dashed
-    const double gx = x + 146, gw = w - 146 - 10, gy = y + 26, gh = kOvStripH - 26 - 8;
+    const double gx = x + 146, gw = w - 146 - 10 - kGraphLabelW, gy = y + 26, gh = kOvStripH - 26 - 8;
     drawLoadLine(pen, x, gy + gh / 2, gpu, false, ctx, loadLineScale(pen, gx - 10 - (x + 10)));
     pen.color(kBg);
     pen.roundedRect(gx, gy, gw, gh, 6);
@@ -439,6 +452,7 @@ void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, c
     const double warn = budgetMs > 0 ? budgetMs * th.frameWarnRatio : 1e9;
     const double crit = budgetMs > 0 ? budgetMs * th.frameCritRatio : 1e9;
     drawLevelSeries(pen, area, history, c, warn, crit);
+    drawGraphMs(pen, area, budgetMs, history);
 
     // Badge above the graph: thermal limit, else CPU capped
     if (throttled) {
