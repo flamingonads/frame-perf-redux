@@ -103,10 +103,24 @@ bool GridRenderer::updateGeometry(const WidgetContext& ctx) {
 }
 
 void GridRenderer::applyGeometry(const GridGeometry& next) {
-    // Keep a graph where the same type sits in the same slot index (a settings tweak shouldn't wipe it)
+    // Keep each card's graph by its type and occurrence (the 2nd Frame card keeps the 2nd Frame graph), not by
+    // slot index: a card that drops out at height 0 (Streaming with no stream) would otherwise shift the others
+    // and lose its own graph
+    const auto key = [](WidgetType type, uint32_t occurrence) { return static_cast<uint32_t>(type) * 256 + occurrence; };
+    std::map<uint32_t, uint32_t> seen;
+    for (size_t k = 0; k < geometry_.slots.size() && k < histories_.size(); ++k) {
+        const WidgetType t = geometry_.slots[k].widget.type;
+        parked_[key(t, seen[static_cast<uint32_t>(t)]++)] = std::move(histories_[k]);
+    }
+    seen.clear();
     std::vector<WidgetHistory> histories(next.slots.size());
-    for (size_t k = 0; k < next.slots.size() && k < geometry_.slots.size(); ++k) {
-        if (next.slots[k].widget.type == geometry_.slots[k].widget.type) histories[k] = std::move(histories_[k]);
+    for (size_t k = 0; k < next.slots.size(); ++k) {
+        const WidgetType t = next.slots[k].widget.type;
+        const auto found = parked_.find(key(t, seen[static_cast<uint32_t>(t)]++));
+        if (found != parked_.end()) {
+            histories[k] = std::move(found->second);
+            parked_.erase(found);
+        }
     }
     const bool sizeChanged = next.textureWidth != geometry_.textureWidth || next.textureHeight != geometry_.textureHeight;
     geometry_ = next;
@@ -156,6 +170,8 @@ void GridRenderer::buildStatic() {
 }
 
 void GridRenderer::recordHistory(const WidgetContext& ctx) {
+    // A card can appear while hidden (a stream starts): give it its slot now, so its graph records from the start
+    updateGeometry(ctx);
     for (size_t k = 0; k < geometry_.slots.size() && k < histories_.size(); ++k) {
         if (pushBackgroundHistory(geometry_.slots[k].widget, ctx, histories_[k]) && k < drawn_.size()) {
             drawn_[k] = false;

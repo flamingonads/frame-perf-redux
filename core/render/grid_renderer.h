@@ -10,6 +10,7 @@
 #include "widgets.h"
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -111,6 +112,9 @@ private:
     bool haveLayout_ = false;
     GridGeometry geometry_;
     std::vector<WidgetHistory> histories_;  ///< one per slot
+    /// Graphs of cards that have no slot right now (a card hidden at height 0, like Streaming with no stream),
+    /// kept by type and occurrence so they carry on when the card comes back
+    std::map<uint32_t, WidgetHistory> parked_;
     std::vector<uint64_t> signatures_;      ///< one per slot: inputs of its last draw
     std::vector<bool> drawn_;               ///< one per slot: drawn since the static layer was painted
     bool allDirty_ = true;

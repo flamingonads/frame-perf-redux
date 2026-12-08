@@ -13,10 +13,12 @@ constexpr double kTileGap = 8;
 // Heights
 constexpr double kOvTopH = 92;    // fps tile and clock tile
 constexpr double kOvStripH = 84;  // CPU and GPU strips
-constexpr int kOverviewH = static_cast<int>(kPad + kOvTopH + kTileGap + kOvStripH + kTileGap + kOvStripH + kPad);
+constexpr double kOvFanH = 26;    // the slim fan tile under the strips
+constexpr int kOverviewH =
+    static_cast<int>(kPad + kOvTopH + kTileGap + kOvStripH + kTileGap + kOvStripH + kTileGap + kOvFanH + kPad);
 constexpr double kOvLaneStripH = 116;  // while streaming: PC lane on top, Frame lane below
 constexpr int kOverviewPcH =
-    static_cast<int>(kPad + kOvTopH + kTileGap + kOvLaneStripH + kTileGap + kOvLaneStripH + kPad);
+    static_cast<int>(kPad + kOvTopH + kTileGap + kOvLaneStripH + kTileGap + kOvLaneStripH + kTileGap + kOvFanH + kPad);
 constexpr int kMemoryH = 68;     // one bar (the Frame's RAM)
 constexpr int kMemoryPcH = 100;  // while streaming: Frame RAM, then PC RAM and VRAM
 constexpr int kLinkAudioH = static_cast<int>(kPad + 84 + kPad);
@@ -334,24 +336,22 @@ double drawToneBattery(const Pen& pen, double x, double cy, double pct, Level le
 
 // ---- Overview ----
 
-/** Right-aligned in a strip's top line: "[PC][GPU] [fan] 1,450 rpm" (machine 1) or "[headset] Fan [fan] 4,366 rpm" (2) */
-void drawFanLabel(const Pen& pen, double right, double y, double rpm, int machine) {
-    if (std::isnan(rpm)) return;
-    const std::string s = grouped(rpm) + " rpm";
-    const double tw = pen.measure(s, 13.5);
-    double x = right - tw;
-    pen.text(x, y + 18, s, 13.5, kTextMuted);
-    x -= 5 + 11;
-    iconFan(pen, x, y + 13.5, kTextMuted);
+/** One fan reading, left-aligned: "[PC][GPU] [fan] 1,450 rpm" (machine 1) or "[headset] [fan] 4,140 rpm" (2) */
+double drawFanItem(const Pen& pen, double x, double cy, double rpm, int machine) {
+    const double x0 = x;
     if (machine == 1) {
-        x -= 6 + 22;
-        iconGpuCard(pen, x, y + 13.5, kTextMuted);
-        iconPc(pen, x - 4 - 22, y + 13.5, kTextMuted);
-    } else if (machine == 2) {
-        x -= 5 + pen.measure("Fan", 13.5);
-        pen.text(x, y + 18, "Fan", 13.5, kTextMuted);
-        iconHeadset(pen, x - 6 - 22, y + 13.5, kTextMuted);
+        iconPc(pen, x, cy, kTextMuted);
+        x += 22 + 4;
+        iconGpuCard(pen, x, cy, kTextMuted);
+        x += 22 + 6;
+    } else {
+        iconHeadset(pen, x, cy, kTextMuted);
+        x += 22 + 6;
     }
+    iconFan(pen, x, cy, kTextMuted);
+    x += 11 + 5;
+    x += pen.text(x, cy + 4.5, std::isnan(rpm) ? "--" : grouped(rpm) + " rpm", 13.5, kTextMuted);
+    return x - x0;
 }
 
 /** While the PC helper sends: the Overview splits its strips into a PC lane and a Frame lane */
@@ -419,10 +419,6 @@ void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, c
             drawTonePill(pen, x + w - 10, y + 4, ctx.language == WidgetLanguage::Ja ? "熱で制限中" : "Thermal limit",
                          kToneRed, true);
             strokeRounded(pen, x + 1.5, y + 1.5, w - 3, stripH - 3, 7, kToneRed, 3.0);
-        } else if (gpu) {
-            drawFanLabel(pen, x + w - 10, y, f(ctx, kPcGpuFanRpm), 1);
-        } else {
-            drawFanLabel(pen, x + w - 10, y, f(ctx, kFanRpm), 2);
         }
         return;
     }
@@ -459,8 +455,6 @@ void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, c
             char b[32];
             std::snprintf(b, sizeof(b), "Capped %.1f GHz", capped / 1000.0);
             drawTonePill(pen, x + w - 10, y + 4, b, kToneYellow, true);
-        } else {
-            drawFanLabel(pen, x + w - 10, y, f(ctx, kFanRpm), 2);
         }
     }
     if (throttled) strokeRounded(pen, x + 1.5, y + 1.5, w - 3, kOvStripH - 3, 7, kToneRed, 3.0);
@@ -578,6 +572,13 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
     const double stripH = lanes ? kOvLaneStripH : kOvStripH;
     drawOverviewStrip(pen, tx, s1, innerW, false, ctx, h.c, budget, lanes ? &h.a : nullptr);
     drawOverviewStrip(pen, tx, s1 + stripH + kTileGap, innerW, true, ctx, h.d, budget, lanes ? &h.b : nullptr);
+
+    const double fy = s1 + 2 * (stripH + kTileGap);
+    fillTile(pen, tx, fy, innerW, kOvFanH);
+    double fx = tx + 10;
+    const double fcy = fy + kOvFanH / 2;
+    if (lanes && ok(ctx, kPcGpuFanRpm)) fx += drawFanItem(pen, fx, fcy, f(ctx, kPcGpuFanRpm), 1) + 24;
+    drawFanItem(pen, fx, fcy, f(ctx, kFanRpm), 2);
 }
 
 // ---- Memory ----
