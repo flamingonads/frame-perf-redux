@@ -13,6 +13,18 @@ bool isOfferedInPalette(WidgetType type) {
     return widgetKey(type) != nullptr;  // not None, not a reserved number
 }
 
+bool isReduxCard(WidgetType type) {
+    switch (type) {
+        case WidgetType::Overview:
+        case WidgetType::Memory:
+        case WidgetType::LinkAudio:
+        case WidgetType::PowerBattery:
+        case WidgetType::PcStats:
+        case WidgetType::Streaming: return true;
+        default: return false;
+    }
+}
+
 int countType(const Layout& layout, WidgetType type) {
     int n = 0;
     for (const LayoutColumn& column : layout.columns) {

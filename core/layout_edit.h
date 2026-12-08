@@ -27,6 +27,9 @@ bool isRepeatable(WidgetType type);
 /** @return true if the type can be added from the palette (every type but None and the reserved numbers) */
 bool isOfferedInPalette(WidgetType type);
 
+/** @return true for the cards this fork adds on top of the original (marked "Redux" in the settings) */
+bool isReduxCard(WidgetType type);
+
 /** @return how many instances of the type the layout holds */
 int countType(const Layout& layout, WidgetType type);
 

@@ -6,10 +6,9 @@ constexpr double kPcTitleH = 28;
 constexpr double kPcMemH = 24;
 constexpr int kPcStatsH =
     static_cast<int>(kPad + kPcTitleH + kOvStripH + kTileGap + kOvStripH + kTileGap + kPcMemH + kPad);
-constexpr double kStTopH = 80;
-constexpr double kStBarH = 14;
-constexpr double kStLegendH = 44;
-constexpr int kStreamingH = static_cast<int>(kPad + kPcTitleH + kStTopH + 10 + kStBarH + kStLegendH + kPad);
+constexpr double kStTopH = 70;
+constexpr double kStBarH = 24;
+constexpr int kStreamingH = static_cast<int>(kPad + kPcTitleH + kStTopH + 10 + kStBarH + kPad + 4);
 
 // Desktop parts run hotter than the headset (the headset's temperature thresholds don't fit them)
 constexpr double kPcCpuTempWarnC = 85, kPcCpuTempCritC = 95;
@@ -95,37 +94,39 @@ const StreamPart kStreamParts[] = {
     {kStreamDecodeMs, "Decode", hexColor(0x39c5bb)}, {kStreamWaitMs, "Wait", hexColor(0x6e7681)},
 };
 
+/** Wi-Fi: two arcs and a dot, 14 x 12 */
+void iconWifi(const Pen& pen, double x, double cy, Color c) {
+    cairo_save(pen.cr);
+    cairo_new_path(pen.cr);
+    pen.color(c);
+    cairo_set_line_width(pen.cr, 1.6);
+    cairo_set_line_cap(pen.cr, CAIRO_LINE_CAP_ROUND);
+    const double ox = x + 7, oy = cy + 5;
+    cairo_arc(pen.cr, ox, oy, 8.5, -M_PI * 0.78, -M_PI * 0.22);
+    cairo_stroke(pen.cr);
+    cairo_arc(pen.cr, ox, oy, 5, -M_PI * 0.78, -M_PI * 0.22);
+    cairo_stroke(pen.cr);
+    cairo_arc(pen.cr, ox, oy - 0.5, 1.4, 0, 2 * M_PI);
+    cairo_fill(pen.cr);
+    cairo_restore(pen.cr);
+}
+
 void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx, const WidgetHistory& h) {
     const double innerW = kCardW - 2 * kPad, tx = x + kPad;
     double ty = y + kPad;
     pen.text(tx + 4, ty + 19, "Streaming", 17, kTextMuted);
-    {
-        // right: "ping 2.3 ms · 148 Mbps"
-        const std::string ping = ok(ctx, kStreamPingMs) ? num(f(ctx, kStreamPingMs), 1) : "--";
-        const std::string mbps = ok(ctx, kStreamMbps) ? num(f(ctx, kStreamMbps), 0) : "--";
-        const double w = pen.measure("ping ", 14) + pen.measure(ping, 16, true) + pen.measure(" ms · ", 14) +
-                         pen.measure(mbps, 16, true) + pen.measure(" Mbps", 14);
-        double cx = tx + innerW - 4 - w;
-        cx += pen.text(cx, ty + 19, "ping ", 14, kTextMuted);
-        cx += pen.text(cx, ty + 19, ping, 16, kText, true);
-        cx += pen.text(cx, ty + 19, " ms · ", 14, kTextMuted);
-        cx += pen.text(cx, ty + 19, mbps, 16, kText, true);
-        pen.text(cx, ty + 19, " Mbps", 14, kTextMuted);
-    }
     ty += kPcTitleH;
 
-    // Total delay, big, with the worst 5 %; its last graph_seconds to the right
-    const double total = f(ctx, kStreamTotalMs);
-    double cx = tx + 4;
-    cx += pen.text(cx, ty + 38, num(total, 0), 38, kText, true);
-    pen.text(cx + 3, ty + 38, "ms", 17, kTextMuted);
-    pen.text(tx + 4, ty + 58, "game to display", 14, kTextMuted);
-    cx = tx + 4;
-    cx += pen.text(cx, ty + 77, "worst 5 % ", 14, kTextMuted);
-    cx += pen.text(cx, ty + 77, ok(ctx, kStreamTotalP95Ms) ? num(f(ctx, kStreamTotalP95Ms), 0) : "--", 16, kText, true);
-    pen.text(cx, ty + 77, " ms", 14, kTextMuted);
+    // "56 ms latency" over "59 ms worst 5 %": the numbers end at the same x, so the "ms" line up
+    const std::string total = ok(ctx, kStreamTotalMs) ? num(f(ctx, kStreamTotalMs), 0) : "--";
+    const std::string p95 = ok(ctx, kStreamTotalP95Ms) ? num(f(ctx, kStreamTotalP95Ms), 0) : "--";
+    const double numEnd = tx + 4 + std::max(pen.measure(total, 38, true), pen.measure(p95, 18, true));
+    pen.text(numEnd, ty + 36, total, 38, kText, true, true);
+    pen.text(numEnd + 5, ty + 36, "ms latency", 16, kTextMuted);
+    pen.text(numEnd, ty + 62, p95, 18, kText, true, true);
+    pen.text(numEnd + 5, ty + 62, "ms worst 5 %", 15, kTextMuted);
 
-    const double gx = tx + 148, gw = innerW - 148, gy = ty + 2, gh = kStTopH - 4;
+    const double gx = tx + 160, gw = innerW - 160, gy = ty + 2, gh = kStTopH - 4;
     pen.color(kBg);
     pen.roundedRect(gx, gy, gw, gh, 6);
     cairo_fill(pen.cr);
@@ -133,39 +134,57 @@ void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx,
     const Color lc = hexColor(0xa371f7);
     drawSeriesFill(pen, area, h.a, lc, kGpuFillAlpha);
     drawLevelSeries(pen, area, h.a, lc, 1e9, 1e9);
-    pen.text(gx + gw - 6, gy + 14, "last " + std::to_string(std::max(1, ctx.graphSeconds)) + " s", 12, kTextMuted,
-             false, true);
     ty += kStTopH + 10;
 
-    // Where the time goes: one bar, then the legend in three columns
+    // Where the time goes, in three parts: the PC (game + encode), the link (send + network),
+    // the Frame (decode + waiting for its screen). Icon and ms inside each part.
+    const auto val = [&](uint16_t id) { const double v = f(ctx, id); return std::isnan(v) || v < 0 ? 0.0 : v; };
+    struct Part {
+        double ms;
+        Color color;
+        int icon;  // 0 PC, 1 Wi-Fi, 2 headset
+    } parts[] = {{val(kStreamGameMs) + val(kStreamEncodeMs), kAccent, 0},
+                 {val(kStreamSendMs) + val(kStreamNetworkMs), kGpu, 1},
+                 {val(kStreamDecodeMs) + val(kStreamWaitMs), hexColor(0x39c5bb), 2}};
     double sum = 0;
-    for (const StreamPart& p : kStreamParts) {
-        const double v = f(ctx, p.id);
-        if (!std::isnan(v) && v > 0) sum += v;
-    }
-    if (sum > 0) {
-        double bx = tx;
-        const double gap = 2;
-        for (const StreamPart& p : kStreamParts) {
-            const double v = f(ctx, p.id);
-            if (std::isnan(v) || v <= 0) continue;
-            const double bw = (innerW - gap * 5) * v / sum;
-            pen.color(p.color);
-            pen.roundedRect(bx, ty, std::max(1.0, bw), kStBarH, 3);
-            cairo_fill(pen.cr);
-            bx += bw + gap;
+    for (const Part& p : parts) sum += p.ms;
+    if (sum <= 0) return;
+    const double gap = 2, avail = innerW - 2 * gap;
+    double widths[3], minW[3], extra = 0;
+    for (int k = 0; k < 3; ++k) {
+        const double iconW = parts[k].icon == 1 ? 14 : 22;
+        minW[k] = 7 + iconW + 5 + pen.measure(num(parts[k].ms, 0), 13, true) + 8;
+        widths[k] = avail * parts[k].ms / sum;
+        if (widths[k] < minW[k]) {
+            extra += minW[k] - widths[k];
+            widths[k] = minW[k];
         }
     }
-    ty += kStBarH;
-    const double colW = innerW / 3;
-    for (size_t k = 0; k < std::size(kStreamParts); ++k) {
-        const StreamPart& p = kStreamParts[k];
-        const double lx = tx + 4 + (k % 3) * colW, base = ty + 20 + (k / 3) * 20;
-        pen.color(p.color);
-        pen.roundedRect(lx, base - 10, 10, 10, 3);
-        cairo_fill(pen.cr);
-        double cx2 = lx + 16;
-        cx2 += pen.text(cx2, base, std::string(p.name) + " ", 14, kTextMuted);
-        pen.text(cx2, base, ok(ctx, p.id) ? num(f(ctx, p.id), 1) : "--", 15, kText, true);
+    int widest = 0;
+    for (int k = 1; k < 3; ++k)
+        if (widths[k] > widths[widest]) widest = k;
+    widths[widest] -= extra;  // the room the small parts needed comes from the biggest
+    double bx = tx;
+    for (int k = 0; k < 3; ++k) {
+        pen.color(parts[k].color);
+        const double rl = k == 0 ? 6 : 0, rr = k == 2 ? 6 : 0;
+        if (rl > 0 || rr > 0) {
+            pen.roundedRect(bx, ty, widths[k], kStBarH, 6);
+            cairo_fill(pen.cr);
+            // square off the inner side
+            cairo_rectangle(pen.cr, k == 0 ? bx + widths[k] - 6 : bx, ty, 6, kStBarH);
+            cairo_fill(pen.cr);
+        } else {
+            cairo_rectangle(pen.cr, bx, ty, widths[k], kStBarH);
+            cairo_fill(pen.cr);
+        }
+        double ix = bx + 7;
+        const double cy = ty + kStBarH / 2;
+        if (parts[k].icon == 0) iconPc(pen, ix, cy, kBg);
+        else if (parts[k].icon == 1) iconWifi(pen, ix, cy, kBg);
+        else iconHeadset(pen, ix, cy, kBg);
+        ix += (parts[k].icon == 1 ? 14 : 22) + 5;
+        pen.text(ix, cy + 4.5, num(parts[k].ms, 0), 13, kBg, true);
+        bx += widths[k] + gap;
     }
 }

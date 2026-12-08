@@ -17,7 +17,8 @@ constexpr int kOverviewH = static_cast<int>(kPad + kOvTopH + kTileGap + kOvStrip
 constexpr double kOvLaneStripH = 116;  // while streaming: PC lane on top, Frame lane below
 constexpr int kOverviewPcH =
     static_cast<int>(kPad + kOvTopH + kTileGap + kOvLaneStripH + kTileGap + kOvLaneStripH + kPad);
-constexpr int kMemoryH = 104;
+constexpr int kMemoryH = 70;     // one bar (the Frame's RAM)
+constexpr int kMemoryPcH = 104;  // while streaming: Frame RAM, then PC RAM and VRAM
 constexpr int kLinkAudioH = static_cast<int>(kPad + 84 + kPad);
 constexpr int kPowerBatteryH = 124;
 
@@ -494,53 +495,106 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
 
 // ---- Memory ----
 
+/** Text inside a bar that inverts where the fill ends: dark over the fill, `light` over the empty part */
+void barText(const Pen& pen, double left, double baseline, const std::string& s, double size, double barY,
+             double barH, double fillEnd, Color light) {
+    cairo_save(pen.cr);
+    cairo_rectangle(pen.cr, left - 2, barY, std::max(0.0, fillEnd - left + 2), barH);
+    cairo_clip(pen.cr);
+    pen.text(left, baseline, s, size, kBg, true);
+    cairo_restore(pen.cr);
+    cairo_save(pen.cr);
+    cairo_rectangle(pen.cr, fillEnd, barY, 4000, barH);
+    cairo_clip(pen.cr);
+    pen.text(left, baseline, s, size, light, true);
+    cairo_restore(pen.cr);
+}
+
+struct BarPart {
+    double gib;
+    Color color;
+    std::string label;
+};
+
+/** A memory bar: filled shares of `total`, their labels inside, the amount at the right end (all inverting) */
+void drawMemBar(const Pen& pen, double bx, double by, double bw, double bh, double total,
+                std::initializer_list<BarPart> parts, const std::string& amount, Color amountColor) {
+    pen.color(kBg);
+    pen.roundedRect(bx, by, bw, bh, 6);
+    cairo_fill(pen.cr);
+    double fillEnd = bx;
+    cairo_save(pen.cr);
+    pen.roundedRect(bx, by, bw, bh, 6);
+    cairo_clip(pen.cr);
+    bool first = true;
+    for (const BarPart& p : parts) {
+        if (std::isnan(p.gib) || !(total > 0) || p.gib <= 0) continue;
+        const double start = fillEnd + (first ? 0.0 : 2.0);
+        const double w = std::min(bx + bw, start + bw * p.gib / total) - start;
+        if (w <= 0) continue;
+        pen.color(p.color);
+        cairo_rectangle(pen.cr, start, by, w, bh);
+        cairo_fill(pen.cr);
+        fillEnd = start + w;
+        first = false;
+    }
+    cairo_restore(pen.cr);
+
+    const double size = 13, base = by + bh / 2 + 4.5;
+    const double amountW = pen.measure(amount, size, true);
+    const double amountX = bx + bw - 8 - amountW;
+    barText(pen, amountX, base, amount, size, by, bh, fillEnd, amountColor);
+    // labels: each inside its own share when it fits there and stays clear of the amount
+    double start = bx;
+    first = true;
+    for (const BarPart& p : parts) {
+        if (std::isnan(p.gib) || !(total > 0)) continue;
+        const double w = bw * std::max(0.0, p.gib) / total;
+        const double s0 = start + (first ? 0.0 : 2.0);
+        const bool only = parts.size() == 1;
+        std::string label = p.label;
+        // too narrow for "GPU 1.7": try just "GPU"
+        if (!only && pen.measure(label, size, true) + 14 > w && label.find(' ') != std::string::npos)
+            label = label.substr(0, label.find(' '));
+        const double lw = pen.measure(label, size, true);
+        if (!label.empty() && (only || lw + 14 <= w) && s0 + 7 + lw + 10 <= amountX)
+            barText(pen, s0 + 7, base, label, size, by, bh, fillEnd, kTextMuted);
+        start = s0 + w;
+        first = false;
+    }
+}
+
 void drawMemory(const Pen& pen, double x, double y, const WidgetContext& ctx) {
     const double used = f(ctx, kRamUsedGib), total = f(ctx, kRamTotalGib);
     double gpu = f(ctx, kGpuMemGib);
     const double pct = (!std::isnan(used) && total > 0) ? 100.0 * used / total : NAN;
-    const Level level = levelOf(pct, kRamWarnPct, kRamCritPct);
-    const double lx = x + 14, r = x + kCardW - 14;
-    const double b1 = y + 50;
-    double cx = lx + pen.text(lx, b1, "RAM", 15, kTextMuted) + 14;
-    pen.text(cx, b1, std::isnan(pct) ? "--" : num(pct, 0) + " %", 22, colorOf(level), true);
-    const std::string totalText = " / " + num(total, 1) + " GB";
-    const double totalW = pen.measure(totalText, 15);
-    pen.text(r, b1, totalText, 15, kTextMuted, false, true);
-    pen.text(r - totalW, b1, num(used, 1) + " GB", 16, colorOf(level), false, true);
-
-    // One bar: the GPU's share first, then everything else (fixed colors; only the numbers warn)
-    const double bx = lx, bw = r - lx, by = y + 60, bh = 14;
-    pen.color(kBg);
-    pen.roundedRect(bx, by, bw, bh, bh / 2);
-    cairo_fill(pen.cr);
-    if (!std::isnan(used) && total > 0) {
-        if (std::isnan(gpu) || gpu > used) gpu = std::isnan(gpu) ? 0.0 : used;
-        const double gw = bw * gpu / total;
-        const double uw = bw * used / total;
-        cairo_save(pen.cr);
-        pen.roundedRect(bx, by, std::max(uw, bh), bh, bh / 2);
-        cairo_clip(pen.cr);
-        pen.color(kGpu);
-        cairo_rectangle(pen.cr, bx, by, gw, bh);
-        cairo_fill(pen.cr);
-        pen.color(kAccent);
-        cairo_rectangle(pen.cr, bx + gw + (gw > 0 ? 2 : 0), by, std::max(0.0, uw - gw - (gw > 0 ? 2 : 0)), bh);
-        cairo_fill(pen.cr);
-        cairo_restore(pen.cr);
+    const bool pc = pcStreaming(ctx);
+    const double lx = x + 14, r = x + kCardW - 14, bh = 24;
+    double by = y + 34;
+    double bx = lx;
+    if (pc) {
+        iconHeadset(pen, lx, by + bh / 2, kTextMuted);
+        bx = lx + 32;
     }
-    // Legend
-    const double b2 = y + 94;
-    double lxp = lx;
-    const auto key = [&](Color c, const char* label, double gib) {
-        pen.color(c);
-        pen.roundedRect(lxp, b2 - 10, 10, 10, 3);
-        cairo_fill(pen.cr);
-        lxp += 16;
-        lxp += pen.text(lxp, b2, label, 15, kTextMuted) + 6;
-        lxp += pen.text(lxp, b2, std::isnan(gib) ? "--" : num(gib, 1) + " GB", 15, kText, true) + 20;
+    if (std::isnan(gpu) || gpu > used) gpu = std::isnan(gpu) || std::isnan(used) ? 0.0 : used;
+    const std::string amount = std::isnan(used) ? "--" : num(used, 1) + " / " + num(total, 1) + " GB";
+    drawMemBar(pen, bx, by, r - bx, bh, total,
+               {{gpu, kGpu, "GPU " + num(gpu, 1)}, {used - gpu, kAccent, "Apps " + num(used - gpu, 1)}}, amount,
+               colorOf(levelOf(pct, kRamWarnPct, kRamCritPct)));
+    if (!pc) return;
+
+    // PC: RAM and VRAM side by side
+    by += bh + 10;
+    iconPc(pen, lx, by + bh / 2, kTextMuted);
+    const double half = (r - bx - 10) / 2;
+    const auto pcBar = [&](double bx2, uint16_t usedId, uint16_t totalId, Color c, const char* label) {
+        const double u = f(ctx, usedId), t = f(ctx, totalId);
+        const double p = (!std::isnan(u) && t > 0) ? 100.0 * u / t : NAN;
+        const std::string a = std::isnan(u) ? "--" : num(u, 1) + " / " + num(t, 0) + " GB";
+        drawMemBar(pen, bx2, by, half, bh, t, {{u, c, label}}, a, colorOf(levelOf(p, kRamWarnPct, kRamCritPct)));
     };
-    key(kGpu, "GPU", gpu);
-    key(kAccent, "Apps & system", (std::isnan(used) || std::isnan(gpu)) ? NAN : used - gpu);
+    pcBar(bx, kPcRamUsedGib, kPcRamTotalGib, kAccent, "RAM");
+    pcBar(bx + half + 10, kPcVramUsedGib, kPcVramTotalGib, kGpu, "VRAM");
 }
 
 // ---- Wi-Fi & audio ----

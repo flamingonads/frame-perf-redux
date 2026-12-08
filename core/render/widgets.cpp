@@ -1203,7 +1203,7 @@ int widgetHeight(const WidgetInstance& w, const WidgetContext* ctx) {
             return static_cast<int>(kTop) + 20 + rows * static_cast<int>(kLineH) + 12;
         }
         case WidgetType::Overview: return ctx != nullptr && pcStreaming(*ctx) ? kOverviewPcH : kOverviewH;
-        case WidgetType::Memory: return kMemoryH;
+        case WidgetType::Memory: return ctx != nullptr && pcStreaming(*ctx) ? kMemoryPcH : kMemoryH;
         case WidgetType::LinkAudio: return kLinkAudioH;
         case WidgetType::PowerBattery: return kPowerBatteryH;
         // No height while the PC helper is silent: their column disappears

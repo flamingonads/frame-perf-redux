@@ -484,7 +484,11 @@ void LayoutEditor::drawLanes(const Pen& pen, const UiText& text) const {
         strokeRounded(pen, c.rect.x, c.rect.y, c.rect.w, c.rect.h, 10, selected ? kAccent : kBorder, selected ? 3 : 1.5);
         const std::string title = frame_perf_overlay::widgetTitle(*w, language_);
         const double size = fitSize(pen, title, 20, 13, c.rect.w - 24, true);
-        pen.text(c.rect.x + 12, c.rect.y + 32, title, size, lifted ? kTextDisabled : kText, true);
+        const double titleW = pen.text(c.rect.x + 12, c.rect.y + 32, title, size, lifted ? kTextDisabled : kText, true);
+        // a card this fork adds: "Redux" after the name, when there's room
+        if (frame_perf_overlay::isReduxCard(w->type) &&
+            12 + titleW + pen.measure(" Redux", size) + 12 <= c.rect.w)
+            pen.text(c.rect.x + 12 + titleW, c.rect.y + 32, " Redux", size, kTextMuted);
     }
     // Drop marker
     if (dragging_ && dropColumn_ >= 0 && dropColumn_ < static_cast<int>(lanes_.size())) {
@@ -568,12 +572,27 @@ void LayoutEditor::drawPalette(const Pen& pen, const UiText& text) const {
         std::string label = chipLabel(type, text, language_);
         if (frame_perf_overlay::isRepeatable(type) && count > 0) label += " ×" + std::to_string(count);
         const double checkW = present ? 20 : 0;
+        const bool redux = frame_perf_overlay::isReduxCard(type);
         const double size = fitSize(pen, label, 17, 11, r.w - 20 - checkW, present);
         const double tw = pen.measure(label, size, present) + checkW;
         const double tx = r.x + (r.w - tw) / 2;
         if (present) drawCheck(cr, tx + 7, r.y + r.h / 2, 14, kOnAccent);
         pen.text(tx + checkW, centerBaseline(r.y, r.h, size), label, size,
                  present ? kOnAccent : (offered ? kText : kTextDisabled), present);
+        if (redux) {
+            // a card this fork adds: a small "R" badge on the chip's top-right corner (takes no room from the name)
+            // (a square, so it can't be mistaken for a registered-trademark sign)
+            const double side = 15, bx = r.x + r.w - side + 2, by = r.y - 5;
+            cairo_new_path(cr);
+            pen.roundedRect(bx, by, side, side, 3.5);
+            pen.color(kAccent);
+            cairo_fill_preserve(cr);
+            pen.color(kOnAccent);
+            cairo_set_line_width(cr, 1.5);
+            cairo_stroke(cr);
+            const double rw = pen.measure("R", 10.5, true);
+            pen.text(bx + (side - rw) / 2, by + 11.6, "R", 10.5, kOnAccent, true);
+        }
     }
 
     // The selected widget's settings
