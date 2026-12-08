@@ -351,19 +351,37 @@ void drawFanLabel(const Pen& pen, double right, double y, double rpm, int machin
 bool pcStreaming(const WidgetContext& ctx) { return ok(ctx, kPcCpuPct) || ok(ctx, kPcGpuPct) || ok(ctx, kPcFps); }
 
 /** One lane of a two-lane strip: its graph, plus icon, load and temperature level with it on the left */
-void drawStripLane(const Pen& pen, double x, double gx, double gy, double gw, double gh, bool gpu, bool isPc,
-                   const WidgetContext& ctx, const History& history, double budgetMs) {
+/** Machine icon, load % and temperature on one line centred on cy; `scale` 1 in a lane, larger in the Frame-only strip */
+void drawLoadLine(const Pen& pen, double x, double cy, bool gpu, bool isPc, const WidgetContext& ctx, double scale) {
     const Thresholds& th = ctx.thresholds;
     const double load = f(ctx, isPc ? (gpu ? kPcGpuPct : kPcCpuPct) : (gpu ? kGpuBusyPct : kCpuUsagePct));
     const double temp = f(ctx, isPc ? (gpu ? kPcGpuTempC : kPcCpuTempC) : (gpu ? kTempGpuC : kTempCpuC));
     const Level loadLevel = gpu ? levelOf(load, th.gpuWarnPct, th.gpuCritPct) : levelOf(load, th.cpuWarnPct, th.cpuCritPct);
-    const double cy = gy + gh / 2;
-    if (isPc) iconPc(pen, x + 10, cy, kTextMuted);
-    else iconHeadset(pen, x + 10, cy, kTextMuted);
-    double lx = x + 40;
-    lx += pen.text(lx, cy + 9, num(load, 0), 25, colorOf(loadLevel), true);
-    lx += 3 + pen.text(lx + 3, cy + 9, "%", 14, kTextMuted);
-    if (!std::isnan(temp)) pen.text(lx + 8, cy + 9, num(temp, 0) + "°", 15, colorOf(levelOf(temp, th.tempWarnC, th.tempCritC), kTextMuted));
+    cairo_save(pen.cr);
+    cairo_translate(pen.cr, x + 10, cy);
+    cairo_scale(pen.cr, scale, scale);
+    if (isPc) iconPc(pen, 0, 0, kTextMuted);
+    else iconHeadset(pen, 0, 0, kTextMuted);
+    cairo_restore(pen.cr);
+    const double base = cy + 9 * scale;
+    double lx = x + 10 + 30 * scale;
+    lx += pen.text(lx, base, std::isnan(load) ? "--" : num(load, 0), 25 * scale, colorOf(loadLevel), true);
+    lx += 3 * scale + pen.text(lx + 3 * scale, base, "%", 14 * scale, kTextMuted);
+    if (!std::isnan(temp))
+        pen.text(lx + 8 * scale, base, num(temp, 0) + "°", 15 * scale,
+                 colorOf(levelOf(temp, th.tempWarnC, th.tempCritC), kTextMuted));
+}
+
+/** How much the load line can grow to fill `width` with its widest values ("100 %  100°") */
+double loadLineScale(const Pen& pen, double width) {
+    const double w1 = 30 + pen.measure("100", 25, true) + 3 + pen.measure("%", 14) + 8 + pen.measure("100°", 15);
+    return std::clamp(width / w1, 1.0, 1.4);
+}
+
+void drawStripLane(const Pen& pen, double x, double gx, double gy, double gw, double gh, bool gpu, bool isPc,
+                   const WidgetContext& ctx, const History& history, double budgetMs) {
+    const Thresholds& th = ctx.thresholds;
+    drawLoadLine(pen, x, gy + gh / 2, gpu, isPc, ctx, 1.0);
 
     pen.color(kBg);
     pen.roundedRect(gx, gy, gw, gh, 6);
@@ -401,18 +419,12 @@ void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, c
         }
         return;
     }
-    const double load = f(ctx, gpu ? kGpuBusyPct : kCpuUsagePct);
-    const double temp = f(ctx, gpu ? kTempGpuC : kTempCpuC);
     const bool throttled = i(ctx, gpu ? kThrottleGpu : kThrottleCpu) != 0;
-    const Level loadLevel = gpu ? levelOf(load, th.gpuWarnPct, th.gpuCritPct) : levelOf(load, th.cpuWarnPct, th.cpuCritPct);
     pen.text(x + 10, y + 20, gpu ? "GPU" : "CPU", 15, gpu ? kGpu : kAccent, true);
-    const double lw = pen.text(x + 10, y + 54, num(load, 0), 34, colorOf(loadLevel), true);
-    pen.text(x + 12 + lw, y + 54, "%", 17, kTextMuted);
-    pen.text(x + 10, y + 76, std::isnan(temp) ? "-- °C" : num(temp, 0) + " °C", 18,
-             colorOf(levelOf(temp, th.tempWarnC, th.tempCritC)));
 
     // Graph: worst frame time per read, budget dashed
     const double gx = x + 146, gw = w - 146 - 10, gy = y + 26, gh = kOvStripH - 26 - 8;
+    drawLoadLine(pen, x, gy + gh / 2, gpu, false, ctx, loadLineScale(pen, gx - 10 - (x + 10)));
     pen.color(kBg);
     pen.roundedRect(gx, gy, gw, gh, 6);
     cairo_fill(pen.cr);

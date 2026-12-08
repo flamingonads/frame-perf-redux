@@ -121,13 +121,16 @@ void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx,
     // "56 ms latency" over "59 ms worst 5 %": the numbers end at the same x, so the "ms" line up
     const std::string total = ok(ctx, kStreamTotalMs) ? num(f(ctx, kStreamTotalMs), 0) : "--";
     const std::string p95 = ok(ctx, kStreamTotalP95Ms) ? num(f(ctx, kStreamTotalP95Ms), 0) : "--";
-    const double numEnd = tx + 4 + std::max(pen.measure(total, 38, true), pen.measure(p95, 18, true));
-    pen.text(numEnd, ty + 34, total, 38, kText, true, true);
-    pen.text(numEnd + 5, ty + 34, "ms latency", 16, kTextMuted);
-    pen.text(numEnd, ty + 61, p95, 18, kText, true, true);
-    pen.text(numEnd + 5, ty + 61, "ms worst 5 %", 15, kTextMuted);
+    // Same sizes as the Overview's CPU and GPU lanes; each line centred on the graph or the bar beside it
+    const double numEnd = tx + 6 + std::max(pen.measure(total, 25, true), pen.measure(p95, 25, true));
+    const double b1 = ty + kStGraphH / 2 + 9, b2 = ty + kStGraphH + 6 + kStBarH / 2 + 9;
+    pen.text(numEnd, b1, total, 25, kText, true, true);
+    pen.text(numEnd + 4, b1, "ms latency", 14, kTextMuted);
+    pen.text(numEnd, b2, p95, 25, kText, true, true);
+    pen.text(numEnd + 4, b2, "ms worst 5 %", 14, kTextMuted);
 
-    const double gx = tx + 160, gw = innerW - 160, gy = ty, gh = kStGraphH;
+    // Graph and bar line up with the Overview strips' graphs (146 px in, 10 px short of the edge)
+    const double gx = tx + 146, gw = innerW - 146 - 10, gy = ty, gh = kStGraphH;
     pen.color(kBg);
     pen.roundedRect(gx, gy, gw, gh, 6);
     cairo_fill(pen.cr);
