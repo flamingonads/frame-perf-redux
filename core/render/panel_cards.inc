@@ -137,23 +137,17 @@ void iconPc(const Pen& pen, double x, double cy, Color c) {
     cairo_restore(pen.cr);
 }
 
-/** Graphics card: a board with one big fan and its connector, 22 x 14 */
+/** GPU: the word in a rounded box, 22 x 14 */
 void iconGpuCard(const Pen& pen, double x, double cy, Color c) {
     cairo_save(pen.cr);
     cairo_new_path(pen.cr);
     pen.color(c);
-    cairo_set_line_width(pen.cr, 1.5);
-    pen.roundedRect(x + 1, cy - 6, 20, 10, 1.5);
-    cairo_stroke(pen.cr);
-    cairo_new_path(pen.cr);
-    cairo_arc(pen.cr, x + 9, cy - 1, 3.2, 0, 2 * M_PI);
-    cairo_stroke(pen.cr);
-    cairo_move_to(pen.cr, x + 4, cy + 4);
-    cairo_line_to(pen.cr, x + 4, cy + 7);
-    cairo_move_to(pen.cr, x + 15, cy + 4);
-    cairo_line_to(pen.cr, x + 15, cy + 7);
+    cairo_set_line_width(pen.cr, 1.3);
+    pen.roundedRect(x + 0.5, cy - 7, 22, 14, 3);
     cairo_stroke(pen.cr);
     cairo_restore(pen.cr);
+    const double size = 8.5;
+    pen.text(x + 11.5 - pen.measure("GPU", size, true) / 2, cy + size * 0.36, "GPU", size, c, true);
 }
 
 /** Fan: four blades round a hub, 11 x 11 */
