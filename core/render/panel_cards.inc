@@ -334,7 +334,7 @@ double drawToneBattery(const Pen& pen, double x, double cy, double pct, Level le
 
 // ---- Overview ----
 
-/** "[machine] [fan] 1,450 rpm", right-aligned in a strip's top line. machine: 0 none, 1 graphics card, 2 headset */
+/** Right-aligned in a strip's top line: "[PC][GPU] [fan] 1,450 rpm" (machine 1) or "[headset] Fan [fan] 4,366 rpm" (2) */
 void drawFanLabel(const Pen& pen, double right, double y, double rpm, int machine) {
     if (std::isnan(rpm)) return;
     const std::string s = grouped(rpm) + " rpm";
@@ -343,8 +343,15 @@ void drawFanLabel(const Pen& pen, double right, double y, double rpm, int machin
     pen.text(x, y + 18, s, 13.5, kTextMuted);
     x -= 5 + 11;
     iconFan(pen, x, y + 13.5, kTextMuted);
-    if (machine == 1) iconGpuCard(pen, x - 6 - 22, y + 13.5, kTextMuted);
-    else if (machine == 2) iconHeadset(pen, x - 6 - 22, y + 13.5, kTextMuted);
+    if (machine == 1) {
+        x -= 6 + 22;
+        iconGpuCard(pen, x, y + 13.5, kTextMuted);
+        iconPc(pen, x - 4 - 22, y + 13.5, kTextMuted);
+    } else if (machine == 2) {
+        x -= 5 + pen.measure("Fan", 13.5);
+        pen.text(x, y + 18, "Fan", 13.5, kTextMuted);
+        iconHeadset(pen, x - 6 - 22, y + 13.5, kTextMuted);
+    }
 }
 
 /** While the PC helper sends: the Overview splits its strips into a PC lane and a Frame lane */
@@ -453,7 +460,7 @@ void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, c
             std::snprintf(b, sizeof(b), "Capped %.1f GHz", capped / 1000.0);
             drawTonePill(pen, x + w - 10, y + 4, b, kToneYellow, true);
         } else {
-            drawFanLabel(pen, x + w - 10, y, f(ctx, kFanRpm), 0);
+            drawFanLabel(pen, x + w - 10, y, f(ctx, kFanRpm), 2);
         }
     }
     if (throttled) strokeRounded(pen, x + 1.5, y + 1.5, w - 3, kOvStripH - 3, 7, kToneRed, 3.0);
@@ -497,15 +504,19 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
     const uint16_t recentId = pc ? kPcDropRecent : kSessionDropRecent;
     const double rp = f(ctx, rpId);
     const bool haveSession = ok(ctx, rpId);
-    double sx = tx + 10;
-    const double sb = ty + 80;
-    sx += pen.text(sx, sb, "Reprojected ", 15, kTextMuted);
-    sx += pen.text(sx, sb, haveSession ? num(rp, rp < 10 ? 1 : 0) + " %" : "--", 17,
-                   colorOf(levelOf(rp, th.reprojWarnPct, th.reprojCritPct)), true);
-    sx += 16;
-    sx += pen.text(sx, sb, "Dropped ", 15, kTextMuted);
-    pen.text(sx, sb, ok(ctx, dropId) ? grouped(static_cast<double>(i(ctx, dropId))) : "--", 17,
-             i(ctx, recentId) != 0 ? kWarn : kText, true);
+    // Two dark boxes of the same width: "0.6 % reprojected" and "4 dropped"
+    const double boxGap = 6, boxW = (leftW - 20 - boxGap) / 2, boxH = 24, boxY = ty + 61;
+    const auto box = [&](double bx, const std::string& value, Color c, const char* label) {
+        pen.color(kBg);
+        pen.roundedRect(bx, boxY, boxW, boxH, 7);
+        cairo_fill(pen.cr);
+        const double vw = pen.text(bx + 8, boxY + 17.5, value, 16, c, true);
+        pen.text(bx + 8 + vw + 5, boxY + 17, label, 13, kTextMuted);
+    };
+    box(tx + 10, haveSession ? num(rp, rp < 10 ? 1 : 0) + " %" : "--",
+        colorOf(levelOf(rp, th.reprojWarnPct, th.reprojCritPct)), "reprojected");
+    box(tx + 10 + boxW + boxGap, ok(ctx, dropId) ? grouped(static_cast<double>(i(ctx, dropId))) : "--",
+        i(ctx, recentId) != 0 ? kWarn : kText, "dropped");
 
     // Clock tile: time, then "Game - 42m"
     const double rx = tx + leftW + kTileGap;
