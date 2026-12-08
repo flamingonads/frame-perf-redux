@@ -16,6 +16,8 @@
 # The release lookup, checksum and archive checks follow sasaken1102r's installer
 # (https://github.com/sasaken1102r/frame, MIT license).
 #
+# Offline: FRAME_REDUX_FILE=/path/to/frame-perf-overlay-<version>.tar.gz installs a release downloaded by hand
+# instead; its SHA256SUMS must sit next to it, and the same checks run.
 # Test override: FRAME_REDUX_DRY_RUN=1 does everything except running install.sh.
 
 set -eu
@@ -51,23 +53,37 @@ fetch() { # url output
         -o "$2" "$1"
 }
 
-# The latest release's tag, from where github.com/<repo>/releases/latest redirects to (no API rate limit)
-location=$(curl --silent --show-error --head --proto '=https' --connect-timeout 15 --max-time 60 \
-    -o /dev/null -w '%{redirect_url}' "$github/$repo/releases/latest") || die "can't reach GitHub"
-case $location in
-    "$github/$repo/releases/tag/"?*) tag=${location#"$github/$repo/releases/tag/"} ;;
-    *) die "no release found at $github/$repo/releases" ;;
-esac
-case $tag in
-    *[!A-Za-z0-9._-]*) die "unexpected release tag: $tag" ;;
-esac
-version=${tag#v}
-asset="$app-$version.tar.gz"
-base="$github/$repo/releases/download/$tag"
-say "frame-perf-redux $version"
+if [ -n "${FRAME_REDUX_FILE:-}" ]; then
+    # A release downloaded by hand
+    [ -f "$FRAME_REDUX_FILE" ] || die "no file at $FRAME_REDUX_FILE"
+    asset=$(basename "$FRAME_REDUX_FILE")
+    case $asset in
+        "$app"-*.tar.gz) version=${asset#"$app"-}; version=${version%.tar.gz} ;;
+        *) die "expected a file named $app-<version>.tar.gz" ;;
+    esac
+    sums="$(dirname "$FRAME_REDUX_FILE")/SHA256SUMS"
+    [ -f "$sums" ] || die "no SHA256SUMS next to $asset, so it can't be checked; not installing"
+    say "frame-perf-redux $version (from $FRAME_REDUX_FILE)"
+    cp "$FRAME_REDUX_FILE" "$work/$asset" && cp "$sums" "$work/SHA256SUMS" || die "can't copy $asset"
+else
+    # The latest release's tag, from where github.com/<repo>/releases/latest redirects to (no API rate limit)
+    location=$(curl --silent --show-error --head --proto '=https' --connect-timeout 15 --max-time 60 \
+        -o /dev/null -w '%{redirect_url}' "$github/$repo/releases/latest") || die "can't reach GitHub"
+    case $location in
+        "$github/$repo/releases/tag/"?*) tag=${location#"$github/$repo/releases/tag/"} ;;
+        *) die "no release found at $github/$repo/releases" ;;
+    esac
+    case $tag in
+        *[!A-Za-z0-9._-]*) die "unexpected release tag: $tag" ;;
+    esac
+    version=${tag#v}
+    asset="$app-$version.tar.gz"
+    base="$github/$repo/releases/download/$tag"
+    say "frame-perf-redux $version"
 
-fetch "$base/$asset" "$work/$asset" || die "can't download $asset"
-fetch "$base/SHA256SUMS" "$work/SHA256SUMS" || die "the release has no SHA256SUMS, so it can't be checked; not installing"
+    fetch "$base/$asset" "$work/$asset" || die "can't download $asset"
+    fetch "$base/SHA256SUMS" "$work/SHA256SUMS" || die "the release has no SHA256SUMS, so it can't be checked; not installing"
+fi
 
 # Checksum: the line for this file must exist and match
 expected=$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1; exit }' "$work/SHA256SUMS")

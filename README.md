@@ -27,7 +27,19 @@ The script ([install-redux.sh](install-redux.sh)) downloads the latest release o
 - By hand: download `frame-perf-overlay-<version>.tar.gz` from [this fork's releases](https://github.com/flamingonads/frame-perf-redux/releases), copy it to the headset, extract it and run `./install.sh`.
 - After installing, the **Update** button in the Perf tab follows this fork's releases.
 
+- Offline: copy `frame-perf-overlay-<version>.tar.gz` and `SHA256SUMS` into one folder on the headset, then run `FRAME_REDUX_FILE=<that folder>/frame-perf-overlay-<version>.tar.gz sh install-redux.sh`. The same checks run.
+
 The original's one-line installer (`frame.sasaken1102s.net`) and releases page install the **original** app, not this fork.
+
+### PC helper (for streaming from a PC)
+
+Only needed if you stream PC VR games to the Frame. It sends the PC's CPU and GPU load, temperatures, frame times, memory, GPU fan speed and the stream's latency to the panel. Without it the panel works as before, and everything PC-related stays hidden.
+
+1. On the Windows PC, download `FramePerfRedux-PC-Setup-<version>.exe` from [this fork's releases](https://github.com/flamingonads/frame-perf-redux/releases) and run it. No admin rights needed.
+2. Choose the folder and whether it starts with SteamVR (on by default), then **Install**. It sits in the tray and sends only while a stream runs.
+3. Its window (tray icon, or the Start menu) shows what it sends and lets you change the headset's address (default `frame.local`).
+
+Remove it in Windows Settings > Apps > Installed apps (close SteamVR first). The helper's stream-latency reading comes from [frame-perf-hud](https://github.com/finaea/frame-perf-hud) (MIT); a SteamVR update can stop the latency numbers until the helper is updated.
 
 What changed in each version of the fork: [CHANGELOG-redux.md](CHANGELOG-redux.md).
 
