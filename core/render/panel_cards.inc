@@ -321,21 +321,27 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
 
     // fps tile
     fillTile(pen, tx, ty, leftW, kOvTopH);
-    const double fps = f(ctx, kFrameAppFps);
-    const double hz = f(ctx, kFrameDisplayHz);
+    // While the PC streams, the headset's compositor only sees decoded frames: show the game's numbers instead
+    const bool pc = ok(ctx, kPcFps);
+    const double fps = pc ? f(ctx, kPcFps) : f(ctx, kFrameAppFps);
+    const double hz = pc && ok(ctx, kPcDisplayHz) ? f(ctx, kPcDisplayHz) : f(ctx, kFrameDisplayHz);
     const Level fpsLevel = std::isnan(hz) ? Level::Normal
                                           : levelOf(fps, hz * th.fpsWarnRatio, hz * th.fpsCritRatio, true);
     double cx = tx + 10;
     cx += pen.text(cx, ty + 52, std::isnan(fps) ? "--" : num(fps, 0), 52, colorOf(fpsLevel), true);
     cx += 4 + pen.text(cx + 4, ty + 52, "fps", 20, kTextMuted);
-    const int64_t throttled = ok(ctx, kFrameAppFps) ? i(ctx, kFrameThrottled) : 0;
+    const int64_t throttled = !pc && ok(ctx, kFrameAppFps) ? i(ctx, kFrameThrottled) : 0;
     if (throttled > 0) {
         drawTonePill(pen, cx + 8, ty + 36, "1/" + std::to_string(throttled + 1) + " rate", kToneYellow);
     } else if (!std::isnan(hz)) {
-        pen.text(cx + 6, ty + 52, "/ " + num(hz, 0) + " Hz", 17, kTextMuted);
+        cx += 6 + pen.text(cx + 6, ty + 52, "/ " + num(hz, 0) + " Hz", 17, kTextMuted);
     }
-    const double rp = f(ctx, kSessionReprojPct);
-    const bool haveSession = ok(ctx, kSessionReprojPct);
+    if (pc) drawTonePill(pen, cx + 8, ty + 36, "PC", kControl);
+    const uint16_t rpId = pc ? kPcReprojPct : kSessionReprojPct;
+    const uint16_t dropId = pc ? kPcDropped : kSessionDropped;
+    const uint16_t recentId = pc ? kPcDropRecent : kSessionDropRecent;
+    const double rp = f(ctx, rpId);
+    const bool haveSession = ok(ctx, rpId);
     double sx = tx + 10;
     const double sb = ty + 80;
     sx += pen.text(sx, sb, "Reprojected ", 15, kTextMuted);
@@ -343,8 +349,8 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
                    colorOf(levelOf(rp, th.reprojWarnPct, th.reprojCritPct)), true);
     sx += 16;
     sx += pen.text(sx, sb, "Dropped ", 15, kTextMuted);
-    pen.text(sx, sb, ok(ctx, kSessionDropped) ? grouped(static_cast<double>(i(ctx, kSessionDropped))) : "--", 17,
-             i(ctx, kSessionDropRecent) != 0 ? kWarn : kText, true);
+    pen.text(sx, sb, ok(ctx, dropId) ? grouped(static_cast<double>(i(ctx, dropId))) : "--", 17,
+             i(ctx, recentId) != 0 ? kWarn : kText, true);
 
     // Clock tile: time, then "Game - 42m"
     const double rx = tx + leftW + kTileGap;
@@ -364,8 +370,10 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
         }
     }
     pen.text(rx + rightW - 10, ty + 42, hhmm, 34, kText, true, true);
-    if (ok(ctx, kSceneAppName) || ok(ctx, kSceneAppKey)) {
-        const std::string game = ok(ctx, kSceneAppName) ? text(ctx, kSceneAppName) : text(ctx, kSceneAppKey);
+    if (ok(ctx, kPcGameName) || ok(ctx, kSceneAppName) || ok(ctx, kSceneAppKey)) {
+        const std::string game = ok(ctx, kPcGameName)    ? text(ctx, kPcGameName)
+                                 : ok(ctx, kSceneAppName) ? text(ctx, kSceneAppName)
+                                                          : text(ctx, kSceneAppKey);
         const std::string tail = ok(ctx, kSessionSeconds)
                                      ? " - " + shortDuration(static_cast<double>(i(ctx, kSessionSeconds)))
                                      : "";

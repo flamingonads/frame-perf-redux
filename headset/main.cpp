@@ -15,6 +15,7 @@
 #include "profile_store.h"
 #include "scheduler.h"
 #include "sensor_bridge.h"
+#include "pc_link.h"
 #include "sensors.h"
 #include "settings_panel.h"
 #include "theme.h"
@@ -93,6 +94,7 @@ struct Options {
     int previewSelectColumn = -1;        ///< --dump-settings-png --preview-page layout: tap this card first
     int previewSelectIndex = -1;
     bool fakeFrames = false;
+    bool fakePc = false;  ///< --fake-pc: the redux PC column with made-up numbers
     bool fakeWarnings = false;
     double fakeFps = 0.0;
     std::string fakeWifi;  ///< non-empty: fake the wireless link (dBm, "home:dBm" or "none")
@@ -201,6 +203,7 @@ void printUsage() {
         "      --bench N        then time N more renders and print the average and max (default 20)\n"
         "      --seconds S      collect readings for S seconds first (default 4) so the graphs have data\n"
         "      --fake-frames    fill in fake frame timings and controllers (to check the look)\n"
+        "      --fake-pc        fill in a fake PC and stream (the redux PC column)\n"
         "      --fake-warnings  fake bad values (thermal limit, weak signal, low battery) to check warning colours\n"
         "      --fake-fps N     fake the app's fps around N, to see what a drop looks like\n"
         "      --fake-wifi D    fake the dongle link (D = signal in dBm, none = not connected, home:D = home Wi-Fi)\n"
@@ -270,6 +273,8 @@ bool parseOptions(int argc, char** argv, Options& options) {
             options.secondsGiven = true;
         } else if (arg == "--fake-frames") {
             options.fakeFrames = true;
+        } else if (arg == "--fake-pc") {
+            options.fakePc = true;
         } else if (arg == "--fake-fps" && hasNext) {
             options.fakeFps = std::fmax(1.0, std::atof(argv[++i]));
         } else if (arg == "--preview-autostart" && hasNext) {
@@ -651,6 +656,21 @@ int runDumpPng(const Options& options) {
             store.setText(kSceneAppName, options.fakeThrottle ? "The Elder Scrolls V: Skyrim VR" : "Half-Life: Alyx", t);
         }
         if (options.fakeWarnings) storeFakeWarnings(store, t);
+        if (options.fakePc) {
+            const double k = t - start;
+            char packet[900];
+            std::snprintf(packet, sizeof(packet),
+                "{\"redux_pc\":1,\"cpu\":%.1f,\"cpu_temp\":61,\"gpu\":%.1f,\"gpu_temp\":68,\"vram\":7.9,"
+                "\"vram_total\":10,\"ram\":18.4,\"ram_total\":32,\"cpu_ms\":%.2f,\"gpu_ms\":%.2f,\"fps\":90,"
+                "\"hz\":90,\"reproj\":0.6,\"dropped\":4,\"dropped_recent\":0,\"cpu_name\":\"i5-13600K\","
+                "\"gpu_name\":\"RTX 3080\",\"game\":\"Half-Life: Alyx\",\"lat_total\":%.1f,\"lat_p95\":76,"
+                "\"lat_game\":3.1,\"lat_encode\":13.0,\"lat_send\":0.2,\"lat_network\":4.6,\"lat_decode\":6.4,"
+                "\"lat_wait\":31.7,\"ping\":2.3,\"mbps\":148}",
+                34 + 6 * std::sin(k), 82 + 5 * std::sin(k * 0.7), 5.2 + 1.2 * std::sin(k * 1.3),
+                8.1 + 1.6 * std::sin(k * 0.9) + (std::fmod(k, 20.0) > 14 && std::fmod(k, 20.0) < 16 ? 4.0 : 0.0),
+                59 + 5 * std::sin(k * 0.5) + (std::fmod(k, 20.0) > 14 && std::fmod(k, 20.0) < 16 ? 14.0 : 0.0));
+            applyPcPacket(packet, store, t);
+        }
         if (!options.fakeWifi.empty()) storeFakeWifi(store, options.fakeWifi, t);
         const double r0 = nowSeconds();
         renderer.render(widgetContext(config, store, t, bridge));

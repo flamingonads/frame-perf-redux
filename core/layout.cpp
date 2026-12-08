@@ -31,6 +31,8 @@ const KeyName kKeys[] = {
     {WidgetType::Memory, "memory"},
     {WidgetType::LinkAudio, "link_audio"},
     {WidgetType::PowerBattery, "power_battery"},
+    {WidgetType::PcStats, "pc_stats"},
+    {WidgetType::Streaming, "pc_stream"},
 };
 
 WidgetInstance instance(WidgetType type, bool compact = true) {

@@ -34,7 +34,7 @@ std::vector<WidgetType> SensorBridge::allWidgets() {
     return {WidgetType::Frame,    WidgetType::Cpu,      WidgetType::GpuRam,  WidgetType::Power,
             WidgetType::Battery,  WidgetType::Temp,     WidgetType::CpuItems, WidgetType::RamItems,
             WidgetType::Network,  WidgetType::General,  WidgetType::Overview, WidgetType::Memory,
-            WidgetType::LinkAudio, WidgetType::PowerBattery};
+            WidgetType::LinkAudio, WidgetType::PowerBattery, WidgetType::PcStats, WidgetType::Streaming};
 }
 
 void SensorBridge::registerSources(frame_perf_overlay::Scheduler& scheduler) {
@@ -44,6 +44,7 @@ void SensorBridge::registerSources(frame_perf_overlay::Scheduler& scheduler) {
     scheduler.addSource(SourceId::Processes, [this](double now, bool resumed) { readProcesses(now, resumed); });
     scheduler.addSource(SourceId::SceneApp, [this](double now, bool) { refreshSceneApp(now); });
     scheduler.addSource(SourceId::SessionStats, [this](double now, bool) { readSession(now); });
+    scheduler.addSource(SourceId::PcLink, [this](double now, bool) { pcLink_.poll(store_, now); });
     scheduler.addSource(SourceId::GpuMem, [this](double now, bool) {
         const double gib = readGpuMemGib();
         store_.setF32(metric::kGpuMemGib, gib, now, Reason::SensorMissing);

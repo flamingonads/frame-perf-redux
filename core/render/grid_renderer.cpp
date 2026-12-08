@@ -30,8 +30,7 @@ void setFontOptions(cairo_t* cr) {
 
 GridGeometry layoutGrid(const Layout& layout, const WidgetContext* ctx) {
     GridGeometry g;
-    g.columns = std::max<int>(1, static_cast<int>(layout.columns.size()));
-    g.width = g.columns * kColumnWidth;
+    int shown = 0;  // columns with at least one visible card; an empty one takes no width
     int tallest = 0;
     for (size_t c = 0; c < layout.columns.size(); ++c) {
         int y = kPanelPadY;
@@ -44,15 +43,18 @@ GridGeometry layoutGrid(const Layout& layout, const WidgetContext* ctx) {
             WidgetSlot slot;
             slot.widget = w;
             slot.column = static_cast<int>(c);
-            slot.x = static_cast<int>(c) * kColumnWidth + kCardInsetX;
+            slot.x = shown * kColumnWidth + kCardInsetX;
             slot.y = y;
             slot.w = kColumnWidth - 2 * kCardInsetX;
             slot.h = h;
             g.slots.push_back(slot);
             y += h;
         }
+        if (!first) ++shown;
         tallest = std::max(tallest, y - kPanelPadY);
     }
+    g.columns = std::max(1, shown);
+    g.width = g.columns * kColumnWidth;
     g.height = tallest > 0 ? tallest + 2 * kPanelPadY : kEmptyHeight;
     g.scale = std::min({1.0, static_cast<double>(kMaxTextureSide) / g.width,
                         static_cast<double>(kMaxTextureSide) / g.height});

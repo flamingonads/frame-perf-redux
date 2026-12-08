@@ -35,10 +35,12 @@ enum class WidgetType : uint8_t {
     Memory = 21,        ///< RAM with the GPU's share
     LinkAudio = 22,     ///< Wi-Fi link and audio devices
     PowerBattery = 23,  ///< power draw, USB-C input, all batteries
+    PcStats = 24,       ///< redux PC column: the PC's CPU, GPU and memory while it streams
+    Streaming = 25,     ///< redux PC column: stream delay and where it goes
 };
 
 /** Number of WidgetType values including None and the reserved gaps (for arrays indexed by type). */
-constexpr size_t kWidgetTypeCount = 24;
+constexpr size_t kWidgetTypeCount = 26;
 
 /**
  * A source is one thing that gets read (a sysfs file group, a /proc file, an nl80211 query, an OpenVR call).
@@ -67,6 +69,7 @@ enum class SourceId : uint8_t {
     SessionStats, ///< OpenVR GetCumulativeStats for the scene app
     GpuMem,       ///< debugfs dri gem: memory the GPU holds
     Audio,        ///< PipeWire default sink and source (pactl)
+    PcLink,       ///< UDP packets from the redux PC helper (headset/pc_link.cpp)
     Count,
 };
 
@@ -260,6 +263,36 @@ constexpr uint16_t kAudioOutHeadphones = 2203;  ///< enum 0 / 1: not the headset
 constexpr uint16_t kAudioInName = 2204;
 constexpr uint16_t kAudioInVolPct = 2205;
 constexpr uint16_t kAudioInMuted = 2206;
+// PcStats (widget 24): from the redux PC helper while the PC streams. All N/A NotConnected when it is silent
+constexpr uint16_t kPcCpuPct = 2400;
+constexpr uint16_t kPcCpuTempC = 2401;
+constexpr uint16_t kPcGpuPct = 2402;
+constexpr uint16_t kPcGpuTempC = 2403;
+constexpr uint16_t kPcVramUsedGib = 2404;
+constexpr uint16_t kPcVramTotalGib = 2405;
+constexpr uint16_t kPcRamUsedGib = 2406;
+constexpr uint16_t kPcRamTotalGib = 2407;
+constexpr uint16_t kPcCpuFrameMs = 2408;    ///< worst game CPU frame time since the last packet
+constexpr uint16_t kPcGpuFrameMs = 2409;    ///< worst game GPU frame time since the last packet
+constexpr uint16_t kPcFps = 2410;           ///< the game's fps on the PC (the Overview shows it while streaming)
+constexpr uint16_t kPcDisplayHz = 2411;
+constexpr uint16_t kPcReprojPct = 2412;     ///< the PC compositor's session total
+constexpr uint16_t kPcDropped = 2413;       ///< i32
+constexpr uint16_t kPcDropRecent = 2414;    ///< enum 0 / 1
+constexpr uint16_t kPcCpuName = 2415;       ///< short string
+constexpr uint16_t kPcGpuName = 2416;
+constexpr uint16_t kPcGameName = 2417;
+// Streaming (widget 25): averages over the last second, ms
+constexpr uint16_t kStreamTotalMs = 2500;   ///< game frame submitted to shown in the headset
+constexpr uint16_t kStreamTotalP95Ms = 2501;
+constexpr uint16_t kStreamGameMs = 2502;
+constexpr uint16_t kStreamEncodeMs = 2503;
+constexpr uint16_t kStreamSendMs = 2504;
+constexpr uint16_t kStreamNetworkMs = 2505;
+constexpr uint16_t kStreamDecodeMs = 2506;
+constexpr uint16_t kStreamWaitMs = 2507;
+constexpr uint16_t kStreamPingMs = 2508;
+constexpr uint16_t kStreamMbps = 2509;
 }  // namespace metric
 
 /**

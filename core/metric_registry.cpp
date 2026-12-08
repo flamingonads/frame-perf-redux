@@ -30,6 +30,7 @@ constexpr uint32_t kNetMs = 2000;
 constexpr uint32_t kSessionMs = 1000;
 constexpr uint32_t kGpuMemMs = 2000;
 constexpr uint32_t kAudioMs = 5000;
+constexpr uint32_t kPcLinkMs = 500;
 
 const std::vector<MetricDef> kRegistry = {
     // Frame
@@ -216,13 +217,42 @@ const std::vector<MetricDef> kRegistry = {
     {metric::kAudioInName, "audio.in_name", "", W::LinkAudio, S::Audio, kAudioMs, T::ShortString},
     {metric::kAudioInVolPct, "audio.in_volume_pct", "%", W::LinkAudio, S::Audio, kAudioMs, T::F32},
     {metric::kAudioInMuted, "audio.in_muted", "", W::LinkAudio, S::Audio, kAudioMs, T::Enum},
+    // PcStats and Streaming (redux PC column)
+    {metric::kPcCpuPct, "pc.cpu_pct", "%", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcCpuTempC, "pc.cpu_temp_c", "°C", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcGpuPct, "pc.gpu_pct", "%", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcGpuTempC, "pc.gpu_temp_c", "°C", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcVramUsedGib, "pc.vram_used_gib", "GiB", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcVramTotalGib, "pc.vram_total_gib", "GiB", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcRamUsedGib, "pc.ram_used_gib", "GiB", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcRamTotalGib, "pc.ram_total_gib", "GiB", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcCpuFrameMs, "pc.cpu_frame_ms", "ms", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcGpuFrameMs, "pc.gpu_frame_ms", "ms", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcFps, "pc.fps", "Hz", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcDisplayHz, "pc.display_hz", "Hz", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcReprojPct, "pc.reprojected_pct", "%", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcDropped, "pc.dropped", "", W::PcStats, S::PcLink, kPcLinkMs, T::I32},
+    {metric::kPcDropRecent, "pc.dropped_recently", "", W::PcStats, S::PcLink, kPcLinkMs, T::Enum},
+    {metric::kPcCpuName, "pc.cpu_name", "", W::PcStats, S::PcLink, kPcLinkMs, T::ShortString},
+    {metric::kPcGpuName, "pc.gpu_name", "", W::PcStats, S::PcLink, kPcLinkMs, T::ShortString},
+    {metric::kPcGameName, "pc.game_name", "", W::PcStats, S::PcLink, kPcLinkMs, T::ShortString},
+    {metric::kStreamTotalMs, "stream.total_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kStreamTotalP95Ms, "stream.total_p95_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kStreamGameMs, "stream.game_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kStreamEncodeMs, "stream.encode_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kStreamSendMs, "stream.send_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kStreamNetworkMs, "stream.network_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kStreamDecodeMs, "stream.decode_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kStreamWaitMs, "stream.wait_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kStreamPingMs, "stream.ping_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kStreamMbps, "stream.mbps", "Mbit/s", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
 };
 
 }  // namespace
 
 const std::vector<WidgetType>& borrowedOwners(WidgetType type) {
     static const std::vector<WidgetType> kNone;
-    static const std::vector<WidgetType> kOverview = {W::Frame, W::Cpu, W::GpuRam, W::Temp, W::General};
+    static const std::vector<WidgetType> kOverview = {W::Frame, W::Cpu, W::GpuRam, W::Temp, W::General, W::PcStats};
     static const std::vector<WidgetType> kMemory = {W::GpuRam};
     static const std::vector<WidgetType> kLinkAudio = {W::Network};
     static const std::vector<WidgetType> kPowerBattery = {W::Power, W::Battery, W::General};
@@ -299,6 +329,8 @@ const char* widgetName(WidgetType type) {
         case WidgetType::Memory: return "Memory";
         case WidgetType::LinkAudio: return "Wi-Fi & audio";
         case WidgetType::PowerBattery: return "Power & batteries";
+        case WidgetType::PcStats: return "PC";
+        case WidgetType::Streaming: return "Streaming";
     }
     return "unknown";
 }
@@ -327,6 +359,7 @@ const char* sourceName(SourceId source) {
         case SourceId::SessionStats: return "session_stats";
         case SourceId::GpuMem: return "gpu_mem";
         case SourceId::Audio: return "audio";
+        case SourceId::PcLink: return "pc_link";
         case SourceId::Count: break;
     }
     return "unknown";

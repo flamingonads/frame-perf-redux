@@ -466,12 +466,15 @@ const char* titleOf(const WidgetInstance& w, const WidgetText& t) {
         case WidgetType::Memory: return t.language == WidgetLanguage::En ? "Memory" : "メモリ";
         case WidgetType::LinkAudio: return "Wi-Fi/Audio";
         case WidgetType::PowerBattery: return t.language == WidgetLanguage::En ? "Batteries" : "電池";
+        case WidgetType::PcStats: return "PC";
+        case WidgetType::Streaming: return "Streaming";
         case WidgetType::None: break;
     }
     return "";
 }
 
 #include "panel_cards.inc"
+#include "pc_cards.inc"
 
 bool hasGraph(WidgetType type) {
     return type == WidgetType::Frame || type == WidgetType::GpuRam || type == WidgetType::Power ||
@@ -1203,6 +1206,9 @@ int widgetHeight(const WidgetInstance& w, const WidgetContext* ctx) {
         case WidgetType::Memory: return kMemoryH;
         case WidgetType::LinkAudio: return kLinkAudioH;
         case WidgetType::PowerBattery: return kPowerBatteryH;
+        // No height while the PC helper is silent: their column disappears
+        case WidgetType::PcStats: return ctx != nullptr && !pcActive(*ctx) ? 0 : kPcStatsH;
+        case WidgetType::Streaming: return ctx != nullptr && !streamActive(*ctx) ? 0 : kStreamingH;
         case WidgetType::None: break;
     }
     return 0;
@@ -1219,7 +1225,8 @@ void drawWidgetStatic(const Pen& pen, double x, double y, const WidgetInstance& 
     if (w.type == WidgetType::Frame && moreRows(w)) staticFrameTimesBeds(pen, x, y);
     if (w.type == WidgetType::PowerBattery) {
         staticTitle(pen, x, y, widgetText(language).power);  // the card says Power; the palette says Batteries
-    } else if (w.type != WidgetType::Overview && w.type != WidgetType::LinkAudio) {
+    } else if (w.type != WidgetType::Overview && w.type != WidgetType::LinkAudio && w.type != WidgetType::PcStats &&
+               w.type != WidgetType::Streaming) {
         staticTitle(pen, x, y, titleOf(w, widgetText(language)));
     }
 }
@@ -1240,6 +1247,11 @@ void pushWidgetHistory(const WidgetInstance& w, const WidgetContext& ctx, Widget
             history.d.push(ctx.now, f(ctx, kFrameGpuMaxMs), keep);
             break;
         case WidgetType::Power: history.a.push(ctx.now, f(ctx, kPowerVphW), keep); break;
+        case WidgetType::PcStats:
+            history.c.push(ctx.now, f(ctx, kPcCpuFrameMs), keep);
+            history.d.push(ctx.now, f(ctx, kPcGpuFrameMs), keep);
+            break;
+        case WidgetType::Streaming: history.a.push(ctx.now, f(ctx, kStreamTotalMs), keep); break;
         case WidgetType::Temp:
             history.a.push(ctx.now, f(ctx, kTempCpuC), keep);
             history.b.push(ctx.now, f(ctx, kTempGpuC), keep);
@@ -1271,6 +1283,8 @@ void drawWidgetDynamic(const Pen& pen, double x, double y, const WidgetInstance&
         case WidgetType::Memory: drawMemory(pen, x, y, ctx); break;
         case WidgetType::LinkAudio: drawLinkAudio(pen, x, y, ctx); break;
         case WidgetType::PowerBattery: drawPowerBattery(pen, x, y, ctx, history); break;
+        case WidgetType::PcStats: drawPcStats(pen, x, y, ctx, history); break;
+        case WidgetType::Streaming: drawStreaming(pen, x, y, ctx, history); break;
         case WidgetType::None: break;
     }
 }

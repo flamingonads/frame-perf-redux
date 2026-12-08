@@ -52,6 +52,7 @@ add_executable(frame-perf-overlay
   headset/system_metrics.cpp
   headset/sensor_bridge.cpp
   headset/extra_sources.cpp
+  headset/pc_link.cpp
   headset/process_scan.cpp
   headset/hide_rules.cpp
   headset/dump_metrics.cpp

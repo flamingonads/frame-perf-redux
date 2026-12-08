@@ -5,6 +5,7 @@
 #include "history.h"
 #include "layout.h"
 #include "metric_store.h"
+#include "pc_link.h"
 #include "process_scan.h"
 #include "scheduler.h"
 #include "sensors.h"
@@ -57,4 +58,5 @@ private:
     uint64_t lastDropped_ = 0;
     void readControllers(double now);
     void readProcesses(double now, bool resumed);
+    PcLink pcLink_;
 };
