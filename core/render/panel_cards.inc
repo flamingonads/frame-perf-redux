@@ -14,6 +14,9 @@ constexpr double kTileGap = 8;
 constexpr double kOvTopH = 92;    // fps tile and clock tile
 constexpr double kOvStripH = 84;  // CPU and GPU strips
 constexpr int kOverviewH = static_cast<int>(kPad + kOvTopH + kTileGap + kOvStripH + kTileGap + kOvStripH + kPad);
+constexpr double kOvLaneStripH = 116;  // while streaming: PC lane on top, Frame lane below
+constexpr int kOverviewPcH =
+    static_cast<int>(kPad + kOvTopH + kTileGap + kOvLaneStripH + kTileGap + kOvLaneStripH + kPad);
 constexpr int kMemoryH = 104;
 constexpr int kLinkAudioH = static_cast<int>(kPad + 84 + kPad);
 constexpr int kPowerBatteryH = 124;
@@ -109,6 +112,27 @@ void iconHeadset(const Pen& pen, double x, double cy, Color c) {
     cairo_curve_to(pen.cr, x + 1, t, x + 1, t, x + 3, t);
     cairo_close_path(pen.cr);
     cairo_stroke(pen.cr);
+    cairo_restore(pen.cr);
+}
+
+/** PC: a monitor with a tower beside it, 22 x 16 */
+void iconPc(const Pen& pen, double x, double cy, Color c) {
+    cairo_save(pen.cr);
+    cairo_new_path(pen.cr);
+    pen.color(c);
+    cairo_set_line_width(pen.cr, 1.5);
+    cairo_set_line_cap(pen.cr, CAIRO_LINE_CAP_ROUND);
+    pen.roundedRect(x + 1, cy - 6, 12, 8.5, 1.3);
+    cairo_stroke(pen.cr);
+    cairo_move_to(pen.cr, x + 4.5, cy + 6.5);
+    cairo_line_to(pen.cr, x + 9.5, cy + 6.5);
+    cairo_move_to(pen.cr, x + 7, cy + 2.5);
+    cairo_line_to(pen.cr, x + 7, cy + 6);
+    cairo_stroke(pen.cr);
+    pen.roundedRect(x + 15, cy - 7, 6, 14, 1.2);
+    cairo_stroke(pen.cr);
+    cairo_arc(pen.cr, x + 18, cy + 3.5, 1.0, 0, 2 * M_PI);
+    cairo_fill(pen.cr);
     cairo_restore(pen.cr);
 }
 
@@ -264,10 +288,56 @@ double drawToneBattery(const Pen& pen, double x, double cy, double pct, Level le
 
 // ---- Overview ----
 
-void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, const WidgetContext& ctx,
-                       const History& history, double budgetMs) {
+/** While the PC helper sends: the Overview splits its strips into a PC lane and a Frame lane */
+bool pcStreaming(const WidgetContext& ctx) { return ok(ctx, kPcCpuPct) || ok(ctx, kPcGpuPct) || ok(ctx, kPcFps); }
+
+/** One lane of a two-lane strip: its graph, plus icon, load and temperature level with it on the left */
+void drawStripLane(const Pen& pen, double x, double gx, double gy, double gw, double gh, bool gpu, bool isPc,
+                   const WidgetContext& ctx, const History& history, double budgetMs) {
     const Thresholds& th = ctx.thresholds;
-    fillTile(pen, x, y, w, kOvStripH);
+    const double load = f(ctx, isPc ? (gpu ? kPcGpuPct : kPcCpuPct) : (gpu ? kGpuBusyPct : kCpuUsagePct));
+    const double temp = f(ctx, isPc ? (gpu ? kPcGpuTempC : kPcCpuTempC) : (gpu ? kTempGpuC : kTempCpuC));
+    const Level loadLevel = gpu ? levelOf(load, th.gpuWarnPct, th.gpuCritPct) : levelOf(load, th.cpuWarnPct, th.cpuCritPct);
+    const double cy = gy + gh / 2;
+    if (isPc) iconPc(pen, x + 10, cy, kTextMuted);
+    else iconHeadset(pen, x + 10, cy, kTextMuted);
+    double lx = x + 40;
+    lx += pen.text(lx, cy + 9, num(load, 0), 25, colorOf(loadLevel), true);
+    lx += 3 + pen.text(lx + 3, cy + 9, "%", 14, kTextMuted);
+    if (!std::isnan(temp)) pen.text(lx + 8, cy + 9, num(temp, 0) + "°", 15, colorOf(levelOf(temp, th.tempWarnC, th.tempCritC), kTextMuted));
+
+    pen.color(kBg);
+    pen.roundedRect(gx, gy, gw, gh, 6);
+    cairo_fill(pen.cr);
+    const double maxV = budgetMs > 0 ? budgetMs * 1.5 : 16.7;
+    GraphArea area {gx, gy, gw, gh, 0.0, maxV, ctx.now, static_cast<double>(std::max(1, ctx.graphSeconds))};
+    if (budgetMs > 0) drawGuide(pen, area, budgetMs, kTextMuted);
+    const Color c = gpu ? kGpu : kAccent;
+    drawSeriesFill(pen, area, history, c, kGpuFillAlpha);
+    const double warn = budgetMs > 0 ? budgetMs * th.frameWarnRatio : 1e9;
+    const double crit = budgetMs > 0 ? budgetMs * th.frameCritRatio : 1e9;
+    drawLevelSeries(pen, area, history, c, warn, crit);
+}
+
+void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, const WidgetContext& ctx,
+                       const History& history, double budgetMs, const History* pcHistory = nullptr) {
+    const Thresholds& th = ctx.thresholds;
+    const double stripH = pcHistory != nullptr ? kOvLaneStripH : kOvStripH;
+    fillTile(pen, x, y, w, stripH);
+    const bool laneThrottled = i(ctx, gpu ? kThrottleGpu : kThrottleCpu) != 0;
+    if (pcHistory != nullptr) {
+        pen.text(x + 10, y + 20, gpu ? "GPU" : "CPU", 15, gpu ? kGpu : kAccent, true);
+        const double gx = x + 146, gw = w - 146 - 10, gy = y + 26, gh = stripH - 26 - 8;
+        const double laneH = (gh - 6) / 2;
+        drawStripLane(pen, x, gx, gy, gw, laneH, gpu, true, ctx, *pcHistory, budgetMs);
+        drawStripLane(pen, x, gx, gy + laneH + 6, gw, laneH, gpu, false, ctx, history, budgetMs);
+        if (laneThrottled) {
+            drawTonePill(pen, x + w - 10, y + 4, ctx.language == WidgetLanguage::Ja ? "熱で制限中" : "Thermal limit",
+                         kToneRed, true);
+            strokeRounded(pen, x + 1.5, y + 1.5, w - 3, stripH - 3, 7, kToneRed, 3.0);
+        }
+        return;
+    }
     const double load = f(ctx, gpu ? kGpuBusyPct : kCpuUsagePct);
     const double temp = f(ctx, gpu ? kTempGpuC : kTempCpuC);
     const bool throttled = i(ctx, gpu ? kThrottleGpu : kThrottleCpu) != 0;
@@ -336,7 +406,15 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
     } else if (!std::isnan(hz)) {
         cx += 6 + pen.text(cx + 6, ty + 52, "/ " + num(hz, 0) + " Hz", 17, kTextMuted);
     }
-    if (pc) drawTonePill(pen, cx + 8, ty + 36, "PC", kControl);
+    if (pc) {
+        // "PC" pill with the PC icon in front
+        const double pl = cx + 8, pt = ty + 36, pw = 8 + 22 + 5 + pen.measure("PC", 13, true) + 9;
+        pen.color(kControl);
+        pen.roundedRect(pl, pt, pw, 21, 10.5);
+        cairo_fill(pen.cr);
+        iconPc(pen, pl + 8, pt + 10.5, kText);
+        pen.text(pl + 8 + 22 + 5, pt + 15, "PC", 13, kText, true);
+    }
     const uint16_t rpId = pc ? kPcReprojPct : kSessionReprojPct;
     const uint16_t dropId = pc ? kPcDropped : kSessionDropped;
     const uint16_t recentId = pc ? kPcDropRecent : kSessionDropRecent;
@@ -408,8 +486,10 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
     // CPU and GPU strips
     const double budget = std::isnan(hz) || hz <= 0 ? 0.0 : 1000.0 / hz;
     const double s1 = ty + kOvTopH + kTileGap;
-    drawOverviewStrip(pen, tx, s1, innerW, false, ctx, h.c, budget);
-    drawOverviewStrip(pen, tx, s1 + kOvStripH + kTileGap, innerW, true, ctx, h.d, budget);
+    const bool lanes = pcStreaming(ctx);
+    const double stripH = lanes ? kOvLaneStripH : kOvStripH;
+    drawOverviewStrip(pen, tx, s1, innerW, false, ctx, h.c, budget, lanes ? &h.a : nullptr);
+    drawOverviewStrip(pen, tx, s1 + stripH + kTileGap, innerW, true, ctx, h.d, budget, lanes ? &h.b : nullptr);
 }
 
 // ---- Memory ----

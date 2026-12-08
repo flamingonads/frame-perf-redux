@@ -1202,7 +1202,7 @@ int widgetHeight(const WidgetInstance& w, const WidgetContext* ctx) {
             if (more) rows += 3;  // uptime, app, HUD cost
             return static_cast<int>(kTop) + 20 + rows * static_cast<int>(kLineH) + 12;
         }
-        case WidgetType::Overview: return kOverviewH;
+        case WidgetType::Overview: return ctx != nullptr && pcStreaming(*ctx) ? kOverviewPcH : kOverviewH;
         case WidgetType::Memory: return kMemoryH;
         case WidgetType::LinkAudio: return kLinkAudioH;
         case WidgetType::PowerBattery: return kPowerBatteryH;
@@ -1245,6 +1245,8 @@ void pushWidgetHistory(const WidgetInstance& w, const WidgetContext& ctx, Widget
         case WidgetType::Overview:
             history.c.push(ctx.now, f(ctx, kFrameCpuMaxMs), keep);
             history.d.push(ctx.now, f(ctx, kFrameGpuMaxMs), keep);
+            history.a.push(ctx.now, f(ctx, kPcCpuFrameMs), keep);  // PC lanes while streaming
+            history.b.push(ctx.now, f(ctx, kPcGpuFrameMs), keep);
             break;
         case WidgetType::Power: history.a.push(ctx.now, f(ctx, kPowerVphW), keep); break;
         case WidgetType::PcStats:

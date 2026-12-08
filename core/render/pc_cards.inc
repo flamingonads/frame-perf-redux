@@ -15,7 +15,7 @@ constexpr int kStreamingH = static_cast<int>(kPad + kPcTitleH + kStTopH + 10 + k
 constexpr double kPcCpuTempWarnC = 85, kPcCpuTempCritC = 95;
 constexpr double kPcGpuTempWarnC = 80, kPcGpuTempCritC = 87;
 
-bool pcActive(const WidgetContext& ctx) { return ok(ctx, kPcCpuPct) || ok(ctx, kPcGpuPct) || ok(ctx, kPcFps); }
+bool pcActive(const WidgetContext& ctx) { return pcStreaming(ctx); }
 bool streamActive(const WidgetContext& ctx) { return ok(ctx, kStreamTotalMs); }
 
 void drawLoadStrip(const Pen& pen, double x, double y, double w, const char* label, Color c, double load,

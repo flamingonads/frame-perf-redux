@@ -88,8 +88,10 @@ void Scheduler::recompute() {
     for (size_t i = 0; i < kSourceCount; ++i) {
         SourceState& s = sources_[i];
         uint32_t refs = 0;
-        // While recording in the background only the frame timing is read (it feeds the frame-time graphs)
-        const bool wanted = looking || (recording && i == indexOf(SourceId::FrameTiming));
+        // While recording in the background only the frame timing and the PC link are read (they feed the
+        // frame-time graphs; the PC link only drains a socket)
+        const bool wanted = looking || (recording && (i == indexOf(SourceId::FrameTiming) ||
+                                                      i == indexOf(SourceId::PcLink)));
         if (wanted && s.interval > 0.0) {
             for (size_t k = 0; k < widgets_.size(); ++k) {
                 const WidgetType w = widgets_[k];

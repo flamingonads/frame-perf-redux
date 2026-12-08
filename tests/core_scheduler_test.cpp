@@ -576,6 +576,7 @@ void testBackgroundGraphs() {
     sched.setDemand(d);
     CHECK(recordingInBackground(d));
     CHECK(sched.refCount(S::FrameTiming) > 0);
+    CHECK(sched.refCount(S::PcLink) > 0);
     CHECK(sched.refCount(S::CpuLoad) == 0);
     CHECK(sched.refCount(S::Temps) == 0);
     CHECK(sched.refCount(S::Battery) == 0);
