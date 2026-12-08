@@ -580,7 +580,8 @@ struct BarPart {
 /** A memory bar: filled shares of `total`, their labels inside, the amount at the right end (all inverting) */
 void drawMemBar(const Pen& pen, double bx, double by, double bw, double bh, double total,
                 std::initializer_list<BarPart> parts, const std::string& amount, Color amountColor,
-                double size = 13, double radius = 6) {
+                double size = 13, double radius = 6, double labelSize = 0) {
+    if (!(labelSize > 0)) labelSize = size;
     pen.color(kBg);
     pen.roundedRect(bx, by, bw, bh, radius);
     cairo_fill(pen.cr);
@@ -616,11 +617,12 @@ void drawMemBar(const Pen& pen, double bx, double by, double bw, double bh, doub
         const bool only = parts.size() == 1;
         std::string label = p.label;
         // too narrow for "GPU 1.7": try just "GPU"
-        if (!only && pen.measure(label, size, true) + 14 > w && label.find(' ') != std::string::npos)
+        if (!only && pen.measure(label, labelSize, true) + 14 > w && label.find(' ') != std::string::npos)
             label = label.substr(0, label.find(' '));
-        const double lw = pen.measure(label, size, true);
+        const double lw = pen.measure(label, labelSize, true);
+        const double lbase = by + bh / 2 + labelSize * 0.35;
         if (!label.empty() && (only || lw + 14 <= w) && s0 + 7 + lw + 10 <= amountX)
-            barText(pen, s0 + 7, base, label, size, by, bh, fillEnd, kTextMuted);
+            barText(pen, s0 + 7, lbase, label, labelSize, by, bh, fillEnd, kTextMuted);
         start = s0 + w;
         first = false;
     }
@@ -642,7 +644,7 @@ void drawMemory(const Pen& pen, double x, double y, const WidgetContext& ctx) {
     const std::string amount = std::isnan(used) ? "--" : num(used, 1) + " / " + num(total, 1) + " GB";
     drawMemBar(pen, bx, by, r - bx, bh, total,
                {{gpu, kGpu, "GPU " + num(gpu, 1)}, {used - gpu, kAccent, "Apps " + num(used - gpu, 1)}}, amount,
-               colorOf(levelOf(pct, kRamWarnPct, kRamCritPct)));
+               colorOf(levelOf(pct, kRamWarnPct, kRamCritPct)), 13, 6, 10);
     if (!pc) return;
 
     // PC: RAM over VRAM, two thin bars in one bar's height, both the full width
