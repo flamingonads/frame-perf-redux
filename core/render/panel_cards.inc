@@ -518,13 +518,14 @@ struct BarPart {
 
 /** A memory bar: filled shares of `total`, their labels inside, the amount at the right end (all inverting) */
 void drawMemBar(const Pen& pen, double bx, double by, double bw, double bh, double total,
-                std::initializer_list<BarPart> parts, const std::string& amount, Color amountColor) {
+                std::initializer_list<BarPart> parts, const std::string& amount, Color amountColor,
+                double size = 13, double radius = 6) {
     pen.color(kBg);
-    pen.roundedRect(bx, by, bw, bh, 6);
+    pen.roundedRect(bx, by, bw, bh, radius);
     cairo_fill(pen.cr);
     double fillEnd = bx;
     cairo_save(pen.cr);
-    pen.roundedRect(bx, by, bw, bh, 6);
+    pen.roundedRect(bx, by, bw, bh, radius);
     cairo_clip(pen.cr);
     bool first = true;
     for (const BarPart& p : parts) {
@@ -540,7 +541,7 @@ void drawMemBar(const Pen& pen, double bx, double by, double bw, double bh, doub
     }
     cairo_restore(pen.cr);
 
-    const double size = 13, base = by + bh / 2 + 4.5;
+    const double base = by + bh / 2 + size * 0.35;
     const double amountW = pen.measure(amount, size, true);
     const double amountX = bx + bw - 8 - amountW;
     barText(pen, amountX, base, amount, size, by, bh, fillEnd, amountColor);
@@ -583,18 +584,19 @@ void drawMemory(const Pen& pen, double x, double y, const WidgetContext& ctx) {
                colorOf(levelOf(pct, kRamWarnPct, kRamCritPct)));
     if (!pc) return;
 
-    // PC: RAM and VRAM side by side
+    // PC: RAM over VRAM, two thin bars in one bar's height, both the full width
     by += bh + 10;
     iconPc(pen, lx, by + bh / 2, kTextMuted);
-    const double half = (r - bx - 10) / 2;
-    const auto pcBar = [&](double bx2, uint16_t usedId, uint16_t totalId, Color c, const char* label) {
+    const double thinH = (bh - 2) / 2;
+    const auto pcBar = [&](double by2, uint16_t usedId, uint16_t totalId, Color c, const char* label) {
         const double u = f(ctx, usedId), t = f(ctx, totalId);
         const double p = (!std::isnan(u) && t > 0) ? 100.0 * u / t : NAN;
         const std::string a = std::isnan(u) ? "--" : num(u, 1) + " / " + num(t, 0) + " GB";
-        drawMemBar(pen, bx2, by, half, bh, t, {{u, c, label}}, a, colorOf(levelOf(p, kRamWarnPct, kRamCritPct)));
+        drawMemBar(pen, bx, by2, r - bx, thinH, t, {{u, c, label}}, a, colorOf(levelOf(p, kRamWarnPct, kRamCritPct)),
+                   10, 3);
     };
-    pcBar(bx, kPcRamUsedGib, kPcRamTotalGib, kAccent, "RAM");
-    pcBar(bx + half + 10, kPcVramUsedGib, kPcVramTotalGib, kGpu, "VRAM");
+    pcBar(by, kPcRamUsedGib, kPcRamTotalGib, kAccent, "RAM");
+    pcBar(by + thinH + 2, kPcVramUsedGib, kPcVramTotalGib, kGpu, "VRAM");
 }
 
 // ---- Wi-Fi & audio ----
