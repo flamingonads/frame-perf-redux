@@ -6,9 +6,10 @@ constexpr double kPcTitleH = 28;
 constexpr double kPcMemH = 24;
 constexpr int kPcStatsH =
     static_cast<int>(kPad + kPcTitleH + kOvStripH + kTileGap + kOvStripH + kTileGap + kPcMemH + kPad);
-constexpr double kStTopH = 70;
-constexpr double kStBarH = 24;
-constexpr int kStreamingH = static_cast<int>(kPad + kPcTitleH + kStTopH + 10 + kStBarH + kPad + 4);
+constexpr double kStGraphH = 38;  // same as one lane of the Overview's CPU and GPU strips
+constexpr double kStBarH = 22;
+constexpr double kStTopH = kStGraphH + 6 + kStBarH;  // graph, then the bar under it, beside the numbers
+constexpr int kStreamingH = static_cast<int>(kPad + kPcTitleH + kStTopH + kPad + 6);
 
 // Desktop parts run hotter than the headset (the headset's temperature thresholds don't fit them)
 constexpr double kPcCpuTempWarnC = 85, kPcCpuTempCritC = 95;
@@ -121,12 +122,12 @@ void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx,
     const std::string total = ok(ctx, kStreamTotalMs) ? num(f(ctx, kStreamTotalMs), 0) : "--";
     const std::string p95 = ok(ctx, kStreamTotalP95Ms) ? num(f(ctx, kStreamTotalP95Ms), 0) : "--";
     const double numEnd = tx + 4 + std::max(pen.measure(total, 38, true), pen.measure(p95, 18, true));
-    pen.text(numEnd, ty + 36, total, 38, kText, true, true);
-    pen.text(numEnd + 5, ty + 36, "ms latency", 16, kTextMuted);
-    pen.text(numEnd, ty + 62, p95, 18, kText, true, true);
-    pen.text(numEnd + 5, ty + 62, "ms worst 5 %", 15, kTextMuted);
+    pen.text(numEnd, ty + 34, total, 38, kText, true, true);
+    pen.text(numEnd + 5, ty + 34, "ms latency", 16, kTextMuted);
+    pen.text(numEnd, ty + 61, p95, 18, kText, true, true);
+    pen.text(numEnd + 5, ty + 61, "ms worst 5 %", 15, kTextMuted);
 
-    const double gx = tx + 160, gw = innerW - 160, gy = ty + 2, gh = kStTopH - 4;
+    const double gx = tx + 160, gw = innerW - 160, gy = ty, gh = kStGraphH;
     pen.color(kBg);
     pen.roundedRect(gx, gy, gw, gh, 6);
     cairo_fill(pen.cr);
@@ -134,7 +135,7 @@ void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx,
     const Color lc = hexColor(0xa371f7);
     drawSeriesFill(pen, area, h.a, lc, kGpuFillAlpha);
     drawLevelSeries(pen, area, h.a, lc, 1e9, 1e9);
-    ty += kStTopH + 10;
+    ty += kStGraphH + 6;
 
     // Where the time goes, in three parts: the PC (game + encode), the link (send + network),
     // the Frame (decode + waiting for its screen). Icon and ms inside each part.
@@ -149,7 +150,7 @@ void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx,
     double sum = 0;
     for (const Part& p : parts) sum += p.ms;
     if (sum <= 0) return;
-    const double gap = 2, avail = innerW - 2 * gap;
+    const double gap = 2, avail = gw - 2 * gap;
     double widths[3], minW[3], extra = 0;
     for (int k = 0; k < 3; ++k) {
         const double iconW = parts[k].icon == 1 ? 14 : 22;
@@ -164,7 +165,7 @@ void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx,
     for (int k = 1; k < 3; ++k)
         if (widths[k] > widths[widest]) widest = k;
     widths[widest] -= extra;  // the room the small parts needed comes from the biggest
-    double bx = tx;
+    double bx = gx;
     for (int k = 0; k < 3; ++k) {
         pen.color(parts[k].color);
         const double rl = k == 0 ? 6 : 0, rr = k == 2 ? 6 : 0;

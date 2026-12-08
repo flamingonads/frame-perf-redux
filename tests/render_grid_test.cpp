@@ -520,6 +520,9 @@ void testBackgroundHistorySkipsOtherGraphs() {
     CHECK(h.a.points().empty() && h.b.points().empty());
     CHECK(pushBackgroundHistory(inst(W::Overview, false), ctx, h));
     CHECK(h.c.points().size() == 1 && h.d.points().size() == 1);
+    WidgetHistory s;
+    CHECK(pushBackgroundHistory(inst(W::Streaming, false), ctx, s));  // the latency graph
+    CHECK(s.a.points().size() == 1);
 }
 
 // ---- Network: the interface being down is "Not connected", not an N/A ----

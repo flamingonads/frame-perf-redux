@@ -17,8 +17,8 @@ constexpr int kOverviewH = static_cast<int>(kPad + kOvTopH + kTileGap + kOvStrip
 constexpr double kOvLaneStripH = 116;  // while streaming: PC lane on top, Frame lane below
 constexpr int kOverviewPcH =
     static_cast<int>(kPad + kOvTopH + kTileGap + kOvLaneStripH + kTileGap + kOvLaneStripH + kPad);
-constexpr int kMemoryH = 70;     // one bar (the Frame's RAM)
-constexpr int kMemoryPcH = 104;  // while streaming: Frame RAM, then PC RAM and VRAM
+constexpr int kMemoryH = 68;     // one bar (the Frame's RAM)
+constexpr int kMemoryPcH = 100;  // while streaming: Frame RAM, then PC RAM and VRAM
 constexpr int kLinkAudioH = static_cast<int>(kPad + 84 + kPad);
 constexpr int kPowerBatteryH = 124;
 
@@ -569,7 +569,7 @@ void drawMemory(const Pen& pen, double x, double y, const WidgetContext& ctx) {
     double gpu = f(ctx, kGpuMemGib);
     const double pct = (!std::isnan(used) && total > 0) ? 100.0 * used / total : NAN;
     const bool pc = pcStreaming(ctx);
-    const double lx = x + 14, r = x + kCardW - 14, bh = 24;
+    const double lx = x + 14, r = x + kCardW - 14, bh = 22;
     double by = y + 34;
     double bx = lx;
     if (pc) {

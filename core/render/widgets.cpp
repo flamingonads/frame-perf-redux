@@ -1263,7 +1263,8 @@ void pushWidgetHistory(const WidgetInstance& w, const WidgetContext& ctx, Widget
 }
 
 bool pushBackgroundHistory(const WidgetInstance& w, const WidgetContext& ctx, WidgetHistory& history) {
-    if (w.type != WidgetType::Frame && w.type != WidgetType::Overview) return false;
+    // The latency graph too: its source (the PC link) is read in the background as well
+    if (w.type != WidgetType::Frame && w.type != WidgetType::Overview && w.type != WidgetType::Streaming) return false;
     pushWidgetHistory(w, ctx, history);
     return true;
 }
