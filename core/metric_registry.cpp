@@ -236,6 +236,7 @@ const std::vector<MetricDef> kRegistry = {
     {metric::kPcCpuName, "pc.cpu_name", "", W::PcStats, S::PcLink, kPcLinkMs, T::ShortString},
     {metric::kPcGpuName, "pc.gpu_name", "", W::PcStats, S::PcLink, kPcLinkMs, T::ShortString},
     {metric::kPcGameName, "pc.game_name", "", W::PcStats, S::PcLink, kPcLinkMs, T::ShortString},
+    {metric::kPcGpuFanRpm, "pc.gpu_fan_rpm", "rpm", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
     {metric::kStreamTotalMs, "stream.total_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
     {metric::kStreamTotalP95Ms, "stream.total_p95_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
     {metric::kStreamGameMs, "stream.game_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},

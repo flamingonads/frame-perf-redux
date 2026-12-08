@@ -137,6 +137,48 @@ void iconPc(const Pen& pen, double x, double cy, Color c) {
     cairo_restore(pen.cr);
 }
 
+/** Graphics card: a board with one big fan and its connector, 22 x 14 */
+void iconGpuCard(const Pen& pen, double x, double cy, Color c) {
+    cairo_save(pen.cr);
+    cairo_new_path(pen.cr);
+    pen.color(c);
+    cairo_set_line_width(pen.cr, 1.5);
+    pen.roundedRect(x + 1, cy - 6, 20, 10, 1.5);
+    cairo_stroke(pen.cr);
+    cairo_new_path(pen.cr);
+    cairo_arc(pen.cr, x + 9, cy - 1, 3.2, 0, 2 * M_PI);
+    cairo_stroke(pen.cr);
+    cairo_move_to(pen.cr, x + 4, cy + 4);
+    cairo_line_to(pen.cr, x + 4, cy + 7);
+    cairo_move_to(pen.cr, x + 15, cy + 4);
+    cairo_line_to(pen.cr, x + 15, cy + 7);
+    cairo_stroke(pen.cr);
+    cairo_restore(pen.cr);
+}
+
+/** Fan: four blades round a hub, 11 x 11 */
+void iconFan(const Pen& pen, double x, double cy, Color c) {
+    cairo_save(pen.cr);
+    pen.color(c);
+    const double cx = x + 5.5;
+    for (int k = 0; k < 4; ++k) {
+        cairo_save(pen.cr);
+        cairo_translate(pen.cr, cx, cy);
+        cairo_rotate(pen.cr, k * M_PI / 2);
+        cairo_new_path(pen.cr);
+        cairo_move_to(pen.cr, 0, -1.2);
+        cairo_curve_to(pen.cr, -1, -4, 0.5, -5.5, 2, -4.8);
+        cairo_curve_to(pen.cr, 3, -4.2, 2, -2.2, 0.6, -1.2);
+        cairo_close_path(pen.cr);
+        cairo_fill(pen.cr);
+        cairo_restore(pen.cr);
+    }
+    cairo_new_path(pen.cr);
+    cairo_arc(pen.cr, cx, cy, 1.3, 0, 2 * M_PI);
+    cairo_fill(pen.cr);
+    cairo_restore(pen.cr);
+}
+
 void iconController(const Pen& pen, double x, double cy, Color c) {
     cairo_save(pen.cr);
     pen.color(c);
@@ -289,6 +331,19 @@ double drawToneBattery(const Pen& pen, double x, double cy, double pct, Level le
 
 // ---- Overview ----
 
+/** "[machine] [fan] 1,450 rpm", right-aligned in a strip's top line. machine: 0 none, 1 graphics card, 2 headset */
+void drawFanLabel(const Pen& pen, double right, double y, double rpm, int machine) {
+    if (std::isnan(rpm)) return;
+    const std::string s = grouped(rpm) + " rpm";
+    const double tw = pen.measure(s, 13.5);
+    double x = right - tw;
+    pen.text(x, y + 18, s, 13.5, kTextMuted);
+    x -= 5 + 11;
+    iconFan(pen, x, y + 13.5, kTextMuted);
+    if (machine == 1) iconGpuCard(pen, x - 6 - 22, y + 13.5, kTextMuted);
+    else if (machine == 2) iconHeadset(pen, x - 6 - 22, y + 13.5, kTextMuted);
+}
+
 /** While the PC helper sends: the Overview splits its strips into a PC lane and a Frame lane */
 bool pcStreaming(const WidgetContext& ctx) { return ok(ctx, kPcCpuPct) || ok(ctx, kPcGpuPct) || ok(ctx, kPcFps); }
 
@@ -336,6 +391,10 @@ void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, c
             drawTonePill(pen, x + w - 10, y + 4, ctx.language == WidgetLanguage::Ja ? "熱で制限中" : "Thermal limit",
                          kToneRed, true);
             strokeRounded(pen, x + 1.5, y + 1.5, w - 3, stripH - 3, 7, kToneRed, 3.0);
+        } else if (gpu) {
+            drawFanLabel(pen, x + w - 10, y, f(ctx, kPcGpuFanRpm), 1);
+        } else {
+            drawFanLabel(pen, x + w - 10, y, f(ctx, kFanRpm), 2);
         }
         return;
     }
@@ -378,6 +437,8 @@ void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, c
             char b[32];
             std::snprintf(b, sizeof(b), "Capped %.1f GHz", capped / 1000.0);
             drawTonePill(pen, x + w - 10, y + 4, b, kToneYellow, true);
+        } else {
+            drawFanLabel(pen, x + w - 10, y, f(ctx, kFanRpm), 0);
         }
     }
     if (throttled) strokeRounded(pen, x + 1.5, y + 1.5, w - 3, kOvStripH - 3, 7, kToneRed, 3.0);

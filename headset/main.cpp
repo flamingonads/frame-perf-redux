@@ -660,7 +660,7 @@ int runDumpPng(const Options& options) {
             const double k = t - start;
             char packet[900];
             std::snprintf(packet, sizeof(packet),
-                "{\"redux_pc\":1,\"cpu\":%.1f,\"cpu_temp\":61,\"gpu\":%.1f,\"gpu_temp\":68,\"vram\":7.9,"
+                "{\"redux_pc\":1,\"cpu\":%.1f,\"cpu_temp\":61,\"gpu\":%.1f,\"gpu_fan\":1450,\"gpu_temp\":68,\"vram\":7.9,"
                 "\"vram_total\":10,\"ram\":18.4,\"ram_total\":32,\"cpu_ms\":%.2f,\"gpu_ms\":%.2f,\"fps\":90,"
                 "\"hz\":90,\"reproj\":0.6,\"dropped\":4,\"dropped_recent\":0,\"cpu_name\":\"i5-13600K\","
                 "\"gpu_name\":\"RTX 3080\",\"game\":\"Half-Life: Alyx\",\"lat_total\":%.1f,\"lat_p95\":76,"

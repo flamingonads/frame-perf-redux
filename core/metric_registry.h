@@ -282,6 +282,7 @@ constexpr uint16_t kPcDropRecent = 2414;    ///< enum 0 / 1
 constexpr uint16_t kPcCpuName = 2415;       ///< short string
 constexpr uint16_t kPcGpuName = 2416;
 constexpr uint16_t kPcGameName = 2417;
+constexpr uint16_t kPcGpuFanRpm = 2418;    ///< the graphics card's fans, average rpm
 // Streaming (widget 25): averages over the last second, ms
 constexpr uint16_t kStreamTotalMs = 2500;   ///< game frame submitted to shown in the headset
 constexpr uint16_t kStreamTotalP95Ms = 2501;
