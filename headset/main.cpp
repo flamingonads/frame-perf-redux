@@ -685,16 +685,23 @@ int runDumpPng(const Options& options) {
         if (options.fakeWarnings) storeFakeWarnings(store, t);
         if (options.fakePc) {
             const double k = t - start;
+            const bool slow = options.fakeThrottle || options.fakeFps > 0;
+            const double hz = options.fakeThrottle ? 72.0 : 90.0;
+            const double fps = options.fakeThrottle ? 36.0 - (std::fmod(k, 6.0) < 0.5 ? 2.0 : 0.0)
+                               : options.fakeFps > 0 ? options.fakeFps + 2.0 * std::sin(k) : 90.0;
+            const double gpuMs = options.fakeThrottle ? 22.0 + 1.0 * std::sin(k * 1.3) : slow ? 1000.0 / fps + 0.8 * std::sin(k * 0.9)
+                                      : 8.1 + 1.6 * std::sin(k * 0.9) + (std::fmod(k, 20.0) > 14 && std::fmod(k, 20.0) < 16 ? 4.0 : 0.0);
+            const char* game = options.fakeThrottle ? "The Elder Scrolls V: Skyrim VR" : "Half-Life: Alyx";
             char packet[900];
             std::snprintf(packet, sizeof(packet),
                 "{\"redux_pc\":1,\"cpu\":%.1f,\"cpu_temp\":61,\"gpu\":%.1f,\"gpu_fan\":1450,\"gpu_temp\":68,\"vram\":7.9,"
-                "\"vram_total\":10,\"ram\":18.4,\"ram_total\":32,\"cpu_ms\":%.2f,\"gpu_ms\":%.2f,\"fps\":90,"
-                "\"hz\":90,\"reproj\":0.6,\"dropped\":4,\"dropped_recent\":0,\"cpu_name\":\"i5-13600K\","
-                "\"gpu_name\":\"RTX 3080\",\"game\":\"Half-Life: Alyx\",\"lat_total\":%.1f,\"lat_p95\":76,"
+                "\"vram_total\":10,\"ram\":18.4,\"ram_total\":32,\"cpu_ms\":%.2f,\"gpu_ms\":%.2f,\"fps\":%.1f,"
+                "\"hz\":%.0f,\"reproj\":%.1f,\"dropped\":%d,\"dropped_recent\":%d,\"cpu_name\":\"i5-13600K\","
+                "\"gpu_name\":\"RTX 3080\",\"game\":\"%s\",\"lat_total\":%.1f,\"lat_p95\":76,"
                 "\"lat_game\":3.1,\"lat_encode\":13.0,\"lat_send\":0.2,\"lat_network\":4.6,\"lat_decode\":6.4,"
                 "\"lat_wait\":31.7,\"ping\":2.3,\"mbps\":148}",
-                34 + 6 * std::sin(k), 82 + 5 * std::sin(k * 0.7), 5.2 + 1.2 * std::sin(k * 1.3),
-                8.1 + 1.6 * std::sin(k * 0.9) + (std::fmod(k, 20.0) > 14 && std::fmod(k, 20.0) < 16 ? 4.0 : 0.0),
+                34 + 6 * std::sin(k), slow ? 98.0 : 82 + 5 * std::sin(k * 0.7), 5.2 + 1.2 * std::sin(k * 1.3), gpuMs,
+                fps, hz, options.fakeThrottle ? 50.0 : options.fakeFps > 0 ? 21.0 : 0.6, slow ? 85 : 4, slow ? 1 : 0, game,
                 59 + 5 * std::sin(k * 0.5) + (std::fmod(k, 20.0) > 14 && std::fmod(k, 20.0) < 16 ? 14.0 : 0.0));
             applyPcPacket(packet, store, t);
         }
