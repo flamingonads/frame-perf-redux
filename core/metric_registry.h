@@ -253,6 +253,10 @@ constexpr uint16_t kSessionReprojPct = 2000;    ///< reprojected ÷ presents sin
 constexpr uint16_t kSessionDropped = 2001;      ///< i32, dropped frames since the app started
 constexpr uint16_t kSessionDropRecent = 2002;   ///< enum 0 / 1: a frame was dropped since the previous read
 constexpr uint16_t kSessionSeconds = 2003;      ///< i32, since this scene app first showed up
+constexpr uint16_t kRenderW = 2004;             ///< render resolution per eye, px (SteamVR % and game setting applied)
+constexpr uint16_t kRenderH = 2005;
+constexpr uint16_t kRenderVrPct = 2006;         ///< SteamVR's render resolution setting, %
+constexpr uint16_t kRenderGamePct = 2007;       ///< the game's own setting as a %, 100 = none
 // Memory (widget 21)
 constexpr uint16_t kGpuMemGib = 2100;           ///< GEM objects resident (part of RAM used)
 // LinkAudio (widget 22)
@@ -283,6 +287,10 @@ constexpr uint16_t kPcCpuName = 2415;       ///< short string
 constexpr uint16_t kPcGpuName = 2416;
 constexpr uint16_t kPcGameName = 2417;
 constexpr uint16_t kPcGpuFanRpm = 2418;    ///< the graphics card's fans, average rpm
+constexpr uint16_t kPcRenderW = 2419;      ///< as kRenderW .. kRenderGamePct, from the PC's SteamVR
+constexpr uint16_t kPcRenderH = 2420;
+constexpr uint16_t kPcRenderVrPct = 2421;
+constexpr uint16_t kPcRenderGamePct = 2422;
 // Streaming (widget 25): averages over the last second, ms
 constexpr uint16_t kStreamTotalMs = 2500;   ///< game frame submitted to shown in the headset
 constexpr uint16_t kStreamTotalP95Ms = 2501;

@@ -693,6 +693,10 @@ int runDumpPng(const Options& options) {
             store.setI32(kSessionDropped, options.fakeThrottle ? 85 : 3, t);
             store.setEnum(kSessionDropRecent, options.fakeThrottle ? 1 : 0, t);
             store.setI32(kSessionSeconds, 2520, t);
+            store.setF32(kRenderW, 2160, t);
+            store.setF32(kRenderH, 2160, t);
+            store.setF32(kRenderVrPct, 100, t);
+            store.setF32(kRenderGamePct, options.fakeThrottle ? 100 : 120, t);
             store.setText(kSceneAppName, options.fakeThrottle ? "The Elder Scrolls V: Skyrim VR" : "Half-Life: Alyx", t);
         }
         if (!options.fakePower.empty()) storeFakePower(store, options.fakePower, t);
@@ -713,10 +717,12 @@ int runDumpPng(const Options& options) {
                 "\"hz\":%.0f,\"reproj\":%.1f,\"dropped\":%d,\"dropped_recent\":%d,\"cpu_name\":\"i5-13600K\","
                 "\"gpu_name\":\"RTX 3080\",\"game\":\"%s\",\"lat_total\":%.1f,\"lat_p95\":76,"
                 "\"lat_game\":3.1,\"lat_encode\":13.0,\"lat_send\":0.2,\"lat_network\":4.6,\"lat_decode\":6.4,"
-                "\"lat_wait\":31.7,\"ping\":2.3,\"mbps\":148}",
+                "\"lat_wait\":31.7,\"ping\":2.3,\"mbps\":148,\"render_w\":2880,\"render_h\":2880,\"vr_pct\":150,"
+                "\"game_pct\":%d}",
                 34 + 6 * std::sin(k), slow ? 98.0 : 82 + 5 * std::sin(k * 0.7), 5.2 + 1.2 * std::sin(k * 1.3), gpuMs,
                 fps, hz, options.fakeThrottle ? 50.0 : options.fakeFps > 0 ? 21.0 : 0.6, slow ? 85 : 4, slow ? 1 : 0, game,
-                59 + 5 * std::sin(k * 0.5) + (std::fmod(k, 20.0) > 14 && std::fmod(k, 20.0) < 16 ? 14.0 : 0.0));
+                59 + 5 * std::sin(k * 0.5) + (std::fmod(k, 20.0) > 14 && std::fmod(k, 20.0) < 16 ? 14.0 : 0.0),
+                options.fakeThrottle ? 100 : 199);
             applyPcPacket(packet, store, t);
         }
         if (!options.fakeWifi.empty()) storeFakeWifi(store, options.fakeWifi, t);

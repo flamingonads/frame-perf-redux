@@ -1202,7 +1202,9 @@ int widgetHeight(const WidgetInstance& w, const WidgetContext* ctx) {
             if (more) rows += 3;  // uptime, app, HUD cost
             return static_cast<int>(kTop) + 20 + rows * static_cast<int>(kLineH) + 12;
         }
-        case WidgetType::Overview: return ctx != nullptr && pcStreaming(*ctx) ? kOverviewPcH : kOverviewH;
+        case WidgetType::Overview:
+            if (ctx == nullptr) return kOverviewH - kOverviewIdleShrink;
+            return (pcStreaming(*ctx) ? kOverviewPcH : kOverviewH) - (appRunning(*ctx) ? 0 : kOverviewIdleShrink);
         case WidgetType::Memory: return ctx != nullptr && pcStreaming(*ctx) ? kMemoryPcH : kMemoryH;
         case WidgetType::LinkAudio: return kLinkAudioH;
         case WidgetType::PowerBattery: return kPowerBatteryH;

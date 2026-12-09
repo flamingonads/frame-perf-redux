@@ -207,6 +207,10 @@ const std::vector<MetricDef> kRegistry = {
     {metric::kSessionDropped, "session.dropped", "", W::Overview, S::SessionStats, kSessionMs, T::I32},
     {metric::kSessionDropRecent, "session.dropped_recently", "", W::Overview, S::SessionStats, kSessionMs, T::Enum},
     {metric::kSessionSeconds, "session.seconds", "s", W::Overview, S::SessionStats, kSessionMs, T::I32},
+    {metric::kRenderW, "render.width_px", "px", W::Overview, S::SessionStats, kSessionMs, T::F32},
+    {metric::kRenderH, "render.height_px", "px", W::Overview, S::SessionStats, kSessionMs, T::F32},
+    {metric::kRenderVrPct, "render.steamvr_pct", "%", W::Overview, S::SessionStats, kSessionMs, T::F32},
+    {metric::kRenderGamePct, "render.game_pct", "%", W::Overview, S::SessionStats, kSessionMs, T::F32},
     // Memory
     {metric::kGpuMemGib, "memory.gpu_gib", "GiB", W::Memory, S::GpuMem, kGpuMemMs, T::F32},
     // LinkAudio
@@ -237,6 +241,10 @@ const std::vector<MetricDef> kRegistry = {
     {metric::kPcGpuName, "pc.gpu_name", "", W::PcStats, S::PcLink, kPcLinkMs, T::ShortString},
     {metric::kPcGameName, "pc.game_name", "", W::PcStats, S::PcLink, kPcLinkMs, T::ShortString},
     {metric::kPcGpuFanRpm, "pc.gpu_fan_rpm", "rpm", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcRenderW, "pc.render_width_px", "px", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcRenderH, "pc.render_height_px", "px", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcRenderVrPct, "pc.render_steamvr_pct", "%", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcRenderGamePct, "pc.render_game_pct", "%", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
     {metric::kStreamTotalMs, "stream.total_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
     {metric::kStreamTotalP95Ms, "stream.total_p95_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
     {metric::kStreamGameMs, "stream.game_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},

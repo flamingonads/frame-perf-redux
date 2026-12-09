@@ -31,7 +31,8 @@ const NumKey kNumbers[] = {
     {"lat_game", metric::kStreamGameMs}, {"lat_encode", metric::kStreamEncodeMs}, {"lat_send", metric::kStreamSendMs},
     {"lat_network", metric::kStreamNetworkMs}, {"lat_decode", metric::kStreamDecodeMs},
     {"lat_wait", metric::kStreamWaitMs}, {"ping", metric::kStreamPingMs},     {"mbps", metric::kStreamMbps},
-    {"gpu_fan", metric::kPcGpuFanRpm},
+    {"gpu_fan", metric::kPcGpuFanRpm},   {"render_w", metric::kPcRenderW},    {"render_h", metric::kPcRenderH},
+    {"vr_pct", metric::kPcRenderVrPct},  {"game_pct", metric::kPcRenderGamePct},
 };
 
 const NumKey kTexts[] = {

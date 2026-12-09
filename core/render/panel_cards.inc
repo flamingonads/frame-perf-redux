@@ -11,12 +11,16 @@ constexpr double kPad = 8;                         // card edge to tile
 constexpr double kTileGap = 8;
 
 // Heights
-constexpr double kOvTopH = 92;    // fps tile and clock tile
+constexpr double kOvTopH = 170;   // fps tile (fps line, then four boxes) and clock tile, while an app runs
+constexpr double kOvTopIdleH = 92;  // no app running: fps line only, no boxes
+constexpr double kOvLeftW = 324;  // the fps tile, wide enough for "2880 × 2880 · 150 %"
+constexpr Color kTeal = hexColor(0x39c5bb);  // the streaming bar's Frame colour: a game's own resolution setting
 constexpr double kOvStripH = 84;       // one graph strip (the PC stats card)
 constexpr double kOvLaneStripH = 116;  // one device box: title line, CPU lane over GPU lane
 constexpr int kOverviewH = static_cast<int>(kPad + kOvTopH + kTileGap + kOvLaneStripH + kPad);  // Frame box only
 constexpr int kOverviewPcH =  // while streaming: Frame box, then PC box
     static_cast<int>(kPad + kOvTopH + kTileGap + kOvLaneStripH + kTileGap + kOvLaneStripH + kPad);
+constexpr int kOverviewIdleShrink = static_cast<int>(kOvTopH - kOvTopIdleH);  // no app: no boxes
 constexpr int kMemoryH = 68;     // one bar (the Frame's RAM)
 constexpr int kMemoryPcH = 100;  // while streaming: Frame RAM, then PC RAM and VRAM
 constexpr int kLinkAudioH = static_cast<int>(kPad + 84 + kPad);
@@ -408,7 +412,7 @@ void drawDeviceBox(const Pen& pen, double x, double y, double w, bool isPc, cons
     pen.text(x + 38, y + 20, isPc ? "PC" : "Frame", 15, kText, true);
 
     // Fan, right-aligned: the rpm text, the fan symbol before it, and for the PC the GPU card before that
-    double rx = x + w - 10;
+    double rx = x + w - 10 - kGraphLabelW;  // ends where the graphs end
     const double rpm = f(ctx, isPc ? kPcGpuFanRpm : kFanRpm);
     const bool showFan = isPc ? ok(ctx, kPcGpuFanRpm) : true;
     if (showFan) {
@@ -452,15 +456,82 @@ void drawDeviceBox(const Pen& pen, double x, double y, double w, bool isPc, cons
     if (throttled) strokeRounded(pen, x + 1.5, y + 1.5, w - 3, boxH - 3, 7, kToneRed, 3.0);
 }
 
+/** A game or other scene app is running (here, or on the PC while streaming): the Overview shows its boxes */
+bool appRunning(const WidgetContext& ctx) {
+    return ok(ctx, kPcGameName) || ok(ctx, kSceneAppName) || ok(ctx, kSceneAppKey);
+}
+
+/** A word-wrapped line of the game title: words, and whether the last one is the grey play time */
+struct TitleLine {
+    std::string text;
+    bool tail = false;  // ends with the play time (drawn grey)
+};
+
+/** Wraps "title - 42m" into at most `maxLines` lines of `width`, right-aligned later. The play time never splits
+ *  and always stays: if the title needs more lines, the last line ends in "…" before it. */
+std::vector<TitleLine> wrapTitle(const Pen& pen, const std::string& title, const std::string& tail, double size,
+                                 double width, int maxLines) {
+    std::vector<std::string> words;
+    for (size_t k = 0; k < title.size();) {
+        const size_t sp = title.find(' ', k);
+        const std::string w = title.substr(k, sp == std::string::npos ? std::string::npos : sp - k);
+        if (!w.empty()) words.push_back(w);
+        if (sp == std::string::npos) break;
+        k = sp + 1;
+    }
+    const auto fits = [&](const std::string& t) { return pen.measure(t, size) <= width; };
+    std::vector<std::string> lines;
+    std::string cur;
+    for (const std::string& w : words) {
+        const std::string tryLine = cur.empty() ? w : cur + " " + w;
+        if (cur.empty() || fits(tryLine)) cur = tryLine;
+        else { lines.push_back(cur); cur = w; }
+    }
+    // The play time goes on the last line, or on a line of its own
+    if (!tail.empty()) {
+        const size_t sp = cur.rfind(" ");
+        if (cur.empty() || fits(cur + tail)) {
+            cur += tail;
+        } else if (sp != std::string::npos && fits(cur.substr(sp + 1) + tail)) {
+            // Take the last word down with the play time rather than leave the play time alone
+            lines.push_back(cur.substr(0, sp));
+            cur = cur.substr(sp + 1) + tail;
+        } else {
+            lines.push_back(cur);
+            cur = tail.substr(1);
+        }
+    }
+    if (!cur.empty()) lines.push_back(cur);
+    if (static_cast<int>(lines.size()) > maxLines) {
+        // Keep maxLines - 1 lines, then as much as fits of the rest with "…", then the play time
+        std::string rest;
+        for (size_t k = maxLines - 1; k < lines.size(); ++k) rest += (rest.empty() ? "" : " ") + lines[k];
+        std::string body = tail.empty() ? rest : rest.substr(0, rest.size() - tail.size() + 1);  // without the play time
+        while (!body.empty() && body.back() == ' ') body.pop_back();
+        while (!body.empty() && !fits(body + "…" + tail)) {
+            // Drop one whole character (UTF-8: continuation bytes, then the lead byte)
+            while (!body.empty() && (static_cast<unsigned char>(body.back()) & 0xC0) == 0x80) body.pop_back();
+            if (!body.empty()) body.pop_back();
+        }
+        lines.resize(maxLines - 1);
+        lines.push_back(body + "…" + tail);
+    }
+    std::vector<TitleLine> out;
+    for (size_t k = 0; k < lines.size(); ++k) out.push_back({lines[k], !tail.empty() && k + 1 == lines.size()});
+    return out;
+}
+
 void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, const WidgetHistory& h) {
     const Thresholds& th = ctx.thresholds;
+    const bool app = appRunning(ctx);
+    const double topH = app ? kOvTopH : kOvTopIdleH;
     const double innerW = kCardW - 2 * kPad;
-    const double leftW = std::round((innerW - kTileGap) * 0.6);
+    const double leftW = kOvLeftW;
     const double rightW = innerW - kTileGap - leftW;
     const double tx = x + kPad, ty = y + kPad;
 
     // fps tile
-    fillTile(pen, tx, ty, leftW, kOvTopH);
+    fillTile(pen, tx, ty, leftW, topH);
     // While the PC streams, the headset's compositor only sees decoded frames: show the game's numbers instead
     const bool pc = ok(ctx, kPcFps);
     const double fps = pc ? f(ctx, kPcFps) : f(ctx, kFrameAppFps);
@@ -472,41 +543,68 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
     cx += 4 + pen.text(cx + 4, ty + 52, "fps", 20, kTextMuted);
     const int64_t throttled = !pc && ok(ctx, kFrameAppFps) ? i(ctx, kFrameThrottled) : 0;
     if (throttled > 0) {
-        drawTonePill(pen, cx + 8, ty + 36, "1/" + std::to_string(throttled + 1) + " rate", kToneYellow);
+        cx += 8 + drawTonePill(pen, cx + 8, ty + 37, "1/" + std::to_string(throttled + 1) + " rate", kToneYellow);
     } else if (!std::isnan(hz)) {
         cx += 6 + pen.text(cx + 6, ty + 52, "/ " + num(hz, 0) + " Hz", 17, kTextMuted);
     }
-    if (pc) {
-        // "PC" pill with the PC icon in front
-        const double pl = cx + 8, pt = ty + 36, pw = 8 + 22 + 5 + pen.measure("PC", 13, true) + 9;
+    {
+        // Where the frames come from: "[PC] PC" while streaming, "[headset] Frame" otherwise.
+        // Its text sits on the same baseline as "/ 90 Hz"
+        const char* label = pc ? "PC" : "Frame";
+        const double pl = cx + 8, pt = ty + 37, pw = 8 + 22 + 5 + pen.measure(label, 13, true) + 9;
         pen.color(kControl);
         pen.roundedRect(pl, pt, pw, 21, 10.5);
         cairo_fill(pen.cr);
-        iconPc(pen, pl + 8, pt + 10.5, kText);
-        pen.text(pl + 8 + 22 + 5, pt + 15, "PC", 13, kText, true);
+        if (pc) iconPc(pen, pl + 8, pt + 10.5, kText);
+        else iconHeadset(pen, pl + 8, pt + 10.5, kText);
+        pen.text(pl + 8 + 22 + 5, pt + 15, label, 13, kText, true);
     }
+
+    // Four boxes, a small grey label over each value: reprojected | resolution · SteamVR %,
+    //                                                  frames dropped | game multiplier
+    if (app) {
     const uint16_t rpId = pc ? kPcReprojPct : kSessionReprojPct;
     const uint16_t dropId = pc ? kPcDropped : kSessionDropped;
     const uint16_t recentId = pc ? kPcDropRecent : kSessionDropRecent;
-    const double rp = f(ctx, rpId);
-    const bool haveSession = ok(ctx, rpId);
-    // Two dark boxes of the same width: "0.6 % reprojected" and "4 dropped"
-    const double boxGap = 6, boxW = (leftW - 20 - boxGap) / 2, boxH = 24, boxY = ty + 61;
-    const auto box = [&](double bx, const std::string& value, Color c, const char* label) {
+    const uint16_t wId = pc ? kPcRenderW : kRenderW, hId = pc ? kPcRenderH : kRenderH;
+    const uint16_t vrId = pc ? kPcRenderVrPct : kRenderVrPct, gameId = pc ? kPcRenderGamePct : kRenderGamePct;
+    const double boxGap = 6, boxH = 40, leftBoxW = 128, rightBoxW = leftW - 20 - boxGap - leftBoxW;
+    const double row1 = ty + 74, row2 = row1 + boxH + boxGap;
+    const auto box = [&](double bx, double by, double bw, const char* label) {
         pen.color(kBg);
-        pen.roundedRect(bx, boxY, boxW, boxH, 7);
+        pen.roundedRect(bx, by, bw, boxH, 6);
         cairo_fill(pen.cr);
-        const double vw = pen.text(bx + 8, boxY + 17.5, value, 16, c, true);
-        pen.text(bx + 8 + vw + 5, boxY + 17, label, 13, kTextMuted);
+        pen.text(bx + 9, by + 14, label, 10, kTextMuted);
     };
-    box(tx + 10, haveSession ? num(rp, rp < 10 ? 1 : 0) + " %" : "--",
-        colorOf(levelOf(rp, th.reprojWarnPct, th.reprojCritPct)), "reprojected");
-    box(tx + 10 + boxW + boxGap, ok(ctx, dropId) ? grouped(static_cast<double>(i(ctx, dropId))) : "--",
-        i(ctx, recentId) != 0 ? kWarn : kText, "dropped");
+    const double c1 = tx + 10, c2 = c1 + leftBoxW + boxGap;
+    const double rp = f(ctx, rpId);
+    box(c1, row1, leftBoxW, "REPROJECTED");
+    pen.text(c1 + 9, row1 + 33, ok(ctx, rpId) ? num(rp, rp < 10 ? 1 : 0) + " %" : "--", 16,
+             ok(ctx, rpId) ? colorOf(levelOf(rp, th.reprojWarnPct, th.reprojCritPct)) : kTextMuted, true);
+    box(c1, row2, leftBoxW, "FRAMES DROPPED");
+    pen.text(c1 + 9, row2 + 33, ok(ctx, dropId) ? grouped(static_cast<double>(i(ctx, dropId))) : "--", 16,
+             !ok(ctx, dropId) ? kTextMuted : i(ctx, recentId) != 0 ? kWarn : kText, true);
+    box(c2, row1, rightBoxW, "RESOLUTION · STEAMVR %");
+    if (ok(ctx, wId) && ok(ctx, hId)) {
+        double vx = c2 + 9;
+        vx += pen.text(vx, row1 + 33, num(f(ctx, wId), 0) + " × " + num(f(ctx, hId), 0), 16, kText, true);
+        if (ok(ctx, vrId)) {
+            vx += pen.text(vx, row1 + 33, " · ", 16, kTextMuted);
+            pen.text(vx, row1 + 33, num(f(ctx, vrId), 0) + " %", 16, kText, true);
+        }
+    } else {
+        pen.text(c2 + 9, row1 + 33, "--", 16, kTextMuted, true);
+    }
+    box(c2, row2, rightBoxW, "GAME MULTIPLIER");
+    const double game = f(ctx, gameId);
+    // Turquoise when the game has its own setting (not 100 %); white otherwise
+    pen.text(c2 + 9, row2 + 33, ok(ctx, gameId) ? num(game, 0) + " %" : "--", 16,
+             !ok(ctx, gameId) ? kTextMuted : std::fabs(game - 100.0) > 0.5 ? kTeal : kText, true);
+    }
 
-    // Clock tile: time, then "Game - 42m"
+    // Clock tile: time, then "Game title - 42m" on up to three right-aligned lines at the bottom (no scrolling)
     const double rx = tx + leftW + kTileGap;
-    fillTile(pen, rx, ty, rightW, kOvTopH);
+    fillTile(pen, rx, ty, rightW, topH);
     const std::string stamp = text(ctx, kClock);
     std::string hhmm = "--";
     if (stamp.size() >= 16) {
@@ -522,43 +620,37 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
         }
     }
     pen.text(rx + rightW - 10, ty + 42, hhmm, 34, kText, true, true);
-    if (ok(ctx, kPcGameName) || ok(ctx, kSceneAppName) || ok(ctx, kSceneAppKey)) {
+    const double titleSize = 14, lineH = 18, lastBase = ty + topH - 14, right = rx + rightW - 10;
+    if (app) {
         const std::string game = ok(ctx, kPcGameName)    ? text(ctx, kPcGameName)
                                  : ok(ctx, kSceneAppName) ? text(ctx, kSceneAppName)
                                                           : text(ctx, kSceneAppKey);
         const std::string tail = ok(ctx, kSessionSeconds)
                                      ? " - " + shortDuration(static_cast<double>(i(ctx, kSessionSeconds)))
                                      : "";
-        const double tailW = pen.measure(tail, 15);
-        const double avail = rightW - 28 - tailW;  // 8 px gap before the play time
-        const double nameW = pen.measure(game, 15);
-        const double tailX = rx + rightW - 10 - tailW;
-        if (nameW <= avail) {
-            pen.text(tailX - nameW, ty + 78, game, 15, kText);
-        } else {
-            // Too long: scroll it back and forth inside its space, 2 s pause at each end, 30 px/s.
-            // The panel redraws every update (0.5 s), so it moves in small steps.
-            const double overflow = nameW - avail, speed = 30.0, pause = 2.0;
-            const double run = overflow / speed, period = 2 * (run + pause);
-            const double t = std::fmod(ctx.now, period);
-            double off = 0;
-            if (t < pause) off = 0;
-            else if (t < pause + run) off = (t - pause) * speed;
-            else if (t < 2 * pause + run) off = overflow;
-            else off = overflow - (t - 2 * pause - run) * speed;
-            cairo_save(pen.cr);
-            cairo_rectangle(pen.cr, rx + 10, ty + 60, avail, 24);
-            cairo_clip(pen.cr);
-            pen.text(rx + 10 - std::round(off), ty + 78, game, 15, kText);
-            cairo_restore(pen.cr);
+        const std::vector<TitleLine> lines = wrapTitle(pen, game, tail, titleSize, rightW - 20, 3);
+        for (size_t k = 0; k < lines.size(); ++k) {
+            const double base = lastBase - static_cast<double>(lines.size() - 1 - k) * lineH;
+            const TitleLine& line = lines[k];
+            if (line.tail && line.text.size() >= tail.size() - 1) {
+                // Title part white, play time grey
+                const bool own = line.text.size() < tail.size();  // the play time alone on its line
+                const std::string tailText = own ? line.text : tail;
+                const std::string head = own ? "" : line.text.substr(0, line.text.size() - tail.size());
+                const double tailW = pen.measure(tailText, titleSize);
+                const double headW = pen.measure(head, titleSize);
+                pen.text(right - tailW - headW, base, head, titleSize, kText);
+                pen.text(right - tailW, base, tailText, titleSize, kTextMuted);
+            } else {
+                pen.text(right, base, line.text, titleSize, kText, false, true);
+            }
         }
-        pen.text(tailX, ty + 78, tail, 15, kTextMuted);
     } else {
-        pen.text(rx + rightW - 10, ty + 78, "SteamVR", 15, kTextMuted, false, true);
+        pen.text(right, lastBase, "SteamVR", titleSize, kTextMuted, false, true);
     }
 
     const double budget = std::isnan(hz) || hz <= 0 ? 0.0 : 1000.0 / hz;
-    const double s1 = ty + kOvTopH + kTileGap;
+    const double s1 = ty + topH + kTileGap;
     // A Frame box (CPU, then GPU) with its fan in the title line; while streaming a PC box below it
     drawDeviceBox(pen, tx, s1, innerW, false, ctx, h.c, h.d, budget);
     if (pcStreaming(ctx)) drawDeviceBox(pen, tx, s1 + kOvLaneStripH + kTileGap, innerW, true, ctx, h.a, h.b, budget);
