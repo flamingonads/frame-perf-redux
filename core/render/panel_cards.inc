@@ -589,7 +589,7 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
     fillTile(pen, tx, fy, innerW, kOvFanH);
     double fx = tx + 10;
     const double fcy = fy + kOvFanH / 2;
-    fx += pen.text(fx, fcy + 5.5, "Fans", 15, kTextMuted) + 14;
+    fx += pen.text(fx, fcy + 5.5, "Fans", 15, kTextMuted) + 28;
     fx += drawFanItem(pen, fx, fcy, f(ctx, kFanRpm), 2) + 24;  // the Frame's fan first
     if (lanes && ok(ctx, kPcGpuFanRpm)) drawFanItem(pen, fx, fcy, f(ctx, kPcGpuFanRpm), 1);
 }
