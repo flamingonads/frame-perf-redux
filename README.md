@@ -5,15 +5,15 @@
 
 -  All performance metrics required by the average gamer
 -  Steam Frame native app with optional Windows helper app
--  Switches metrics automatically between standalone and streaming usage.  
+-  Switches metrics automatically between standalone and streaming usage
 -  Presented in a minimalist GUI
 -  Playspace center marker
+-  All other settings from the original frame-perf are still available
 
 
 <img width="1920" height="1080" alt="20261209182050_1" src="https://github.com/user-attachments/assets/42095214-ad69-417c-81e9-7c92c28dd52c" />
   
 <img width="1920" height="1080" alt="The playspace center marker on the floor" src="docs/images/redux/in-headset-center-ring.jpg" />  
-<br>
 <br>
 
 **Credits:**  
