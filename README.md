@@ -42,7 +42,7 @@ The original's one-line installer (`frame.sasaken1102s.net`) and releases page i
 
 ### PC helper (for streaming from a PC)
 
-Only needed if you stream PC VR games to the Frame. It sends the PC's CPU and GPU load, GPU temperature (and the CPU's, if [HWiNFO](https://www.hwinfo.com) runs with "Shared Memory Support" on), frame times, memory, GPU fan speed and the stream's latency to the panel. Without it the panel works as before, and everything PC-related stays hidden.
+Only needed if you stream PC VR games to the Frame. It sends the PC's CPU and GPU load, GPU temperature, frame times, memory, GPU fan speed and the stream's latency to the panel. Without it the panel works as before, and everything PC-related stays hidden.
 
 1. On the Windows PC, download `fpr-helper-installer.exe` from [this fork's releases](https://github.com/flamingonads/frame-perf-redux/releases) and run it. No admin rights needed.
 2. Choose the folder and whether it starts with SteamVR (on by default), then **Install**. It sits in the tray and sends only while a stream runs.
