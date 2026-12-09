@@ -1226,7 +1226,7 @@ void drawWidgetStatic(const Pen& pen, double x, double y, const WidgetInstance& 
     if (hasGraph(w.type)) staticGraphBed(pen, x, y);
     if (w.type == WidgetType::Frame && moreRows(w)) staticFrameTimesBeds(pen, x, y);
     if (w.type == WidgetType::PowerBattery) {
-        reduxTitle(pen, x, y, widgetText(language).power);  // the card says Power; the palette says Batteries
+        // no card title: "Power" is in the card's first tile
     } else if (w.type == WidgetType::Memory) {
         reduxTitle(pen, x, y, titleOf(w, widgetText(language)));
     } else if (w.type != WidgetType::Overview && w.type != WidgetType::LinkAudio && w.type != WidgetType::PcStats &&
