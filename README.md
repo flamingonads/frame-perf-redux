@@ -1,7 +1,5 @@
 # frame-perf-redux
 
-![The panel inside the headset](docs/images/redux/in-headset-panel.jpg)
-
 > **A personal fork of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay) by sasaken1102r (MIT license).** All credit for the app goes to the original author. This fork is not affiliated with the original project. 
 
 My take on a simpler Steam Frame performance overlay:
@@ -9,6 +7,7 @@ My take on a simpler Steam Frame performance overlay:
 - Addition of a playspace center marker (with toggle in settings).
 - Graphs recording time doubled to 60s
 - Graph history is now persistent, even when not looking at the graph for a while
+- Streaming from a PC: the PC's stats and the stream's latency, with a small Windows helper
 
 Created with AI, because I'm a dummy!
 
@@ -26,7 +25,6 @@ The script ([install-redux.sh](install-redux.sh)) downloads the latest release o
 - Install without autostart: add `-s -- --no-autostart` the same way.
 - By hand: download `frame-perf-overlay-<version>.tar.gz` from [this fork's releases](https://github.com/flamingonads/frame-perf-redux/releases), copy it to the headset, extract it and run `./install.sh`.
 - After installing, the **Update** button in the Perf tab follows this fork's releases.
-
 - Offline: copy `frame-perf-overlay-<version>.tar.gz` and `SHA256SUMS` into one folder on the headset, then run `FRAME_REDUX_FILE=<that folder>/frame-perf-overlay-<version>.tar.gz sh install-redux.sh`. The same checks run.
 
 The original's one-line installer (`frame.sasaken1102s.net`) and releases page install the **original** app, not this fork.
@@ -45,11 +43,12 @@ What changed in each version of the fork: [CHANGELOG-redux.md](CHANGELOG-redux.m
 
 ## What is different from the original
 
-- **One column of four cards** instead of the two-column grid: Overview, Memory, Wi-Fi/Audio and Batteries.
-- **Overview:** fps against the refresh rate, session reprojected % and dropped frames, clock, game title and play time, CPU and GPU load with temperature and a 60 second frame-time graph.
-- **Memory:** RAM use with the GPU share split out.
+- **One column of cards** instead of the two-column grid: Overview, Memory, Streaming (only while you stream from a PC), Wi-Fi/Audio and Batteries. A new install starts with this layout; the Profiles page's **Reset to default** brings it back.
+- **Overview:** fps against the refresh rate, session reprojected % and dropped frames, clock, game title and play time (long titles scroll), CPU and GPU load with temperature, a 60 second frame-time graph with the frame budget and the latest frame time in ms beside it, and the headset's fan speed.
+- **Memory:** one bar for RAM use, with the GPU share split out.
+- **Streaming from a PC** (with the [PC helper](#pc-helper-for-streaming-from-a-pc)): the CPU and GPU strips get a PC lane above the headset's, the fan line adds the PC graphics card's fan, Memory adds the PC's RAM and VRAM, and the Streaming card shows the latency, its graph, and how it splits between PC, Wi-Fi and headset. Without a stream, all of it stays hidden.
 - **Wi-Fi/Audio:** signal, speeds, the current output and microphone, and whether the microphone is live or muted.
-- **Power and batteries:** power draw, USB-C charger state, headset battery with time remaining or to full, and both controller batteries.
+- **Power and batteries:** power draw, USB-C charger state, headset battery (the same % SteamVR shows) with time remaining or to full, and both controller batteries.
 - **Center marker:** an optional white ring on the floor at the center of the playspace, with an On/Off toggle in the settings footer.
 - **Graphs keep recording while the panel is hidden:** while you wear the headset, the frame-time graphs keep filling in the background (nothing is drawn), so the last 60 seconds are there when you look. Only the frame timing is read; the cost measured the same as off. Set `"background_graphs": false` in `config.json` to turn it off.
 
@@ -57,19 +56,19 @@ What changed in each version of the fork: [CHANGELOG-redux.md](CHANGELOG-redux.m
 
 ## The panel in different states
 
-These images are written out by the app itself (`--dump-png`), with sample values.
+These images are written out by the app itself (`--dump-png`), with sample values in the range measured while playing.
 
-| Normal | Frame rate dropping |
+| Playing on battery | Streaming from a PC |
 |---|---|
-| ![Normal](docs/images/redux/panel-normal.png) | ![Frame rate dropping](docs/images/redux/panel-fps-drop.png) |
+| ![Playing on battery](docs/images/redux/panel-normal.png) | ![Streaming from a PC](docs/images/redux/panel-streaming.png) |
 
-| Throttled, thermal limit and low batteries | Charging |
+| Frame rate dropping | Throttled, thermal limit and low batteries |
 |---|---|
-| ![Throttled with warnings](docs/images/redux/panel-throttled-warnings.png) | ![Charging](docs/images/redux/panel-charging.png) |
+| ![Frame rate dropping](docs/images/redux/panel-fps-drop.png) | ![Throttled with warnings](docs/images/redux/panel-throttled-warnings.png) |
 
-| On battery | Home Wi-Fi |
+| Charging | Home Wi-Fi |
 |---|---|
-| ![On battery](docs/images/redux/panel-on-battery.png) | ![Home Wi-Fi](docs/images/redux/panel-wifi-home.png) |
+| ![Charging](docs/images/redux/panel-charging.png) | ![Home Wi-Fi](docs/images/redux/panel-wifi-home.png) |
 
 | Wi-Fi not connected |
 |---|
@@ -89,7 +88,7 @@ The settings tab in the SteamVR dashboard has three pages. The footer holds the 
 
 ## Original README (upstream)
 
-The text below is the original author's README. It describes the stock two-column panel, so the layout, widget list and screenshots differ from this fork. Build and reading-the-numbers instructions still apply. Its install instructions install the original app: to install this fork, use [Install this fork](#install-this-fork) above.
+The text below is the original author's README. It describes the stock two-column panel (still available: pick its widgets in the Layout page), so the layout, widget list and screenshots differ from this fork. Build and reading-the-numbers instructions still apply. Its install instructions install the original app: to install this fork, use [Install this fork](#install-this-fork) above.
 
 
 A small performance panel for the Steam Frame. It stays in view inside SteamVR and shows the app's frame rate, GPU and CPU load, temperatures, power draw, battery levels and the Steam Link wireless link, so you can see at a glance why a game stutters or the headset gets hot. It runs on the headset itself (aarch64 SteamOS) as an OpenVR overlay.
