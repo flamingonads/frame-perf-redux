@@ -1,17 +1,28 @@
-# frame-perf-redux
+# Frame-Perf-Redux (FPR)
+## A VR Performance Overlay for Steam Frame
 
-> **A personal fork of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay) by sasaken1102r (MIT license).** All credit for the app goes to the original author. This fork is not affiliated with the original project. 
+**Features:**  
 
-My take on a simpler Steam Frame performance overlay:
-- Condensed UI for the average gamer.
-- Addition of a playspace center marker (with toggle in settings).
-- Graphs recording time doubled to 60s
-- Graph history is now persistent, even when not looking at the graph for a while
-- Streaming from a PC: the PC's stats and the stream's latency, with a small Windows helper
+-  All performance metrics required by the average gamer
+-  Steam Frame native app with optional Windows helper app
+-  Switches metrics automatically between standalone and streaming usage.  
+-  Presented in a minimalist GUI
+-  Playspace center marker
 
-Created with AI, because I'm a dummy!
+<img width="1104" height="797" alt="20261209125033_1" src="https://github.com/user-attachments/assets/62566715-34df-4cae-9257-94abeb42bbb7" />
 
-## Install this fork
+  
+<img width="1920" height="1080" alt="20261209125118_1" src="https://github.com/user-attachments/assets/c6bb2003-190c-4797-848e-74a267ab58d7" />  
+<br>
+<br>
+
+**Credits:**  
+FPR is based on [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay) by sasaken1102r and its fork [frame-perf-hud](https://github.com/finaea/frame-perf-hud) by finaea. This fork is not affiliated with the original project.
+
+**Obligatory AI disclaimer:**  
+This is a personal project to meet my own overlay needs. I am not a dev. This project was entirely created with AI and tested on one single system. 
+
+## Install FPR
 
 Open Konsole on the Steam Frame and run:
 
@@ -40,19 +51,6 @@ Only needed if you stream PC VR games to the Frame. It sends the PC's CPU and GP
 Remove it in Windows Settings > Apps > Installed apps (close SteamVR first). The helper's stream-latency reading comes from [frame-perf-hud](https://github.com/finaea/frame-perf-hud) (MIT); a SteamVR update can stop the latency numbers until the helper is updated.
 
 What changed in each version of the fork: [CHANGELOG-redux.md](CHANGELOG-redux.md).
-
-## What is different from the original
-
-- **One column of cards** instead of the two-column grid: Overview, Memory, Streaming (only while you stream from a PC), Wi-Fi/Audio and Batteries. A new install starts with this layout; the Profiles page's **Reset to default** brings it back.
-- **Overview:** fps against the refresh rate, session reprojected % and dropped frames, clock, game title and play time (long titles scroll), CPU and GPU load with temperature, a 60 second frame-time graph with the frame budget and the latest frame time in ms beside it, and the headset's fan speed.
-- **Memory:** one bar for RAM use, with the GPU share split out.
-- **Streaming from a PC** (with the [PC helper](#pc-helper-for-streaming-from-a-pc)): the CPU and GPU strips get a PC lane above the headset's, the fan line adds the PC graphics card's fan, Memory adds the PC's RAM and VRAM, and the Streaming card shows the latency, its graph, and how it splits between PC, Wi-Fi and headset. Without a stream, all of it stays hidden.
-- **Wi-Fi/Audio:** signal, speeds, the current output and microphone, and whether the microphone is live or muted.
-- **Power and batteries:** power draw, USB-C charger state, headset battery (the same % SteamVR shows) with time remaining or to full, and both controller batteries.
-- **Center marker:** an optional white ring on the floor at the center of the playspace, with an On/Off toggle in the settings footer.
-- **Graphs keep recording while the panel is hidden:** while you wear the headset, the frame-time graphs keep filling in the background (nothing is drawn), so the last 60 seconds are there when you look. Only the frame timing is read; the cost measured the same as off. Set `"background_graphs": false` in `config.json` to turn it off.
-
-![The center ring on the floor](docs/images/redux/in-headset-center-ring.jpg)
 
 ## The panel in different states
 
@@ -113,6 +111,43 @@ The settings tab in the SteamVR dashboard has three pages. The footer holds the 
 ![Layout page](docs/images/redux/settings-layout.png)
 
 ![Profiles page](docs/images/redux/settings-profiles.png)
+
+## Power Usage 
+
+- In my tests the overlay used about 0.4W when viewed in standalone mode, and about 0.65W when streaming from PC.
+- While hidden it uses almost nothing. The graphs that keep recording in the background add no measurable load.
+- These come from single short test runs, so treat them as approximate.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 ---
 
