@@ -9,8 +9,8 @@
 -  Presented in a minimalist GUI
 -  Playspace center marker
 
-<img width="1104" height="797" alt="The panel in the headset while streaming Walkabout Mini Golf from a PC" src="docs/images/redux/in-headset-streaming.jpg" />
 
+<img width="1920" height="1080" alt="20261209182050_1" src="https://github.com/user-attachments/assets/42095214-ad69-417c-81e9-7c92c28dd52c" />
   
 <img width="1920" height="1080" alt="The playspace center marker on the floor" src="docs/images/redux/in-headset-center-ring.jpg" />  
 <br>
