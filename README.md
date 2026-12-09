@@ -11,7 +11,8 @@
 -  All other settings from the original frame-perf are still available
 
 
-<img width="1920" height="1080" alt="20261209182050_1" src="https://github.com/user-attachments/assets/42095214-ad69-417c-81e9-7c92c28dd52c" />
+<img width="1920" height="1080" alt="20261209185138_1" src="https://github.com/user-attachments/assets/13d4d0a6-ebab-489e-a942-52ae653bb835" />
+
   
 <img width="1920" height="1080" alt="The playspace center marker on the floor" src="docs/images/redux/in-headset-center-ring.jpg" />  
 <br>
