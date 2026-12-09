@@ -2,6 +2,29 @@
 
 Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay). The original's own history is in [CHANGELOG.md](CHANGELOG.md) (Japanese).
 
+## 1.0.2 (2026-12-09)
+
+### Overview
+
+- One box per device: a Frame box (CPU, then GPU) and, while streaming, a PC box below it. Each box shows its fan speed in its title line, so the separate fan line is gone. Without a stream the same Frame box is used.
+- Four small boxes under the fps: reprojected and frames dropped on the left; render resolution with SteamVR's resolution % (or Auto), and the game's own multiplier, on the right. The multiplier turns turquoise when the game has its own setting. The boxes hide when no game runs.
+- A PC or Frame pill after the fps says where the game runs.
+- Long game titles wrap onto up to three lines instead of scrolling.
+
+### Wi-Fi/Audio and Power
+
+- Both cards use the same three tiles, so their edges line up: upload and download, the Wi-Fi link and signal, and audio; then Power with the draw, the charger, and the batteries.
+- The charger reads "9.2W out of 30W offered", and turns yellow when it gives less than the headset draws.
+- All batteries are the same size, and the time reads in minutes ("67m to full", "124m left").
+- Live / Muted sits right after the microphone's name.
+- Both cards are shorter: Power 124 to 78 px, Wi-Fi/Audio 100 to 78 px.
+- Card titles and contents share one left edge across all cards.
+
+### PC helper
+
+- Sends the render resolution, SteamVR's resolution % and the game's multiplier.
+- Keeps sending the PC's stats while the stream's link is up but its latency can't be read for a moment (after the headset wakes from standby, for example). Only the latency waits.
+
 ## 1.0.1 (2026-12-09)
 
 - The fan line starts with a grey "Fans" label, like the Memory and Power titles, followed by each device's icon and fan speed (the fan symbol is gone).

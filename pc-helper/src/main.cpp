@@ -90,6 +90,8 @@ struct GameSide {
     int64_t dropped = -1;
     bool droppedRecent = false;
     bool scene = false;  // a game (scene app) is running; without one the game numbers stay empty
+    // Render resolution per eye with SteamVR's % and the game's own % applied; steamvrPct -1 = Auto
+    double renderW = NAN, renderH = NAN, steamvrPct = NAN, gamePct = NAN;
 };
 std::mutex gGameMutex;
 GameSide gGame;
@@ -126,6 +128,31 @@ void sampleGame(redux::GetInterface getInterface, double now) {
         std::lock_guard<std::mutex> lock(gGameMutex);
         gGame = g;
         return;
+    }
+
+    // Render resolution: this background process gets SteamVR's size with only its own % applied; the game's
+    // "resolutionScale" (a % of pixels) is read from its settings section and applied per axis
+    auto* settings = static_cast<vr::IVRSettings*>(getInterface(vr::IVRSettings_Version, &error));
+    if (system != nullptr && settings != nullptr) {
+        uint32_t w = 0, h = 0;
+        system->GetRecommendedRenderTargetSize(&w, &h);
+        if (w > 0 && h > 0) {
+            vr::EVRSettingsError se = vr::VRSettingsError_None;
+            const bool manual = settings->GetBool(vr::k_pch_SteamVR_Section, "supersampleManualOverride", &se);
+            const bool manualOk = se == vr::VRSettingsError_None;
+            const float scale = settings->GetFloat(vr::k_pch_SteamVR_Section, "supersampleScale", &se);
+            g.steamvrPct = manualOk && manual && se == vr::VRSettingsError_None && scale > 0 ? scale * 100.0 : -1.0;
+            g.gamePct = 100;
+            char key[vr::k_unMaxApplicationKeyLength] = {};
+            if (apps->GetApplicationKeyByProcessId(scenePid, key, sizeof(key)) == vr::VRApplicationError_None &&
+                key[0] != '\0') {
+                const float pct = settings->GetFloat(key, "resolutionScale", &se);
+                if (se == vr::VRSettingsError_None && pct > 0) g.gamePct = pct;
+            }
+            const double axis = std::sqrt(g.gamePct / 100.0);  // SteamVR's % counts pixels
+            g.renderW = std::round(w * axis);
+            g.renderH = std::round(h * axis);
+        }
     }
 
     // Frame times and fps: the same method as the headset (newest timings, the last second for fps)
@@ -489,6 +516,12 @@ void samplerLoop() {
         const auto sv = [&](uint16_t id) { return static_cast<double>(streamStore.f32Or(id, NAN)); };
         // Only while the Frame streams from this PC (a game can keep running after the stream stops)
         const bool streamOn = vrUp && std::isfinite(sv(kPcStreamTotalAvg));
+        // The stream's links can be up while no frame records read (a stalling link, a renegotiation): keep sending
+        // the PC's own stats then, and leave only the latency fields out until frames read again.
+        bool linkUp = false;
+        for (uint16_t id : {kPcStreamLink0Ping, kPcStreamLink1Ping, kPcStreamLink2Ping, kPcStreamLink3Ping})
+            linkUp = linkUp || std::isfinite(sv(id));
+        const bool sendOn = streamOn || (vrUp && linkUp);
 
         Snapshot s;
         s.cpu = cpu.read();
@@ -526,7 +559,7 @@ void samplerLoop() {
         }
 
         // Find the headset now and then (its address can change), and at once when the name changes
-        if (streamOn && (now - resolvedAt > 30 || host != resolvedHost)) {
+        if (sendOn && (now - resolvedAt > 30 || host != resolvedHost)) {
             resolvedAt = now;
             resolvedHost = host;
             dest = {};
@@ -545,7 +578,7 @@ void samplerLoop() {
             s.ip = widen(ip);
         }
         s.status = !steamvr ? Snapshot::Status::NoSteamVR
-                   : !streamOn ? Snapshot::Status::NoStream
+                   : !sendOn ? Snapshot::Status::NoStream
                    : dest.sin_addr.s_addr == 0 ? Snapshot::Status::NoHeadset
                                                : Snapshot::Status::Streaming;
 
@@ -567,6 +600,10 @@ void samplerLoop() {
             addNum(p, "fps", game.fps);
             addNum(p, "hz", game.hz);
             addNum(p, "reproj", game.reprojPct);
+            addNum(p, "render_w", game.renderW, 0);
+            addNum(p, "render_h", game.renderH, 0);
+            addNum(p, "vr_pct", game.steamvrPct, 0);
+            addNum(p, "game_pct", game.gamePct, 0);
             if (game.dropped >= 0) {
                 addNum(p, "dropped", static_cast<double>(game.dropped), 0);
                 addNum(p, "dropped_recent", game.droppedRecent ? 1 : 0, 0);
