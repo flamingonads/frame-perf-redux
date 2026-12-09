@@ -16,9 +16,9 @@ constexpr double kOvStripH = 84;  // CPU and GPU strips
 constexpr double kOvFanH = 26;    // the slim fan tile under the strips
 constexpr int kOverviewH =
     static_cast<int>(kPad + kOvTopH + kTileGap + kOvStripH + kTileGap + kOvStripH + kTileGap + kOvFanH + kPad);
-constexpr double kOvLaneStripH = 116;  // while streaming: PC lane on top, Frame lane below
+constexpr double kOvLaneStripH = 116;  // while streaming: one box per device (Frame, then PC), CPU lane over GPU lane
 constexpr int kOverviewPcH =
-    static_cast<int>(kPad + kOvTopH + kTileGap + kOvLaneStripH + kTileGap + kOvLaneStripH + kTileGap + kOvFanH + kPad);
+    static_cast<int>(kPad + kOvTopH + kTileGap + kOvLaneStripH + kTileGap + kOvLaneStripH + kPad);
 constexpr int kMemoryH = 68;     // one bar (the Frame's RAM)
 constexpr int kMemoryPcH = 100;  // while streaming: Frame RAM, then PC RAM and VRAM
 constexpr int kLinkAudioH = static_cast<int>(kPad + 84 + kPad);
@@ -357,19 +357,25 @@ bool pcStreaming(const WidgetContext& ctx) { return ok(ctx, kPcCpuPct) || ok(ctx
 
 /** One lane of a two-lane strip: its graph, plus icon, load and temperature level with it on the left */
 /** Machine icon, load % and temperature on one line centred on cy; `scale` 1 in a lane, larger in the Frame-only strip */
-void drawLoadLine(const Pen& pen, double x, double cy, bool gpu, bool isPc, const WidgetContext& ctx, double scale) {
+void drawLoadLine(const Pen& pen, double x, double cy, bool gpu, bool isPc, const WidgetContext& ctx, double scale,
+                  bool wordLead = false) {
     const Thresholds& th = ctx.thresholds;
     const double load = f(ctx, isPc ? (gpu ? kPcGpuPct : kPcCpuPct) : (gpu ? kGpuBusyPct : kCpuUsagePct));
     const double temp = f(ctx, isPc ? (gpu ? kPcGpuTempC : kPcCpuTempC) : (gpu ? kTempGpuC : kTempCpuC));
     const Level loadLevel = gpu ? levelOf(load, th.gpuWarnPct, th.gpuCritPct) : levelOf(load, th.cpuWarnPct, th.cpuCritPct);
-    cairo_save(pen.cr);
-    cairo_translate(pen.cr, x + 10, cy);
-    cairo_scale(pen.cr, scale, scale);
-    if (isPc) iconPc(pen, 0, 0, kTextMuted);
-    else iconHeadset(pen, 0, 0, kTextMuted);
-    cairo_restore(pen.cr);
-    const double base = cy + 9 * scale;
     double lx = x + 10 + 30 * scale;
+    if (wordLead) {
+        pen.text(x + 10, cy + 5, gpu ? "GPU" : "CPU", 14, gpu ? kGpu : kAccent, true);
+        lx = x + 10 + 38;
+    } else {
+        cairo_save(pen.cr);
+        cairo_translate(pen.cr, x + 10, cy);
+        cairo_scale(pen.cr, scale, scale);
+        if (isPc) iconPc(pen, 0, 0, kTextMuted);
+        else iconHeadset(pen, 0, 0, kTextMuted);
+        cairo_restore(pen.cr);
+    }
+    const double base = cy + 9 * scale;
     lx += pen.text(lx, base, std::isnan(load) ? "--" : num(load, 0), 25 * scale, colorOf(loadLevel), true);
     lx += 3 * scale + pen.text(lx + 3 * scale, base, "%", 14 * scale, kTextMuted);
     if (!std::isnan(temp))
@@ -398,7 +404,7 @@ void drawGraphMs(const Pen& pen, const GraphArea& area, double budgetMs, const H
 void drawStripLane(const Pen& pen, double x, double gx, double gy, double gw, double gh, bool gpu, bool isPc,
                    const WidgetContext& ctx, const History& history, double budgetMs) {
     const Thresholds& th = ctx.thresholds;
-    drawLoadLine(pen, x, gy + gh / 2, gpu, isPc, ctx, 1.0);
+    drawLoadLine(pen, x, gy + gh / 2, gpu, isPc, ctx, 1.0, true);
 
     pen.color(kBg);
     pen.roundedRect(gx, gy, gw, gh, 6);
@@ -414,25 +420,53 @@ void drawStripLane(const Pen& pen, double x, double gx, double gy, double gw, do
     drawGraphMs(pen, area, budgetMs, history);
 }
 
-void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, const WidgetContext& ctx,
-                       const History& history, double budgetMs, const History* pcHistory = nullptr) {
-    const Thresholds& th = ctx.thresholds;
-    const double stripH = pcHistory != nullptr ? kOvLaneStripH : kOvStripH;
-    fillTile(pen, x, y, w, stripH);
-    const bool laneThrottled = i(ctx, gpu ? kThrottleGpu : kThrottleCpu) != 0;
-    if (pcHistory != nullptr) {
-        pen.text(x + 10, y + 20, gpu ? "GPU" : "CPU", 15, gpu ? kGpu : kAccent, true);
-        const double gx = x + 146, gw = w - 146 - 10 - kGraphLabelW, gy = y + 26, gh = stripH - 26 - 8;
-        const double laneH = (gh - 6) / 2;
-        drawStripLane(pen, x, gx, gy, gw, laneH, gpu, true, ctx, *pcHistory, budgetMs);
-        drawStripLane(pen, x, gx, gy + laneH + 6, gw, laneH, gpu, false, ctx, history, budgetMs);
-        if (laneThrottled) {
-            drawTonePill(pen, x + w - 10, y + 4, ctx.language == WidgetLanguage::Ja ? "熱で制限中" : "Thermal limit",
-                         kToneRed, true);
-            strokeRounded(pen, x + 1.5, y + 1.5, w - 3, stripH - 3, 7, kToneRed, 3.0);
+/** While streaming: one box per device. Title line "[icon] Frame" / "[icon] PC" with that machine's fan
+ *  at the right ("[fan] 4,344 rpm", the PC's as "[GPU][fan] 1,450 rpm"), then a CPU lane over a GPU lane. */
+void drawDeviceBox(const Pen& pen, double x, double y, double w, bool isPc, const WidgetContext& ctx,
+                   const History& cpuHistory, const History& gpuHistory, double budgetMs) {
+    const double boxH = kOvLaneStripH;
+    fillTile(pen, x, y, w, boxH);
+    const double tcy = y + 14;
+    if (isPc) iconPc(pen, x + 10, tcy, kText);
+    else iconHeadset(pen, x + 10, tcy, kText);
+    pen.text(x + 38, y + 20, isPc ? "PC" : "Frame", 15, kText, true);
+
+    // Fan, right-aligned: the rpm text, the fan symbol before it, and for the PC the GPU card before that
+    double rx = x + w - 10;
+    const double rpm = f(ctx, isPc ? kPcGpuFanRpm : kFanRpm);
+    const bool showFan = isPc ? ok(ctx, kPcGpuFanRpm) : true;
+    if (showFan) {
+        const std::string num_s = std::isnan(rpm) ? "--" : grouped(rpm);
+        const double unitW = pen.measure(" rpm", 13.5);
+        pen.text(rx - unitW, tcy + 4.5, " rpm", 13.5, kTextMuted);
+        rx -= unitW;
+        const double numW = pen.measure(num_s, 13.5, true);
+        pen.text(rx - numW, tcy + 4.5, num_s, 13.5, kText, true);
+        rx -= numW + 5 + 11;
+        iconFan(pen, rx, tcy, kTextMuted);
+        if (isPc) {
+            rx -= 5 + 23;
+            iconGpuCard(pen, rx, tcy, kTextMuted);
         }
-        return;
+        rx -= 10;
     }
+
+    // Thermal limit applies to the Frame only (the PC sends no throttle state)
+    const bool throttled = !isPc && (i(ctx, kThrottleCpu) != 0 || i(ctx, kThrottleGpu) != 0);
+    if (throttled)
+        drawTonePill(pen, rx, y + 4, ctx.language == WidgetLanguage::Ja ? "熱で制限中" : "Thermal limit", kToneRed, true);
+
+    const double gx = x + 146, gw = w - 146 - 10 - kGraphLabelW, gy = y + 26, gh = boxH - 26 - 8;
+    const double laneH = (gh - 6) / 2;
+    drawStripLane(pen, x, gx, gy, gw, laneH, false, isPc, ctx, cpuHistory, budgetMs);
+    drawStripLane(pen, x, gx, gy + laneH + 6, gw, laneH, true, isPc, ctx, gpuHistory, budgetMs);
+    if (throttled) strokeRounded(pen, x + 1.5, y + 1.5, w - 3, boxH - 3, 7, kToneRed, 3.0);
+}
+
+void drawOverviewStrip(const Pen& pen, double x, double y, double w, bool gpu, const WidgetContext& ctx,
+                       const History& history, double budgetMs) {
+    const Thresholds& th = ctx.thresholds;
+    fillTile(pen, x, y, w, kOvStripH);
     const bool throttled = i(ctx, gpu ? kThrottleGpu : kThrottleCpu) != 0;
     pen.text(x + 10, y + 20, gpu ? "GPU" : "CPU", 15, gpu ? kGpu : kAccent, true);
 
@@ -577,21 +611,25 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
         pen.text(rx + rightW - 10, ty + 78, "SteamVR", 15, kTextMuted, false, true);
     }
 
-    // CPU and GPU strips
     const double budget = std::isnan(hz) || hz <= 0 ? 0.0 : 1000.0 / hz;
     const double s1 = ty + kOvTopH + kTileGap;
-    const bool lanes = pcStreaming(ctx);
-    const double stripH = lanes ? kOvLaneStripH : kOvStripH;
-    drawOverviewStrip(pen, tx, s1, innerW, false, ctx, h.c, budget, lanes ? &h.a : nullptr);
-    drawOverviewStrip(pen, tx, s1 + stripH + kTileGap, innerW, true, ctx, h.d, budget, lanes ? &h.b : nullptr);
+    if (pcStreaming(ctx)) {
+        // Streaming: a Frame box (CPU, then GPU), then a PC box, each with its own fan in the title line
+        drawDeviceBox(pen, tx, s1, innerW, false, ctx, h.c, h.d, budget);
+        drawDeviceBox(pen, tx, s1 + kOvLaneStripH + kTileGap, innerW, true, ctx, h.a, h.b, budget);
+        return;
+    }
 
-    const double fy = s1 + 2 * (stripH + kTileGap);
+    // Frame only: CPU and GPU strips, then the fan tile
+    drawOverviewStrip(pen, tx, s1, innerW, false, ctx, h.c, budget);
+    drawOverviewStrip(pen, tx, s1 + kOvStripH + kTileGap, innerW, true, ctx, h.d, budget);
+
+    const double fy = s1 + 2 * (kOvStripH + kTileGap);
     fillTile(pen, tx, fy, innerW, kOvFanH);
     double fx = tx + 10;
     const double fcy = fy + kOvFanH / 2;
     fx += pen.text(fx, fcy + 5.5, "Fans", 15, kTextMuted) + 28;
-    fx += drawFanItem(pen, fx, fcy, f(ctx, kFanRpm), 2) + 24;  // the Frame's fan first
-    if (lanes && ok(ctx, kPcGpuFanRpm)) drawFanItem(pen, fx, fcy, f(ctx, kPcGpuFanRpm), 1);
+    drawFanItem(pen, fx, fcy, f(ctx, kFanRpm), 2);
 }
 
 // ---- Memory ----
