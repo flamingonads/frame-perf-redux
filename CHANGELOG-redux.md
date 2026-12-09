@@ -2,6 +2,11 @@
 
 Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay). The original's own history is in [CHANGELOG.md](CHANGELOG.md) (Japanese).
 
+## 1.0.1 (2026-12-09)
+
+- The fan line starts with a grey "Fans" label, like the Memory and Power titles, followed by each device's icon and fan speed (the fan symbol is gone).
+- Cards and the tiles inside them are 5 % lighter, so the dark boxes inside them stand out more.
+
 ## 1.0.0 (2026-12-09)
 
 The fork now has its own version numbers, starting at 1.0.0, because it has grown apart from the original (0.4.x).
