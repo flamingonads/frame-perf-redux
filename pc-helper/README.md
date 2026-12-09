@@ -1,6 +1,6 @@
 # PC helper (fpr-helper)
 
-The Windows side of frame-perf-redux, for streaming PC VR games to the Steam Frame. While a stream runs it sends this PC's CPU and GPU load, temperatures, frame times, RAM and VRAM, GPU fan speed and the stream's latency to the headset's panel over UDP (port 27871, `frame.local` by default). It sends nothing while no stream runs.
+The Windows side of frame-perf-redux, for streaming PC VR games to the Steam Frame. While a stream runs it sends this PC's CPU and GPU load, GPU temperature (and the CPU's, if HWiNFO runs with "Shared Memory Support" on), frame times, RAM and VRAM, GPU fan speed and the stream's latency to the headset's panel over UDP (port 27871, `frame.local` by default). It sends nothing while no stream runs.
 
 To install it, use `fpr-helper-installer.exe` from the [releases](https://github.com/flamingonads/frame-perf-redux/releases); see [PC helper](../README.md#pc-helper-for-streaming-from-a-pc) in the main README.
 

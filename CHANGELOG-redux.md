@@ -2,17 +2,17 @@
 
 Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay). The original's own history is in [CHANGELOG.md](CHANGELOG.md) (Japanese).
 
-## 1.0.0 (unreleased)
+## 1.0.0 (2026-12-09)
 
 The fork now has its own version numbers, starting at 1.0.0, because it has grown apart from the original (0.4.x).
 
 ### PC streaming
 
-- A small helper on the PC sends its stats to the headset while you stream: PC CPU and GPU load, temperatures, frame times, RAM and VRAM, GPU fan speed, and the stream's latency. Everything PC-related stays hidden when you are not streaming.
+- A small helper on the PC sends its stats to the headset while you stream: PC CPU and GPU load, GPU temperature, frame times, RAM and VRAM, GPU fan speed, and the stream's latency. Everything PC-related stays hidden when you are not streaming.
 - The helper (`fpr-helper.exe`) installs with `fpr-helper-installer.exe`, needs no admin rights, runs in the tray, can start and stop with SteamVR, and removes cleanly from Windows' Installed apps. Its window shows the same cards and icons as the panel.
 - Overview shows a PC lane above the headset's lane in the CPU and GPU strips, and a slim fan line under them (the headset's fan, plus the PC graphics card's fan while streaming).
 - Memory adds PC RAM and VRAM as two thin bars under the headset's bar. Bar labels sit inside the bars and show their amount when it fits.
-- New Streaming card: latency, a graph, and a bar splitting the delay into PC, Wi-Fi and headset. It records in the background like the frame-time graphs.
+- New Streaming card: latency, a graph, and a bar splitting the delay into PC, Wi-Fi and headset, in a compact card beside its title. It records in the background like the frame-time graphs.
 - The CPU and GPU frame-time graphs show two small numbers to their right: the frame budget (the dashed line) and the latest frame time, in ms.
 - Cards added by this fork carry a small R tag in the Layout page, and "Redux" in the Layout list.
 
