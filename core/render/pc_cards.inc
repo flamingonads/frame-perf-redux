@@ -9,7 +9,7 @@ constexpr int kPcStatsH =
 constexpr double kStGraphH = 38;  // same as one lane of the Overview's CPU and GPU strips
 constexpr double kStBarH = 22;
 constexpr double kStTopH = kStGraphH + 6 + kStBarH;  // graph, then the bar under it, beside the numbers
-constexpr int kStreamingH = static_cast<int>(kPad + kPcTitleH + kStTopH + kPad + 6);
+constexpr int kStreamingH = static_cast<int>(kPad + kStTopH + kPad + 6);  // graph and bar beside the title
 
 // Desktop parts run hotter than the headset (the headset's temperature thresholds don't fit them)
 constexpr double kPcCpuTempWarnC = 85, kPcCpuTempCritC = 95;
@@ -116,13 +116,12 @@ void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx,
     const double innerW = kCardW - 2 * kPad, tx = x + kPad;
     double ty = y + kPad;
     pen.text(tx + 4, ty + 19, "Streaming", 17, kTextMuted);
-    ty += kPcTitleH;
 
-    // "56 ms latency", same size as the Overview's CPU and GPU lanes, centred on the graph beside it.
+    // "56 ms latency" under the title, level with the bar, same size as the Overview's CPU and GPU lanes.
     // (The "worst 5 %" line was dropped: it only covered the last second.)
     const std::string total = ok(ctx, kStreamTotalMs) ? num(f(ctx, kStreamTotalMs), 0) : "--";
     const double numEnd = tx + 6 + pen.measure(total, 25, true);
-    const double b1 = ty + kStGraphH / 2 + 9;
+    const double b1 = ty + kStGraphH + 6 + kStBarH / 2 + 9;
     pen.text(numEnd, b1, total, 25, kText, true, true);
     pen.text(numEnd + 4, b1, "ms latency", 14, kTextMuted);
 
