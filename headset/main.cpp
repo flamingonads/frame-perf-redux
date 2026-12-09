@@ -86,7 +86,7 @@ struct Options {
     bool timingSecondsGiven = false;
     bool secondsGiven = false;
     bool fakeThrottle = false;
-    std::string fakePower;  ///< --fake-power: "battery" or "charging" (in-game values)
+    std::string fakePower;  ///< --fake-power: "battery", "charging" or "weak" (in-game values)
     bool previewQuit = false;            ///< --dump-settings-png: draw the "press again to quit" state
     bool forceSettingsVisible = false;   ///< diagnostics: run as if the dashboard tab were visible
     std::string previewAutostart;        ///< --dump-settings-png: draw autostart in this state
@@ -209,7 +209,7 @@ void printUsage() {
         "      --fake-fps N     fake the app's fps around N, to see what a drop looks like\n"
         "      --fake-wifi D    fake the dongle link (D = signal in dBm, none = not connected, home:D = home Wi-Fi)\n"
         "      --fake-throttle  fake SteamVR throttling the app to half rate (36 fps at 72 Hz, 50%% reprojection)\n"
-        "      --fake-power P   fake in-game power: battery (on battery) or charging (USB-C PD charger)\n"
+        "      --fake-power P   fake in-game power: battery (on battery), charging (USB-C PD charger) or weak (a charger giving less than the draw)\n"
         "  --dump-settings-png PATH  without OpenVR, render the dashboard tab to a PNG and exit\n"
         "      --thumbnail-png PATH  also write the dashboard thumbnail (same image as the launcher icon)\n"
         "      --thumbnail-size N    side of that thumbnail (default 256)\n"
@@ -479,10 +479,24 @@ void storeFakeWarnings(frame_perf_overlay::MetricStore& st, double now) {
     st.setF32(kNetRxLinkMbps, 216.1, now);
 }
 
-/** In-game power, with values measured on the Frame: on battery, or charging from a 45 W USB-C PD charger. */
-void storeFakePower(frame_perf_overlay::MetricStore& st, bool charging, double now) {
+/** In-game power, with values measured on the Frame: on battery, charging from a 45 W USB-C PD charger, or on a
+ *  weak charger (a 5 V phone charger) that gives less than the headset draws, so the battery still runs down. */
+void storeFakePower(frame_perf_overlay::MetricStore& st, const std::string& mode, double now) {
     using namespace frame_perf_overlay::metric;
     using frame_perf_overlay::BatteryStatus;
+    if (mode == "weak") {
+        st.setF32(kPowerVphW, 11.8, now);
+        st.setF32(kBatteryPct, 71.0, now);
+        st.setEnum(kBatteryStatus, static_cast<uint32_t>(BatteryStatus::Discharging), now);
+        st.setEnum(kBatteryPlugged, 1, now);
+        st.setEnum(kBatteryChargerOnline, 1, now);
+        st.setText(kBatteryChargerMode, "Slow", now);
+        st.setText(kBatteryUsbType, "C", now);
+        st.setF32(kBatteryInputW, 9.6, now);
+        st.setF32(kBatteryPowerW, -2.2, now);
+        return;
+    }
+    const bool charging = mode == "charging";
     st.setF32(kPowerVphW, charging ? 10.4 : 11.6, now);
     st.setF32(kBatteryPct, charging ? 54.0 : 68.0, now);
     st.setEnum(kBatteryStatus, static_cast<uint32_t>(charging ? BatteryStatus::Charging : BatteryStatus::Discharging), now);
@@ -681,7 +695,7 @@ int runDumpPng(const Options& options) {
             store.setI32(kSessionSeconds, 2520, t);
             store.setText(kSceneAppName, options.fakeThrottle ? "The Elder Scrolls V: Skyrim VR" : "Half-Life: Alyx", t);
         }
-        if (!options.fakePower.empty()) storeFakePower(store, options.fakePower == "charging", t);
+        if (!options.fakePower.empty()) storeFakePower(store, options.fakePower, t);
         if (options.fakeWarnings) storeFakeWarnings(store, t);
         if (options.fakePc) {
             const double k = t - start;
@@ -694,7 +708,7 @@ int runDumpPng(const Options& options) {
             const char* game = options.fakeThrottle ? "The Elder Scrolls V: Skyrim VR" : "Half-Life: Alyx";
             char packet[900];
             std::snprintf(packet, sizeof(packet),
-                "{\"redux_pc\":1,\"cpu\":%.1f,\"cpu_temp\":61,\"gpu\":%.1f,\"gpu_fan\":1450,\"gpu_temp\":68,\"vram\":7.9,"
+                "{\"redux_pc\":1,\"cpu\":%.1f,\"gpu\":%.1f,\"gpu_fan\":1450,\"gpu_temp\":68,\"vram\":7.9,"
                 "\"vram_total\":10,\"ram\":18.4,\"ram_total\":32,\"cpu_ms\":%.2f,\"gpu_ms\":%.2f,\"fps\":%.1f,"
                 "\"hz\":%.0f,\"reproj\":%.1f,\"dropped\":%d,\"dropped_recent\":%d,\"cpu_name\":\"i5-13600K\","
                 "\"gpu_name\":\"RTX 3080\",\"game\":\"%s\",\"lat_total\":%.1f,\"lat_p95\":76,"

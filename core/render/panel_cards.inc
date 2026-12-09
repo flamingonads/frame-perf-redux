@@ -804,6 +804,7 @@ void drawPowerBattery(const Pen& pen, double x, double y, const WidgetContext& c
         const double inW = f(ctx, kBatteryInputW);
         const bool draining = !full && sustainedDrain(h.a, f(ctx, kBatteryPct), ctx.now);
         std::string type = text(ctx, kBatteryUsbType);
+        if (type == "C") type.clear();  // a plain USB-C charger: "USB-C", not "USB-C C"
         const std::string head = "USB-C " + (type.empty() ? std::string("") : type + " ") + "· ";
         const std::string val = std::isnan(inW) ? "--" : num(inW, 1) + " W";
         const double w = pen.measure(head, 15) + pen.measure(val, 15, true) + pen.measure(" in", 15) + 44;
