@@ -23,8 +23,8 @@ constexpr int kOverviewPcH =  // while streaming: Frame box, then PC box
 constexpr int kOverviewIdleShrink = static_cast<int>(kOvTopH - kOvTopIdleH);  // no app: no boxes
 constexpr int kMemoryH = 68;     // one bar (the Frame's RAM)
 constexpr int kMemoryPcH = 100;  // while streaming: Frame RAM, then PC RAM and VRAM
-constexpr int kLinkAudioH = static_cast<int>(kPad + 84 + kPad);
-constexpr int kPowerBatteryH = 124;
+constexpr int kLinkAudioH = static_cast<int>(kPad + 62 + kPad);
+constexpr int kPowerBatteryH = 102;
 
 // RAM warning (no setting for it upstream)
 constexpr double kRamWarnPct = 85.0;
@@ -769,55 +769,60 @@ void drawMemory(const Pen& pen, double x, double y, const WidgetContext& ctx) {
 
 void drawLinkAudio(const Pen& pen, double x, double y, const WidgetContext& ctx) {
     const Thresholds& th = ctx.thresholds;
-    const double innerW = kCardW - 2 * kPad;
-    const double halfW = (innerW - kTileGap) / 2;
-    const double tx = x + kPad, ty = y + kPad, th2 = 84;
+    const double tx = x + kPad, ty = y + kPad, th2 = 62;
+    const double linkW = 140, rateW = 112;
+    const double audioW = kCardW - 2 * kPad - linkW - rateW - 2 * kTileGap;
+    const double l1 = ty + 25, l2 = ty + 51;
 
-    // Link
-    fillTile(pen, tx, ty, halfW, th2);
+    // Link: name over signal
+    fillTile(pen, tx, ty, linkW, th2);
     const bool connected = i(ctx, kNetConnected) != 0;
+    const double rx = tx + linkW + kTileGap;
+    fillTile(pen, rx, ty, rateW, th2);
     if (!connected) {
-        iconAntenna(pen, tx + 10, ty + 28, 0, kTextMuted);
-        pen.text(tx + 52, ty + 26, "Not connected", 15, kTextMuted);
-        pen.text(tx + 10, ty + 66, "--", 18, kTextMuted);
+        iconAntenna(pen, tx + 10, l1 + 2, 0, kTextMuted);
+        pen.text(tx + 50, l1, ellipsize(pen, "Not connected", 14, linkW - 56), 14, kTextMuted);
+        pen.text(tx + 10, l2, "--", 20, kTextMuted, true);
+        pen.text(rx + 10, l1, "--", 20, kTextMuted, true);
     } else {
         const double dbm = f(ctx, kNetSignalDbm);
         const Level sig = levelOf(dbm, th.wifiWarnDbm, th.wifiCritDbm, true);
-        iconAntenna(pen, tx + 10, ty + 28, std::max(1, wifiBars(dbm, th)), colorOf(sig));
-        const double nameW = pen.text(tx + 52, ty + 26, i(ctx, kNetHomeWifi) != 0 ? "Wi-Fi" : "Dongle", 15, kTextMuted);
-        // the signal right after the link's name, not pushed to the far edge
-        if (!std::isnan(dbm)) pen.text(tx + 52 + nameW + 10, ty + 26, num(dbm, 0) + " dBm", 13, colorOf(sig));
-        double cx = tx + 10;
-        const double b = ty + 66;
+        iconAntenna(pen, tx + 10, l1 + 2, std::max(1, wifiBars(dbm, th)), colorOf(sig));
+        pen.text(tx + 50, l1, i(ctx, kNetHomeWifi) != 0 ? "Wi-Fi" : "Dongle", 15, kTextMuted);
+        const double dw = pen.text(tx + 10, l2, std::isnan(dbm) ? "--" : num(dbm, 0), 20,
+                                   sig == Level::Normal ? kText : colorOf(sig), true);
+        pen.text(tx + 10 + dw + 4, l2, "dBm", 13, kTextMuted);
+        // Rates: up over down
         for (int k = 0; k < 2; ++k) {
-            const RateText r = formatRate(f(ctx, k == 0 ? kNetRxMbps : kNetTxMbps));
-            cx += drawArrow(pen, cx, b, k == 1, kTextMuted) + 3;
-            cx += pen.text(cx, b, r.value, 21, kText, true);
-            cx += pen.text(cx, b, r.unit, 14, kTextMuted) + 14;
+            const double b = k == 0 ? l1 : l2;
+            const RateText r = formatRate(f(ctx, k == 0 ? kNetTxMbps : kNetRxMbps));
+            double cx = rx + 10;
+            cx += drawArrow(pen, cx, b, k == 0, kTextMuted) + 4;
+            cx += pen.text(cx, b, r.value, 20, kText, true);
+            pen.text(cx, b, r.unit, 13, kTextMuted);
         }
     }
 
     // Audio
-    const double ax = tx + halfW + kTileGap;
-    fillTile(pen, ax, ty, halfW, th2);
-    const double l1 = ty + 30, l2 = ty + 62;
+    const double ax = rx + rateW + kTileGap;
+    fillTile(pen, ax, ty, audioW, th2);
     if (i(ctx, kAudioOutHeadphones) != 0) iconHeadphones(pen, ax + 10, l1 - 6, kText);
     else iconSpeaker(pen, ax + 10, l1 - 5, kText);
     const bool outMuted = i(ctx, kAudioOutMuted) != 0;
     const std::string vol = outMuted ? "Muted" : "";  // no volume, only a mute note
     const double volW = pen.measure(vol, 14);
-    pen.text(ax + halfW - 10, l1, vol, 14, outMuted ? kDanger : kTextMuted, false, true);
+    pen.text(ax + audioW - 10, l1, vol, 14, outMuted ? kDanger : kTextMuted, false, true);
     pen.text(ax + 32, l1, ellipsize(pen, ok(ctx, kAudioOutName) ? text(ctx, kAudioOutName) : "--", 16,
-                                    halfW - 52 - volW), 16, kText);
+                                    audioW - 46 - volW), 16, kText);
     const bool micMuted = i(ctx, kAudioInMuted) != 0;
     iconMic(pen, ax + 10, l2 - 5, micMuted);
     const bool haveMic = ok(ctx, kAudioInName);
     double pillW = 0;
     if (haveMic) {
-        pillW = drawTonePill(pen, ax + halfW - 10, l2 - 15, micMuted ? "Muted" : "Live", micMuted ? kToneRed : kToneGreen,
+        pillW = drawTonePill(pen, ax + audioW - 10, l2 - 15, micMuted ? "Muted" : "Live", micMuted ? kToneRed : kToneGreen,
                              true, 12.5);
     }
-    pen.text(ax + 32, l2, ellipsize(pen, haveMic ? text(ctx, kAudioInName) : "No mic", 16, halfW - 52 - pillW), 16,
+    pen.text(ax + 32, l2, ellipsize(pen, haveMic ? text(ctx, kAudioInName) : "No mic", 16, audioW - 48 - pillW), 16,
              haveMic ? kText : kTextMuted);
 }
 
@@ -843,17 +848,17 @@ bool sustainedDrain(const History& battW, double pct, double now) {
 void drawPowerBattery(const Pen& pen, double x, double y, const WidgetContext& ctx, const WidgetHistory& h) {
     const Thresholds& th = ctx.thresholds;
     const double lx = x + 14, r = x + kCardW - 14;
+    const double base = y + 56;  // the draw and the pill text share this baseline
     const double draw = f(ctx, kPowerVphW);
-    const double bw = pen.text(lx, y + 62, std::isnan(draw) ? "--" : num(draw, 2), 34,
+    const double bw = pen.text(lx, base, std::isnan(draw) ? "--" : num(draw, 2), 25,
                                colorOf(levelOf(draw, th.powerWarnW, th.powerCritW)), true);
-    pen.text(lx + bw + 4, y + 62, "W draw", 17, kTextMuted);
+    pen.text(lx + bw + 3, base, "W", 14, kTextMuted);
 
-    // USB-C pill and the line under it
+    // USB-C pill: "USB-C PD · 17.9W out of 30W offered"
     const bool plugged = i(ctx, kBatteryPlugged) != 0;
-    const double battW = f(ctx, kBatteryPowerW);  // + into the battery
     const int64_t status = i(ctx, kBatteryStatus);
     const bool full = status == static_cast<int64_t>(BatteryStatus::Full) || text(ctx, kBatteryChargerMode) == "Full";
-    const double pillTop = y + 14, pillH = 26;
+    const double pillH = 26, pillTop = base - 18;
     if (!plugged) {
         const std::string s = "USB-C not connected";
         const double w = pen.measure(s, 15) + 44;
@@ -861,41 +866,31 @@ void drawPowerBattery(const Pen& pen, double x, double y, const WidgetContext& c
         pen.roundedRect(r - w, pillTop, w, pillH, pillH / 2);
         cairo_fill(pen.cr);
         iconPlug(pen, r - w + 12, pillTop + pillH / 2, kTextMuted, true);
-        pen.text(r - w + 34, pillTop + 18, s, 15, kTextMuted);
+        pen.text(r - w + 34, base, s, 15, kTextMuted);
     } else {
         const double inW = f(ctx, kBatteryInputW);
+        const double offered = f(ctx, kBatteryPdOfferedW);
         const bool draining = !full && sustainedDrain(h.a, f(ctx, kBatteryPct), ctx.now);
         std::string type = text(ctx, kBatteryUsbType);
         if (type == "C") type.clear();  // a plain USB-C charger: "USB-C", not "USB-C C"
         const std::string head = "USB-C " + (type.empty() ? std::string("") : type + " ") + "· ";
-        const std::string val = std::isnan(inW) ? "--" : num(inW, 1) + " W";
-        const double w = pen.measure(head, 15) + pen.measure(val, 15, true) + pen.measure(" in", 15) + 44;
+        const std::string val = std::isnan(inW) ? "--" : num(inW, 1) + "W";
+        const std::string tail = std::isnan(offered) ? " in" : " out of " + num(offered, 0) + "W offered";
+        const double w = pen.measure(head, 15) + pen.measure(val, 15, true) + pen.measure(tail, 15) + 44;
+        const Color c = draining ? kWarn : kText;
         pen.color(kControl);
         pen.roundedRect(r - w, pillTop, w, pillH, pillH / 2);
         cairo_fill(pen.cr);
         if (draining) strokeRounded(pen, r - w + 0.75, pillTop + 0.75, w - 1.5, pillH - 1.5, pillH / 2, kToneYellow, 1.5);
-        iconPlug(pen, r - w + 12, pillTop + pillH / 2, draining ? kWarn : kText, false);
+        iconPlug(pen, r - w + 12, pillTop + pillH / 2, c, false);
         double px = r - w + 34;
-        px += pen.text(px, pillTop + 18, head, 15, draining ? kWarn : kText);
-        px += pen.text(px, pillTop + 18, val, 15, draining ? kWarn : kText, true);
-        pen.text(px, pillTop + 18, " in", 15, draining ? kWarn : kText);
-        // Under it: what the charger offers, and where the power goes
-        std::string sub;
-        const double offered = f(ctx, kBatteryPdOfferedW);
-        if (draining) {
-            sub = "less than draw · battery " + num(battW, 1) + " W";
-        } else {
-            if (!std::isnan(offered)) sub = "offers " + num(offered, 0) + " W · ";
-            sub += full ? "battery full" : (std::isnan(battW) ? "" : "battery +" + num(std::max(0.0, battW), 1) + " W");
-        }
-        pen.text(r, pillTop + pillH + 15, sub, 13, draining ? kWarn : kTextMuted, false, true);
+        px += pen.text(px, base, head, 15, c);
+        px += pen.text(px, base, val, 15, c, true);
+        pen.text(px, base, tail, 15, c);
     }
 
-    // Divider, then the batteries
-    pen.color(kControl);
-    cairo_rectangle(pen.cr, lx, y + 82, r - lx, 1);
-    cairo_fill(pen.cr);
-    const double cy = y + 104;
+    // The batteries
+    const double cy = y + 81;
     const double pct = f(ctx, kBatteryPct);
     const bool charging = status == static_cast<int64_t>(BatteryStatus::Charging);
     iconHeadset(pen, lx, cy, kTextMuted);
