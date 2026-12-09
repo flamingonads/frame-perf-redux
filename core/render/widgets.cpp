@@ -422,7 +422,7 @@ std::string vawText(double v, double a, double w) {
 // ---- Static parts ----
 
 void staticCard(const Pen& pen, double x, double y, int h) {
-    drawCard(pen, x, y, kCardW, h, 12, kCard, kCard, 0);
+    drawCard(pen, x, y, kCardW, h, 12, kPanelCard, kPanelCard, 0);
 }
 
 void staticGraphBed(const Pen& pen, double x, double y) {

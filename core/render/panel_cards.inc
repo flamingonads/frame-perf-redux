@@ -3,7 +3,7 @@
 // Kept in its own file so upstream changes to widgets.cpp merge cleanly.
 
 // ---- Look ----
-constexpr Color kTile = hexColor(0x11161d);       // inner tiles, between the panel's ground and the card
+constexpr Color kTile = hexColor(0x1d2228);       // inner tiles, between the panel's ground and the card (5 % lighter)
 constexpr Color kToneGreen = hexColor(0x2d723b);  // battery-bar tones, used for every green / yellow / red fill
 constexpr Color kToneYellow = hexColor(0x7d6022);
 constexpr Color kToneRed = hexColor(0x923938);
@@ -348,8 +348,6 @@ double drawFanItem(const Pen& pen, double x, double cy, double rpm, int machine)
         iconHeadset(pen, x, cy, kTextMuted);
         x += 22 + 6;
     }
-    iconFan(pen, x, cy, kTextMuted);
-    x += 11 + 5;
     x += pen.text(x, cy + 4.5, std::isnan(rpm) ? "--" : grouped(rpm) + " rpm", 13.5, kTextMuted);
     return x - x0;
 }
@@ -591,6 +589,7 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
     fillTile(pen, tx, fy, innerW, kOvFanH);
     double fx = tx + 10;
     const double fcy = fy + kOvFanH / 2;
+    fx += pen.text(fx, fcy + 5.5, "Fans", 15, kTextMuted) + 14;
     fx += drawFanItem(pen, fx, fcy, f(ctx, kFanRpm), 2) + 24;  // the Frame's fan first
     if (lanes && ok(ctx, kPcGpuFanRpm)) drawFanItem(pen, fx, fcy, f(ctx, kPcGpuFanRpm), 1);
 }

@@ -31,6 +31,7 @@ constexpr Color blendColor(Color top, Color bottom, double alpha) {
 // ---- 背景の段（GitHub ダーク系） ----
 constexpr Color kBg = hexColor(0x0d1117);            ///< パネルの地・グラフの台
 constexpr Color kCard = hexColor(0x161b22);          ///< カード
+constexpr Color kPanelCard = hexColor(0x22262d);     ///< panel cards: kCard 5 % lighter, so the dark pills stand out
 constexpr Color kControl = hexColor(0x21262d);       ///< ボタン・ピルの地
 constexpr Color kControlHover = hexColor(0x30363d);  ///< ボタンにポインターが乗っている・押している
 // ---- 文字 ----
