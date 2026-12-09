@@ -9,6 +9,12 @@ constexpr Color kToneYellow = hexColor(0x7d6022);
 constexpr Color kToneRed = hexColor(0x923938);
 constexpr double kPad = 8;                         // card edge to tile
 constexpr double kTileGap = 8;
+constexpr double kEdge = kPad + 10;  // content edge of every redux card: where text in a tile starts
+
+/** Card title (Memory, Streaming, Power), on the content edge */
+void reduxTitle(const Pen& pen, double x, double y, const std::string& title) {
+    pen.text(x + kEdge, y + 25, title, 17, kTextMuted);
+}
 
 // Heights
 constexpr double kOvTopH = 170;   // fps tile (fps line, then four boxes) and clock tile, while an app runs
@@ -736,7 +742,7 @@ void drawMemory(const Pen& pen, double x, double y, const WidgetContext& ctx) {
     double gpu = f(ctx, kGpuMemGib);
     const double pct = (!std::isnan(used) && total > 0) ? 100.0 * used / total : NAN;
     const bool pc = pcStreaming(ctx);
-    const double lx = x + 14, r = x + kCardW - 14, bh = 22;
+    const double lx = x + kEdge, r = x + kCardW - kEdge, bh = 22;
     double by = y + 34;
     double bx = lx;
     if (pc) {
@@ -847,7 +853,7 @@ bool sustainedDrain(const History& battW, double pct, double now) {
 
 void drawPowerBattery(const Pen& pen, double x, double y, const WidgetContext& ctx, const WidgetHistory& h) {
     const Thresholds& th = ctx.thresholds;
-    const double lx = x + 14, r = x + kCardW - 14;
+    const double lx = x + kEdge, r = x + kCardW - kEdge;
     const double base = y + 56;  // the draw and the pill text share this baseline
     const double draw = f(ctx, kPowerVphW);
     const double bw = pen.text(lx, base, std::isnan(draw) ? "--" : num(draw, 2), 25,

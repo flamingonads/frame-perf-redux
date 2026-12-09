@@ -115,12 +115,12 @@ void iconWifi(const Pen& pen, double x, double cy, Color c) {
 void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx, const WidgetHistory& h) {
     const double innerW = kCardW - 2 * kPad, tx = x + kPad;
     double ty = y + kPad;
-    pen.text(tx + 4, ty + 19, "Streaming", 17, kTextMuted);
+    reduxTitle(pen, x, y, "Streaming");
 
     // "56 ms latency" under the title, level with the bar, same size as the Overview's CPU and GPU lanes.
     // (The "worst 5 %" line was dropped: it only covered the last second.)
     const std::string total = ok(ctx, kStreamTotalMs) ? num(f(ctx, kStreamTotalMs), 0) : "--";
-    const double numEnd = tx + 6 + pen.measure(total, 25, true);
+    const double numEnd = x + kEdge + pen.measure(total, 25, true);
     const double b1 = ty + kStGraphH + 6 + kStBarH / 2 + 9;
     pen.text(numEnd, b1, total, 25, kText, true, true);
     pen.text(numEnd + 4, b1, "ms latency", 14, kTextMuted);
