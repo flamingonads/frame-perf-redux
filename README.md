@@ -56,23 +56,45 @@ What changed in each version of the fork: [CHANGELOG-redux.md](CHANGELOG-redux.m
 
 ## The panel in different states
 
-These images are written out by the app itself (`--dump-png`), with sample values in the range measured while playing.
+These images are written out by the app itself (`--dump-png`), with sample values in the range measured while playing. Left: a game running on the Frame. Right: the same situation while streaming from a PC with the [PC helper](#pc-helper-for-streaming-from-a-pc), which adds the PC lanes, the PC's memory and the Streaming card.
 
-| Playing on battery | Streaming from a PC |
+### Playing on battery
+
+| On the Frame | Streaming from a PC |
 |---|---|
-| ![Playing on battery](docs/images/redux/panel-normal.png) | ![Streaming from a PC](docs/images/redux/panel-streaming.png) |
+| ![Playing on battery, on the Frame](docs/images/redux/panel-normal-standalone.png) | ![Playing on battery, streaming from a PC](docs/images/redux/panel-normal-streamed.png) |
 
-| Frame rate dropping | Throttled, thermal limit and low batteries |
+### Frame rate dropping
+
+| On the Frame | Streaming from a PC |
 |---|---|
-| ![Frame rate dropping](docs/images/redux/panel-fps-drop.png) | ![Throttled with warnings](docs/images/redux/panel-throttled-warnings.png) |
+| ![Frame rate dropping, on the Frame](docs/images/redux/panel-fps-drop-standalone.png) | ![Frame rate dropping, streaming from a PC](docs/images/redux/panel-fps-drop-streamed.png) |
 
-| Charging | Home Wi-Fi |
+### Throttled to half rate, thermal limit, weak signal and low batteries
+
+| On the Frame | Streaming from a PC |
 |---|---|
-| ![Charging](docs/images/redux/panel-charging.png) | ![Home Wi-Fi](docs/images/redux/panel-wifi-home.png) |
+| ![Warnings, on the Frame](docs/images/redux/panel-warnings-standalone.png) | ![Warnings, streaming from a PC](docs/images/redux/panel-warnings-streamed.png) |
 
-| Wi-Fi not connected |
+### Charging
+
+| On the Frame | Streaming from a PC |
+|---|---|
+| ![Charging, on the Frame](docs/images/redux/panel-charging-standalone.png) | ![Charging, streaming from a PC](docs/images/redux/panel-charging-streamed.png) |
+
+### Home Wi-Fi instead of the dongle
+
+| On the Frame | Streaming from a PC |
+|---|---|
+| ![Home Wi-Fi, on the Frame](docs/images/redux/panel-wifi-home-standalone.png) | ![Home Wi-Fi, streaming from a PC](docs/images/redux/panel-wifi-home-streamed.png) |
+
+### Wi-Fi not connected
+
+On the Frame only: streaming needs the connection.
+
+| On the Frame |
 |---|
-| ![Wi-Fi not connected](docs/images/redux/panel-wifi-none.png) |
+| ![Wi-Fi not connected, on the Frame](docs/images/redux/panel-wifi-none-standalone.png) |
 
 ## Settings
 
