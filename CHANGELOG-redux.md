@@ -9,7 +9,7 @@ The fork now has its own version numbers, starting at 1.0.0, because it has grow
 ### PC streaming
 
 - A small helper on the PC sends its stats to the headset while you stream: PC CPU and GPU load, temperatures, frame times, RAM and VRAM, GPU fan speed, and the stream's latency. Everything PC-related stays hidden when you are not streaming.
-- The helper installs with `FramePerfRedux-PC-Setup-1.0.0.exe` (no admin rights), runs in the tray, can start and stop with SteamVR, and removes cleanly from Windows' Installed apps. Its window shows the same cards and icons as the panel.
+- The helper (`fpr-helper.exe`) installs with `fpr-helper-installer.exe`, needs no admin rights, runs in the tray, can start and stop with SteamVR, and removes cleanly from Windows' Installed apps. Its window shows the same cards and icons as the panel.
 - Overview shows a PC lane above the headset's lane in the CPU and GPU strips, with the fan speeds in the strips' top line.
 - Memory adds PC RAM and VRAM as two thin bars under the headset's bar. Bar labels sit inside the bars and show their amount when it fits.
 - New Streaming card: latency, a graph, and a bar splitting the delay into PC, Wi-Fi and headset. It records in the background like the frame-time graphs.
