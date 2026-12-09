@@ -82,6 +82,14 @@ These images are written out by the app itself (`--dump-png`), with sample value
 |---|---|
 | ![Charging, on the Frame](docs/images/redux/panel-charging-standalone.png) | ![Charging, streaming from a PC](docs/images/redux/panel-charging-streamed.png) |
 
+### Charger too weak (less power going in than the headset draws)
+
+A 5 V phone charger can't keep up while playing: the battery still runs down, so the charger pill turns yellow.
+
+| On the Frame | Streaming from a PC |
+|---|---|
+| ![Weak charger, on the Frame](docs/images/redux/panel-weak-charger-standalone.png) | ![Weak charger, streaming from a PC](docs/images/redux/panel-weak-charger-streamed.png) |
+
 ### Home Wi-Fi instead of the dongle
 
 | On the Frame | Streaming from a PC |

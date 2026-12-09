@@ -28,6 +28,7 @@ The fork now has its own version numbers, starting at 1.0.0, because it has grow
 
 - Reprojected and Dropped no longer show the last game's totals after it quits.
 - The headset battery % now matches SteamVR's (the kernel's figure could be several points off).
+- A plain (non-PD) USB-C charger reads "USB-C", not "USB-C C".
 
 ## 0.4.1 (2026-11-27)
 
