@@ -79,6 +79,17 @@ Layout defaultLayout() {
     return layout;
 }
 
+Layout reduxLayout() {
+    using W = WidgetType;
+    Layout layout;
+    layout.version = 1;
+    layout.columns.resize(1);
+    // Streaming takes no space while nothing streams, so the panel looks the same without a PC
+    layout.columns[0].widgets = {instance(W::Overview), instance(W::Memory), instance(W::Streaming),
+                                 instance(W::LinkAudio), instance(W::PowerBattery)};
+    return layout;
+}
+
 std::vector<WidgetType> enabledWidgets(const Layout& layout) {
     std::vector<WidgetType> out;
     for (const LayoutColumn& column : layout.columns) {
@@ -248,7 +259,7 @@ bool layoutFromJson(const JsonValue& value, Layout& out, std::vector<std::string
     if (layout.columns.empty() && listed) {
         warnings.push_back("layout has no usable widgets: using the default layout");
         const uint32_t version = layout.version;
-        layout = defaultLayout();
+        layout = reduxLayout();
         layout.version = version;
     }
     out = std::move(layout);

@@ -70,7 +70,7 @@ struct Config {
     std::string fontPath = "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc";
     std::string boldFontPath = "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc";
     Thresholds thresholds;
-    frame_perf_overlay::Layout layout = frame_perf_overlay::defaultLayout();  ///< the widget grid ("layout" key)
+    frame_perf_overlay::Layout layout = frame_perf_overlay::reduxLayout();  ///< the widget grid ("layout" key)
     bool layoutInFile = false;  ///< the file had a usable "layout" (false: first run, from before the grid, unreadable)
     bool layoutRejected = false;  ///< the file had an unusable "layout" (the next save keeps the file as .bad)
     std::string activeProfile;  ///< the profile last used / saved ("active_profile", e.g. "profile-2"); "" = none

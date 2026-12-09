@@ -76,6 +76,9 @@ struct Layout {
  * @return the layout, version 1
  */
 Layout defaultLayout();
+/** The redux panel: one column of Overview, Memory, Streaming, Wi-Fi/Audio and Batteries. What a new config
+ *  starts with and what the Profiles page's Reset to default brings back (defaultLayout() is the original's). */
+Layout reduxLayout();
 
 /**
  * @param layout a layout

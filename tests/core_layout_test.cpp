@@ -165,7 +165,7 @@ void testCleanedUpOnLoad() {
     // nothing usable left of what the file listed: the default layout, the file's version kept
     warnings.clear();
     CHECK(parseLayoutText(R"({"version":3,"columns":[[{"type":"bogus"}]]})", out, warnings, error));
-    CHECK(out.sameWidgets(defaultLayout()) && out.version == 3 && warnings.size() == 3);
+    CHECK(out.sameWidgets(reduxLayout()) && out.version == 3 && warnings.size() == 3);
 }
 
 /** Reference counts the way the headset sets them: enabledWidgets(layout) + someone looking. */

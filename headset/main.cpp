@@ -1168,7 +1168,7 @@ int runOverlay(const Options& options) {
                 }
                 break;
             case SettingsAction::ProfileReset:  // saved profiles stay as they are until Save
-                ok = setLive(frame_perf_overlay::defaultLayout(), config.activeProfile);
+                ok = setLive(frame_perf_overlay::reduxLayout(), config.activeProfile);
                 profileStatus = profileStatusText(config.language, ok ? "reset" : "reset-failed", "", error);
                 break;
             default: break;

@@ -64,7 +64,7 @@ void testLoad() {
     c.alpha = 0.5;  // would be reset to the default by a "missing file" load
     CHECK(loadConfig(tempDir + "/nope.json", c, warnings, error));
     CHECK(c.alpha == Config().alpha);
-    CHECK(c.layout.sameWidgets(defaultLayout()));
+    CHECK(c.layout.sameWidgets(reduxLayout()));
     CHECK(!c.layoutInFile);
 
     // unparsable: false, and the caller's config is left alone
@@ -82,7 +82,7 @@ void testLoad() {
     warnings.clear();
     CHECK(loadConfig(tempDir + "/badlayout.json", bad, warnings, error));
     CHECK(bad.alpha == 0.35);
-    CHECK(bad.layout.sameWidgets(defaultLayout()));
+    CHECK(bad.layout.sameWidgets(reduxLayout()));
     CHECK(!bad.layoutInFile);
     CHECK(!warnings.empty());
 
@@ -210,7 +210,7 @@ void testRejectedLayoutKeptAsBad() {
     std::string error;
     CHECK(loadConfig(path, loaded, warnings, error));
     CHECK(loaded.layoutRejected && !loaded.layoutInFile);
-    CHECK(loaded.alpha == 0.4 && loaded.layout.sameWidgets(defaultLayout()));
+    CHECK(loaded.alpha == 0.4 && loaded.layout.sameWidgets(reduxLayout()));
 
     ConfigWatcher watcher(path);
     Config config = watcher.loadInitial();
@@ -388,8 +388,8 @@ void testOldConfigUpgrade() {
     CHECK(warnings.empty());
     checkOldValues(c);
     CHECK(!c.layoutInFile);
-    CHECK(c.layout.sameWidgets(defaultLayout()));
-    CHECK(c.layout.columns.size() == 2);
+    CHECK(c.layout.sameWidgets(reduxLayout()));
+    CHECK(c.layout.columns.size() == 1);
     CHECK(c.activeProfile.empty());
 
     // save and load again: values and the layout survive, the layout is now in the file
@@ -423,7 +423,7 @@ void testOldConfigUpgrade() {
     CHECK(loadConfig(tempDir + "/old/broken-layout.json", fallback, warnings, error));
     checkOldValues(fallback);
     CHECK(!fallback.layoutInFile);
-    CHECK(fallback.layout.sameWidgets(defaultLayout()));
+    CHECK(fallback.layout.sameWidgets(reduxLayout()));
     CHECK(warnings.size() == 1);
 }
 
