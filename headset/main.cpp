@@ -86,6 +86,7 @@ struct Options {
     bool timingSecondsGiven = false;
     bool secondsGiven = false;
     bool fakeThrottle = false;
+    std::string fakePower;  ///< --fake-power: "battery" or "charging" (in-game values)
     bool previewQuit = false;            ///< --dump-settings-png: draw the "press again to quit" state
     bool forceSettingsVisible = false;   ///< diagnostics: run as if the dashboard tab were visible
     std::string previewAutostart;        ///< --dump-settings-png: draw autostart in this state
@@ -208,6 +209,7 @@ void printUsage() {
         "      --fake-fps N     fake the app's fps around N, to see what a drop looks like\n"
         "      --fake-wifi D    fake the dongle link (D = signal in dBm, none = not connected, home:D = home Wi-Fi)\n"
         "      --fake-throttle  fake SteamVR throttling the app to half rate (36 fps at 72 Hz, 50%% reprojection)\n"
+        "      --fake-power P   fake in-game power: battery (on battery) or charging (USB-C PD charger)\n"
         "  --dump-settings-png PATH  without OpenVR, render the dashboard tab to a PNG and exit\n"
         "      --thumbnail-png PATH  also write the dashboard thumbnail (same image as the launcher icon)\n"
         "      --thumbnail-size N    side of that thumbnail (default 256)\n"
@@ -303,6 +305,8 @@ bool parseOptions(int argc, char** argv, Options& options) {
             options.previewQuit = true;
         } else if (arg == "--fake-throttle") {
             options.fakeThrottle = true;
+        } else if (arg == "--fake-power" && hasNext) {
+            options.fakePower = argv[++i];
         } else if (arg == "--fake-wifi" && hasNext) {
             options.fakeWifi = argv[++i];
         } else if (arg == "--layout" && hasNext) {
@@ -473,6 +477,28 @@ void storeFakeWarnings(frame_perf_overlay::MetricStore& st, double now) {
     st.setF32(kNetTxMbps, 1.2, now);
     st.setF32(kNetTxLinkMbps, 288.2, now);
     st.setF32(kNetRxLinkMbps, 216.1, now);
+}
+
+/** In-game power, with values measured on the Frame: on battery, or charging from a 45 W USB-C PD charger. */
+void storeFakePower(frame_perf_overlay::MetricStore& st, bool charging, double now) {
+    using namespace frame_perf_overlay::metric;
+    using frame_perf_overlay::BatteryStatus;
+    st.setF32(kPowerVphW, charging ? 10.4 : 11.6, now);
+    st.setF32(kBatteryPct, charging ? 54.0 : 68.0, now);
+    st.setEnum(kBatteryStatus, static_cast<uint32_t>(charging ? BatteryStatus::Charging : BatteryStatus::Discharging), now);
+    st.setEnum(kBatteryPlugged, charging ? 1 : 0, now);
+    st.setEnum(kBatteryChargerOnline, charging ? 1 : 0, now);
+    st.setText(kBatteryChargerMode, charging ? "Fast" : "Unplugged", now);
+    if (charging) {
+        st.setText(kBatteryUsbType, "PD", now);
+        st.setF32(kBatteryPdOfferedW, 45.0, now);
+        st.setF32(kBatteryInputW, 19.8, now);
+        st.setF32(kBatteryPowerW, 8.6, now);
+        st.setI32(kBatteryTimeToFullS, 62 * 60, now);
+    } else {
+        st.setF32(kBatteryPowerW, -11.6, now);
+        st.setI32(kBatteryTimeToEmptyS, 84 * 60, now);
+    }
 }
 
 /** Fakes SteamVR throttling the app to half rate (values seen in Half-Life: Alyx). */
@@ -655,6 +681,7 @@ int runDumpPng(const Options& options) {
             store.setI32(kSessionSeconds, 2520, t);
             store.setText(kSceneAppName, options.fakeThrottle ? "The Elder Scrolls V: Skyrim VR" : "Half-Life: Alyx", t);
         }
+        if (!options.fakePower.empty()) storeFakePower(store, options.fakePower == "charging", t);
         if (options.fakeWarnings) storeFakeWarnings(store, t);
         if (options.fakePc) {
             const double k = t - start;
