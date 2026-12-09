@@ -9,10 +9,10 @@
 -  Presented in a minimalist GUI
 -  Playspace center marker
 
-<img width="1104" height="797" alt="20261209125033_1" src="https://github.com/user-attachments/assets/62566715-34df-4cae-9257-94abeb42bbb7" />
+<img width="1104" height="797" alt="The panel in the headset while streaming Walkabout Mini Golf from a PC" src="docs/images/redux/in-headset-streaming.jpg" />
 
   
-<img width="1920" height="1080" alt="20261209125118_1" src="https://github.com/user-attachments/assets/c6bb2003-190c-4797-848e-74a267ab58d7" />  
+<img width="1920" height="1080" alt="The playspace center marker on the floor" src="docs/images/redux/in-headset-center-ring.jpg" />  
 <br>
 <br>
 
@@ -153,7 +153,7 @@ The settings tab in the SteamVR dashboard has three pages. The footer holds the 
 
 ## Original README (upstream)
 
-The text below is the original author's README. It describes the stock two-column panel (still available: pick its widgets in the Layout page), so the layout, widget list and screenshots differ from this fork. Build and reading-the-numbers instructions still apply. Its install instructions install the original app: to install this fork, use [Install this fork](#install-this-fork) above.
+The text below is the original author's README. It describes the stock two-column panel (still available: pick its widgets in the Layout page), so the layout, widget list and screenshots differ from this fork. Build and reading-the-numbers instructions still apply. Its install instructions install the original app: to install this fork, use [Install this fork](#install-fpr) above.
 
 
 A small performance panel for the Steam Frame. It stays in view inside SteamVR and shows the app's frame rate, GPU and CPU load, temperatures, power draw, battery levels and the Steam Link wireless link, so you can see at a glance why a game stutters or the headset gets hot. It runs on the headset itself (aarch64 SteamOS) as an OpenVR overlay.
