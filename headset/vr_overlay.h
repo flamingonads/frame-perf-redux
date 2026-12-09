@@ -62,6 +62,13 @@ struct SessionCounts {
     uint64_t dropped = 0;
 };
 
+/** Render resolution per eye with SteamVR's setting and the scene app's own setting applied. */
+struct RenderRes {
+    double width = 0, height = 0;
+    double steamvrPct = -1;  ///< SteamVR's render resolution %, -1 = Auto
+    double gamePct = 100;    ///< the scene app's own setting as a % of pixels, 100 = none
+};
+
 /** The app drawing the scene (IVRApplications). */
 struct SceneApp {
     uint32_t pid = 0;  ///< 0 = none (the compositor is showing)
@@ -221,6 +228,9 @@ public:
      * @return false when not connected
      */
     bool readSessionCounts(SessionCounts& counts) const;
+    /** SteamVR's recommended size (its % applied) scaled by the scene app's own setting: a % of pixels
+     *  ("resolutionScale", as on a PC) or a fixed size ("resolutionOverride", as on the Frame). */
+    bool readRenderRes(RenderRes& res) const;
 
     /**
      * 診断用: 新しく届いたフレームの生のタイミング（フレーム番号・表示回数・再投影の印など）を

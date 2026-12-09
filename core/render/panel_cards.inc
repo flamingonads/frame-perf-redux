@@ -590,7 +590,8 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
         vx += pen.text(vx, row1 + 33, num(f(ctx, wId), 0) + " × " + num(f(ctx, hId), 0), 16, kText, true);
         if (ok(ctx, vrId)) {
             vx += pen.text(vx, row1 + 33, " · ", 16, kTextMuted);
-            pen.text(vx, row1 + 33, num(f(ctx, vrId), 0) + " %", 16, kText, true);
+            const double vr = f(ctx, vrId);  // -1 = SteamVR on Auto
+            pen.text(vx, row1 + 33, vr < 0 ? "Auto" : num(vr, 0) + " %", 16, kText, true);
         }
     } else {
         pen.text(c2 + 9, row1 + 33, "--", 16, kTextMuted, true);

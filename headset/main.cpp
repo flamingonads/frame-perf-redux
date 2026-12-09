@@ -695,8 +695,8 @@ int runDumpPng(const Options& options) {
             store.setI32(kSessionSeconds, 2520, t);
             store.setF32(kRenderW, 2160, t);
             store.setF32(kRenderH, 2160, t);
-            store.setF32(kRenderVrPct, 100, t);
-            store.setF32(kRenderGamePct, options.fakeThrottle ? 100 : 120, t);
+            store.setF32(kRenderVrPct, -1, t);  // Auto, as on the Frame
+            store.setF32(kRenderGamePct, options.fakeThrottle ? 100 : 156, t);
             store.setText(kSceneAppName, options.fakeThrottle ? "The Elder Scrolls V: Skyrim VR" : "Half-Life: Alyx", t);
         }
         if (!options.fakePower.empty()) storeFakePower(store, options.fakePower, t);

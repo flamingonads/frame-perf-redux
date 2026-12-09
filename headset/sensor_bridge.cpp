@@ -158,6 +158,17 @@ void SensorBridge::refreshSceneApp(double now) {
 }
 
 void SensorBridge::readSession(double now) {
+    // Render resolution: SteamVR's % (Auto stored as -1) and the scene app's own setting
+    RenderRes rr;
+    if (vr_ != nullptr && vr_->readRenderRes(rr)) {
+        store_.setF32(metric::kRenderW, rr.width, now);
+        store_.setF32(metric::kRenderH, rr.height, now);
+        store_.setF32(metric::kRenderVrPct, rr.steamvrPct, now);
+        store_.setF32(metric::kRenderGamePct, rr.gamePct, now);
+    } else {
+        for (uint16_t id : {metric::kRenderW, metric::kRenderH, metric::kRenderVrPct, metric::kRenderGamePct})
+            store_.setNa(id, Reason::NoSteamVr, now);
+    }
     SessionCounts c;
     static constexpr uint16_t kIds[] = {metric::kSessionReprojPct, metric::kSessionDropped,
                                         metric::kSessionDropRecent, metric::kSessionSeconds};
