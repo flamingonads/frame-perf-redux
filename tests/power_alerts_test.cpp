@@ -239,10 +239,60 @@ void weakChargerSpokenOnce() {
     auto said = charging(a, t, mah, -4.0, 30);
     check(said.size() == 1 && said[0] == AlertSound::WeakCharger, "4 mAh/min down: spoken after 3 min");
     check(charging(a, t, mah, -4.0, 600).empty(), "once per plug-in");
-    power(a, t, 0, 5);  // unplugged
+    power(a, t, 0, 40);  // unplugged for real
     power(a, t, 1, 2);
     said = charging(a, t, mah, -4.0, 200);
     check(said.size() == 1, "again on the next plug-in");
+}
+
+/** The small charger seen on 10 Dec: on for about 1 s, off for 3, over and over. */
+std::vector<AlertSound> cycle(PowerAlerts& a, double& t, double seconds) {
+    std::vector<AlertSound> all;
+    for (double end = t + seconds; t < end; t += 1) {
+        PowerReading r;
+        r.inputPowered = static_cast<long>(t) % 4 == 0 ? 1 : 0;
+        for (AlertSound s : a.update(r, t)) all.push_back(s);
+    }
+    return all;
+}
+
+int count(const std::vector<AlertSound>& v, AlertSound s) {
+    int n = 0;
+    for (AlertSound x : v) n += x == s ? 1 : 0;
+    return n;
+}
+
+void cyclingChargerSpokenOnce() {
+    PowerAlerts a;
+    double t = 0;
+    power(a, t, 0, 20);  // on battery, learned
+    const auto said = cycle(a, t, 120);
+    check(count(said, AlertSound::ChargerUnstable) == 1 && count(said, AlertSound::WeakCharger) == 0, "a cycling charger: unstable, once");
+    check(count(said, AlertSound::ChargerConnected) <= 1 && count(said, AlertSound::ChargerDisconnected) <= 1,
+          "no connected / disconnected chatter while it cycles");
+    check(a.cycling(), "seen as cycling");
+    // Unplugged: steady off
+    const auto after = power(a, t, 0, 20);
+    check(count(after, AlertSound::ChargerUnstable) == 0, "nothing more once unplugged");
+    check(!a.cycling(), "steady again after 10 s");
+    // A good charger later: connected, and a cycling one after a real unplug warns again
+    power(a, t, 0, 20);
+    const auto good = power(a, t, 1, 20);
+    check(count(good, AlertSound::ChargerConnected) == 1, "a good charger: connected");
+    power(a, t, 0, 40);
+    check(count(cycle(a, t, 60), AlertSound::ChargerUnstable) == 1, "a new plug-in of the bad charger warns again");
+}
+
+void cyclingFromChargingThenSettles() {
+    PowerAlerts a;
+    double t = 0;
+    power(a, t, 1, 20);  // charging, learned
+    const auto said = cycle(a, t, 60);
+    check(count(said, AlertSound::ChargerUnstable) == 1, "unstable once");
+    check(count(said, AlertSound::ChargerConnected) == 0, "no connected while it cycles");
+    // It recovers and charges steadily: was last spoken as... whatever it was, nothing more if it ends powered
+    const auto settled = power(a, t, 1, 30);
+    check(count(settled, AlertSound::ChargerUnstable) == 0, "no repeat when it settles");
 }
 
 void nearFullIsQuiet() {
@@ -271,6 +321,8 @@ int main() {
     cyclingChargerThatKeepsUpIsQuiet();
     weakChargerSpokenOnce();
     nearFullIsQuiet();
+    cyclingChargerSpokenOnce();
+    cyclingFromChargingThenSettles();
     std::puts("power alerts: ok");
     return 0;
 }

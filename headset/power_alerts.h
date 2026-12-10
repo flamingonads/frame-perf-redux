@@ -26,6 +26,7 @@ enum class AlertSound {
     ChargerDisconnected,
     ThermalLimit,
     WeakCharger,
+    ChargerUnstable,  ///< the input keeps coming and going
 };
 
 /** The five switches on the Alerts page. */
@@ -83,11 +84,17 @@ private:
  *
  * Thermal: spoken when the limit has held for kThermalHoldSec; again only after kThermalClearSec without it.
  *
- * Charger too weak: while power has been in for kWeakWindowSec straight and the battery is under kWeakBelowPct,
- * the stored charge has fallen by kWeakDropMah or more over the last kWeakWindowSec. The gauge's counter adds up
- * every in and out, so a charger that cycles above and below the draw but keeps up stays quiet. Spoken once per
- * plug-in; again only after unplugging or after the charge has risen kWeakDropMah over a window. Not checked near
- * full, where the charger lets the battery drift down on purpose (topping up).
+ * Charging problems, two ways, two alerts (one switch; one alert per plug-in):
+ * - Cycling: power came and went kCycleChanges times within kCycleWindowSec (a charger that keeps shutting off and
+ *   retrying, seen with a small charger: ~1 s on every 3.5 s, ~2 W): "charger connection unstable", at once. While it cycles, the
+ *   connected / disconnected alerts are held back; they resume once the input has been steady for kSteadySec, and
+ *   then speak only if the steady state differs from the last one spoken.
+ * - Trend ("insufficient charging power"): power seen in the last kPresentSec the whole time, the battery under kWeakBelowPct, and the stored charge
+ *   fell by kWeakDropMah or more over kWeakWindowSec. The gauge's counter adds up every in and out, so a charger
+ *   whose output swings above and below the draw but keeps up stays quiet. Not checked near full, where the
+ *   charger lets the battery drift down on purpose (topping up).
+ * Spoken once per plug-in: again only after no power for kUnpluggedSec, or after the charge rose kWeakDropMah over a
+ * window.
  */
 class PowerAlerts {
 public:
@@ -99,6 +106,11 @@ public:
     static constexpr double kWeakWindowSec = 180.0;
     static constexpr double kWeakDropMah = 6.0;  ///< about 1 W net drain over 3 min on this 8.8 V pack (to be tuned)
     static constexpr double kWeakBelowPct = 90.0;
+    static constexpr int kCycleChanges = 3;
+    static constexpr double kCycleWindowSec = 30.0;
+    static constexpr double kSteadySec = 10.0;
+    static constexpr double kPresentSec = 10.0;
+    static constexpr double kUnpluggedSec = 30.0;
 
     PowerAlerts();
 
@@ -114,8 +126,11 @@ public:
 
     /** @return the charger state accepted so far: 1 powered, 0 not, -1 not learned yet */
     int acceptedPower() const { return accepted_; }
+    /** @return true while the input keeps coming and going */
+    bool cycling() const { return cycling_; }
 
 private:
+    void trackInput(int powered, double now);
     void updatePower(int powered, double now, std::vector<AlertSound>& out);
     void updateThermal(int throttled, double now, std::vector<AlertSound>& out);
     void updateWeak(const PowerReading& r, double now, std::vector<AlertSound>& out);
@@ -134,7 +149,13 @@ private:
     double clearSince_ = -1;      ///< since when it has been off (-1: on, or never seen)
     bool thermalArmed_ = true;
 
-    std::deque<std::pair<double, double>> charge_;  ///< (time, mAh) while powered
+    int lastRaw_ = -1;               ///< last readable input state
+    double lastRawChange_ = -1e9;    ///< when it last changed
+    double lastPowerSeen_ = -1e9;    ///< when power was last seen at the input
+    std::deque<double> changes_;     ///< times of input changes in the last kCycleWindowSec
+    bool cycling_ = false;
+
+    std::deque<std::pair<double, double>> charge_;  ///< (time, mAh) while a charger is present
     bool weakArmed_ = true;
 };
 

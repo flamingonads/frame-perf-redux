@@ -29,6 +29,7 @@ const char* alertFileName(AlertSound sound) {
         case AlertSound::ChargerDisconnected: return "ChargerDisconnected.mp3";
         case AlertSound::ThermalLimit: return "ThermalLimit.mp3";
         case AlertSound::WeakCharger: return "InsufficientChargingPower.mp3";
+        case AlertSound::ChargerUnstable: return "ChargerConnectionUnstable.mp3";
     }
     return "";
 }
@@ -45,7 +46,8 @@ AlertKind alertKind(AlertSound sound) {
         case AlertSound::ChargerConnected:
         case AlertSound::ChargerDisconnected: return AlertKind::Charger;
         case AlertSound::ThermalLimit: return AlertKind::Thermal;
-        case AlertSound::WeakCharger: return AlertKind::WeakCharger;
+        case AlertSound::WeakCharger:
+        case AlertSound::ChargerUnstable: return AlertKind::WeakCharger;
     }
     return AlertKind::HeadsetBattery;
 }
@@ -120,10 +122,29 @@ std::vector<AlertSound> PowerAlerts::update(const PowerReading& r, double now) {
     // off, batteries out) starts fresh when it comes back
     if (std::isnan(r.leftPct)) left_.reset(); else left_.update(r.leftPct, now, out);
     if (std::isnan(r.rightPct)) right_.reset(); else right_.update(r.rightPct, now, out);
-    if (r.inputPowered == 0 || r.inputPowered == 1) updatePower(r.inputPowered, now, out);
+    if (r.inputPowered == 0 || r.inputPowered == 1) {
+        trackInput(r.inputPowered, now);
+        updatePower(r.inputPowered, now, out);
+    }
     if (r.throttled == 0 || r.throttled == 1) updateThermal(r.throttled, now, out);
     updateWeak(r, now, out);
     return out;
+}
+
+void PowerAlerts::trackInput(int powered, double now) {
+    if (powered == 1) lastPowerSeen_ = now;
+    if (lastRaw_ != -1 && powered != lastRaw_) {
+        changes_.push_back(now);
+        lastRawChange_ = now;
+    }
+    if (lastRaw_ == -1) lastRawChange_ = now;
+    lastRaw_ = powered;
+    while (!changes_.empty() && changes_.front() < now - kCycleWindowSec) changes_.pop_front();
+    if (static_cast<int>(changes_.size()) >= kCycleChanges) cycling_ = true;
+    if (cycling_ && now - lastRawChange_ >= kSteadySec) {
+        cycling_ = false;  // steady again: the connected / disconnected alerts resume
+        changes_.clear();
+    }
 }
 
 void PowerAlerts::updatePower(int powered, double now, std::vector<AlertSound>& out) {
@@ -138,6 +159,9 @@ void PowerAlerts::updatePower(int powered, double now, std::vector<AlertSound>& 
         return;
     }
     if (candidate_ != accepted_ && now - candidateSince_ >= hold) accepted_ = candidate_;
+    // While it cycles, nothing is spoken here and the last spoken state is kept, so once it settles only a real
+    // difference (it ended unplugged, or charging properly) is spoken
+    if (cycling_) return;
     if (accepted_ != announced_ && now - lastPowerAlert_ >= kPowerQuietSec) {
         announced_ = accepted_;
         lastPowerAlert_ = now;
@@ -161,9 +185,17 @@ void PowerAlerts::updateThermal(int throttled, double now, std::vector<AlertSoun
 }
 
 void PowerAlerts::updateWeak(const PowerReading& r, double now, std::vector<AlertSound>& out) {
-    if (accepted_ == 0) weakArmed_ = true;  // unplugged: the next plug-in may warn again
-    // Only while power is in (as accepted, so a 1 s blip restarts the window) and the reading is usable
-    if (accepted_ != 1 || r.inputPowered != 1 || std::isnan(r.chargeNowMah)) {
+    // Really unplugged (no power for a while): the next plug-in may warn again
+    if (now - lastPowerSeen_ >= kUnpluggedSec) weakArmed_ = true;
+    // A cycling charger: said at once
+    if (cycling_ && weakArmed_) {
+        weakArmed_ = false;
+        out.push_back(AlertSound::ChargerUnstable);
+    }
+    // The trend: only while a charger is present (power seen in the last few seconds, so a cycling one counts)
+    // and the reading is usable
+    const bool present = now - lastPowerSeen_ <= kPresentSec;
+    if (!present || std::isnan(r.chargeNowMah)) {
         charge_.clear();
         return;
     }
@@ -186,6 +218,9 @@ void PowerAlerts::resetPower() {
     accepted_ = -1;
     announced_ = -1;
     charge_.clear();
+    lastRaw_ = -1;
+    changes_.clear();
+    cycling_ = false;
 }
 
 // ---- sysfs ----
