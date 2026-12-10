@@ -90,7 +90,7 @@ private:
  *   retrying, seen with a small charger: ~1 s on every 3.5 s, ~2 W): "charger connection unstable", at once. While it cycles, the
  *   connected / disconnected alerts are held back; they resume once the input has been steady for kSteadySec, and
  *   then speak only if the steady state differs from the last one spoken.
- * - Trend ("insufficient charging power"): power seen in the last kPresentSec the whole time, the battery under kWeakBelowPct, and the stored charge
+ * - Trend ("insufficient charging power"): input steadily on (no change) for kWeakSettleSec before and through the window, the battery under kWeakBelowPct, and the stored charge
  *   fell by kWeakDropMah or more over kWeakWindowSec. The gauge's counter adds up every in and out, so a charger
  *   whose output swings above and below the draw but keeps up stays quiet. Not checked near full, where the
  *   charger lets the battery drift down on purpose (topping up).
@@ -105,7 +105,8 @@ public:
     static constexpr double kThermalHoldSec = 15.0;
     static constexpr double kThermalClearSec = 60.0;
     static constexpr double kWeakWindowSec = 60.0;
-    static constexpr double kWeakDropMah = 4.0;  ///< two of the gauge's 2 mAh steps in 60 s: about 2 W net drain
+    static constexpr double kWeakDropMah = 6.0;  ///< three of the gauge's 2 mAh steps in 60 s: about 3 W net drain
+    static constexpr double kWeakSettleSec = 30.0;  ///< input steadily on this long before the window starts
     static constexpr double kWeakBelowPct = 90.0;
     static constexpr int kCycleChanges = 3;
     static constexpr double kCycleWindowSec = 30.0;

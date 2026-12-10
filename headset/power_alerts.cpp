@@ -192,10 +192,10 @@ void PowerAlerts::updateWeak(const PowerReading& r, double now, std::vector<Aler
         unstableArmed_ = false;
         out.push_back(AlertSound::ChargerUnstable);
     }
-    // The trend: only while a charger is present (power seen in the last few seconds, so a cycling one counts)
-    // and the reading is usable
-    const bool present = now - lastPowerSeen_ <= kPresentSec;
-    if (!present || std::isnan(r.chargeNowMah)) {
+    // The trend: only once the input has been steadily on for a while, so a fresh plug-in, a charger swap or a
+    // fast charger still negotiating is not judged (a cycling one has its own alert), and the reading is usable
+    const bool settled = lastRaw_ == 1 && now - lastRawChange_ >= kWeakSettleSec;
+    if (!settled || std::isnan(r.chargeNowMah)) {
         charge_.clear();
         return;
     }

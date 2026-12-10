@@ -238,19 +238,20 @@ void cyclingChargerThatKeepsUpIsQuiet() {
     PowerAlerts a;
     double t = 0, mah = 1500;
     check(charging(a, t, mah, 0.0, 900, 60, true).empty(), "cycling but breaking even: quiet for 15 min");
-    check(charging(a, t, mah, -2.0, 900, 60, true).empty(), "a slow 2 mAh/min drift: quiet");
+    check(charging(a, t, mah, -4.0, 900, 60, true).empty(), "a slow 4 mAh/min drift: quiet");
 }
+
 
 void weakChargerSpokenOnce() {
     PowerAlerts a;
     double t = 0, mah = 1500;
-    check(charging(a, t, mah, -8.0, 50).empty(), "nothing before a full 60 s window");
+    check(charging(a, t, mah, -8.0, 85).empty(), "nothing before 30 s settled + a full 60 s window");
     auto said = charging(a, t, mah, -8.0, 20);
-    check(said.size() == 1 && said[0] == AlertSound::WeakCharger, "8 mAh/min down: spoken after 60 s");
+    check(said.size() == 1 && said[0] == AlertSound::WeakCharger, "8 mAh/min down: spoken after 30 + 60 s");
     check(charging(a, t, mah, -8.0, 600).empty(), "once per plug-in");
     power(a, t, 0, 40);  // unplugged for real
     power(a, t, 1, 2);
-    said = charging(a, t, mah, -8.0, 80);
+    said = charging(a, t, mah, -8.0, 110);
     check(said.size() == 1, "again on the next plug-in");
 }
 
@@ -307,11 +308,22 @@ void cyclingFromChargingThenSettles() {
 void weakThenCyclingSaysBoth() {
     PowerAlerts a;
     double t = 0, mah = 1500;
-    auto said = charging(a, t, mah, -8.0, 70);
+    auto said = charging(a, t, mah, -8.0, 100);
     check(count(said, AlertSound::WeakCharger) == 1, "weak first");
     said = cycle(a, t, 30);
     check(count(said, AlertSound::ChargerUnstable) == 1, "then it starts cutting out: unstable too");
     check(count(cycle(a, t, 60), AlertSound::ChargerUnstable) == 0, "each once");
+}
+
+void swapToFastChargerIsQuiet() {
+    // Seen live: a cycling charger, swapped for a fast one that dips 8 mAh while it negotiates, then gains
+    PowerAlerts a;
+    double t = 0, mah = 300;
+    cycle(a, t, 30);
+    power(a, t, 0, 3);
+    auto said = charging(a, t, mah, -16.0, 30);
+    for (auto s : charging(a, t, mah, 6.0, 300)) said.push_back(s);
+    check(count(said, AlertSound::WeakCharger) == 0, "a fast charger settling after a swap: no insufficient");
 }
 
 void nearFullIsQuiet() {
@@ -344,6 +356,7 @@ int main() {
     cyclingChargerSpokenOnce();
     cyclingFromChargingThenSettles();
     weakThenCyclingSaysBoth();
+    swapToFastChargerIsQuiet();
     std::puts("power alerts: ok");
     return 0;
 }
