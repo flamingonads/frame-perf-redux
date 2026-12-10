@@ -37,6 +37,7 @@ install -m755 install.sh "$root/"
 install -m644 LICENSE THIRD_PARTY_LICENSES.md README.md README.ja.md CHANGELOG.md "$root/"
 install -m644 "contrib/$name.service" "contrib/$name.desktop" contrib/config.example.json "$root/contrib/"
 install -m644 contrib/icons/*.png "$root/contrib/icons/"
+install -Dm644 -t "$root/contrib/sounds" contrib/sounds/*.mp3
 install -Dm644 licenses/LGPL-2.1.txt "$root/licenses/LGPL-2.1.txt"
 # install.sh が ~/.local/share/<name>/ に置く更新スクリプト（cpp・python・strings.md・verify.sh は
 # ビルド済みの実行ファイルに焼き込まれているか開発時にしか要らないので、リリースには入れない）

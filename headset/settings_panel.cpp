@@ -1456,57 +1456,45 @@ void renderThumbnail(const FontSet& fonts, int size, std::vector<uint8_t>& rgba,
     cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, size, size);
     cairo_t* cr = cairo_create(surface);
     const Pen pen {cr, &fonts};
-    const double s = size / 256.0;
+    // The same icon as the Windows helper (pc-helper res/make-icon.ps1), drawn on a 64-unit grid
+    const double s = size / 64.0;
+    const bool label = size >= 64;
 
-    // 地と内側の縁
     pen.color(kBg);
-    pen.roundedRect(8 * s, 8 * s, 240 * s, 240 * s, 48 * s);
-    cairo_fill(cr);
-    cairo_set_source_rgba(cr, 1, 1, 1, 0.08);
-    cairo_set_line_width(cr, 2 * s);
-    pen.roundedRect(9 * s, 9 * s, 238 * s, 238 * s, 47 * s);
+    pen.roundedRect(2 * s, 2 * s, 60 * s, 60 * s, 14 * s);
+    cairo_fill_preserve(cr);
+    pen.color(hexColor(0x30363d));
+    cairo_set_line_width(cr, 1.5 * s);
     cairo_stroke(cr);
-
-    // グラフの台（カードの色）と、目標の点線
     pen.color(kCard);
-    pen.roundedRect(34 * s, 40 * s, 188 * s, 118 * s, 18 * s);
+    pen.roundedRect(8 * s, 8 * s, 48 * s, (label ? 31 : 48) * s, 6 * s);
     cairo_fill(cr);
-    pen.color(kTextMuted);
-    cairo_set_line_width(cr, 3 * s);
-    const double dashes[] = {8 * s, 7 * s};
-    cairo_set_dash(cr, dashes, 2, 0);
-    cairo_move_to(cr, 48 * s, 70 * s);
-    cairo_line_to(cr, 208 * s, 70 * s);
-    cairo_stroke(cr);
-    cairo_set_dash(cr, nullptr, 0, 0);
 
-    // 折れ線（イメージカラー）と、その光彩
-    const double ys[] = {128, 104, 116, 82, 94, 64, 76};
-    /**
-     * 折れ線の道筋を作る。
-     */
-    const auto path = [&]() {
-        for (int i = 0; i < 7; ++i) {
-            const double x = (48 + i * 26.7) * s;
-            if (i == 0) cairo_move_to(cr, x, ys[i] * s); else cairo_line_to(cr, x, ys[i] * s);
-        }
-    };
+    static const double kLabelA[5][2] = {{13, 22}, {22, 17}, {30, 20}, {39, 13}, {50, 15}};
+    static const double kLabelB[5][2] = {{13, 34}, {22, 30}, {30, 32}, {39, 27}, {50, 29}};
+    static const double kSmallA[5][2] = {{14, 26}, {23, 18}, {31, 22}, {40, 13}, {50, 16}};
+    static const double kSmallB[5][2] = {{14, 46}, {23, 40}, {31, 43}, {40, 35}, {50, 38}};
+    const double lineW = (label ? 3.2 : 4.5) * s, dot = (label ? 2.8 : 3.6) * s;
     cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    for (int i = 3; i >= 1; --i) {
-        pen.color(kAccent, 0.10);
-        cairo_set_line_width(cr, (10 + i * 7) * s);
-        path();
+    const auto line = [&](const double (*pts)[2], Color c) {
+        pen.color(c);
+        cairo_set_line_width(cr, lineW);
+        for (int k = 0; k < 5; ++k) {
+            if (k == 0) cairo_move_to(cr, pts[k][0] * s, pts[k][1] * s);
+            else cairo_line_to(cr, pts[k][0] * s, pts[k][1] * s);
+        }
         cairo_stroke(cr);
-    }
-    pen.color(kAccent);
-    cairo_set_line_width(cr, 10 * s);
-    path();
-    cairo_stroke(cr);
-    drawDisc(cr, (48 + 6 * 26.7) * s, 76 * s, 11 * s, kAccent);
+        drawDisc(cr, pts[4][0] * s, pts[4][1] * s, dot, c);
+    };
+    line(label ? kLabelA : kSmallA, hexColor(0xe27dfd));
+    line(label ? kLabelB : kSmallB, hexColor(0x58a6ff));
 
-    const double w = pen.measure("Perf", 56 * s, true);
-    pen.text((size - w) / 2, 222 * s, "Perf", 56 * s, kText, true);
+    if (label) {
+        static const char* kWord = "FPR";
+        const double w = pen.measure(kWord, 12.5 * s, true);
+        pen.text(32 * s - w / 2, 54 * s, kWord, 12.5 * s, hexColor(0xe6edf3), true);
+    }
 
     cairo_surface_flush(surface);
     surfaceToRgba(surface, rgba);

@@ -16,6 +16,7 @@
 #include "scheduler.h"
 #include "sensor_bridge.h"
 #include "pc_link.h"
+#include "power_alerts.h"
 #include "sensors.h"
 #include "settings_panel.h"
 #include "theme.h"
@@ -1287,6 +1288,14 @@ int runOverlay(const Options& options) {
     unsigned loopCount = 0;  // --verbose: loop iterations since the last log line
     int scrollEventsLogged = 0;  // scroll events logged since the dashboard opened
     VrEvents events;  // the event arrays are reused across loops
+    // Voice alerts (redux): a few tiny sysfs files and SteamVR battery % every 1 s while the headset is worn,
+    // whether or not the panel shows
+    frame_perf_overlay::PowerAlerts powerAlerts;
+    frame_perf_overlay::PowerInputReader powerInput;
+    frame_perf_overlay::AlertPlayer alertPlayer(paths::dataHome() + "/" + paths::kAppName + "/sounds");
+    double nextAlertTick = 0.0;
+    bool alertsAwake = false;
+    bool sawSteamVrBattery = false;
     while (!gStopRequested && !userQuit) {
         ++loopCount;
         const double loopStart = nowSeconds();
@@ -1555,6 +1564,29 @@ int runOverlay(const Options& options) {
                            renderStats.text(renderer.geometry()));
         }
 
+        // ---- Voice alerts (redux) ----
+        const bool alertsOn = config.voiceAlerts && hmdInUse(activityLevel);
+        if (alertsOn) {
+            // Back from standby: the charger may have changed meanwhile, so its state is learned again silently
+            if (!alertsAwake) powerAlerts.resetPower();
+            alertsAwake = true;
+            const double t = nowSeconds();
+            if (t >= nextAlertTick) {
+                nextAlertTick = t + 1.0;
+                frame_perf_overlay::PowerReading reading;
+                // SteamVR's %, as the panel shows. The kernel's reads several points lower, so it is used only
+                // if SteamVR never gave one: switching between them would look like a sudden drop
+                const double steamVr = vr.readControllers().hmdPct;
+                if (!std::isnan(steamVr)) sawSteamVrBattery = true;
+                reading.batteryPct = sawSteamVrBattery ? steamVr : powerInput.kernelBatteryPct();
+                reading.inputPowered = powerInput.inputPowered();
+                for (frame_perf_overlay::AlertSound s : powerAlerts.update(reading, t)) alertPlayer.play(s);
+            }
+        } else {
+            alertsAwake = false;
+        }
+        alertPlayer.tick();
+
         // ---- Sleep until the earliest deadline ----
         now = nowSeconds();
         double wakeAt = std::min(nextMetricsTick, scheduler.nextDue(now));
@@ -1568,6 +1600,7 @@ int runOverlay(const Options& options) {
             wakeAt = std::min(wakeAt, now + pollSec);
         }
         wakeAt = std::min(wakeAt, vr.nextPlacementAt());  // +infinity when no placement check is planned
+        if (alertsOn) wakeAt = std::min(wakeAt, nextAlertTick);
         waitForWake(wakeAt - now);
     }
 

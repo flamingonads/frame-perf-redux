@@ -22,7 +22,7 @@
 namespace {
 
 constexpr const char* kOverlayKey = "sasaken.frame-perf-overlay";
-constexpr const char* kOverlayName = "Frame Perf Overlay";
+constexpr const char* kOverlayName = "FPR";
 constexpr const char* kFloorRingKey = "sasaken.frame-perf-overlay.floorring";
 constexpr const char* kFloorRingName = "Floor center ring";
 constexpr float kFloorRingDiameterM = 0.40f;
@@ -30,7 +30,7 @@ constexpr float kFloorRingAlpha = 0.1f;
 constexpr int kFloorRingPx = 512;
 constexpr float kFloorRingThicknessPx = 28.0f;  // about 2.8 cm at 40 cm across
 constexpr const char* kDashboardKey = "sasaken.frame-perf-overlay.settings";
-constexpr const char* kDashboardName = "Frame Perf";
+constexpr const char* kDashboardName = "FPR";
 // 設定パネルの 1px あたりの大きさ（m）。1200px を 2.8m で出していたときと同じ（前の 1024px / 2.4m ともほぼ同じ）。
 // 幅（m）は画像の幅（px）から決める
 constexpr float kDashboardMetersPerPx = 2.8f / 1200.0f;

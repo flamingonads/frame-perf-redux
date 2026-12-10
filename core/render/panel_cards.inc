@@ -915,7 +915,9 @@ void drawPowerBattery(const Pen& pen, double x, double y, const WidgetContext& c
     iconHeadset(pen, bx0 + 10, c1, kTextMuted);
     drawToneBattery(pen, bx0 + 38, c1, pct, levelOf(pct, th.batteryWarnPct, th.batteryCritPct, true), charging, bw);
     std::string left;
-    if (charging && ok(ctx, kBatteryTimeToFullS)) left = minutesText(static_cast<double>(i(ctx, kBatteryTimeToFullS))) + " to full";
+    // From 95 % the charger is topping up: the current tapers, so mAh left / current overshoots (50-90 min shown
+    // when it was a few minutes), and the end depends on the charger's cut-off, which isn't readable
+    if (charging && ok(ctx, kBatteryTimeToFullS) && !(pct >= 95.0)) left = minutesText(static_cast<double>(i(ctx, kBatteryTimeToFullS))) + " to full";
     else if (!plugged && ok(ctx, kBatteryTimeToEmptyS)) left = minutesText(static_cast<double>(i(ctx, kBatteryTimeToEmptyS))) + " left";
     if (left.size() > 1 && left[0] != ' ') pen.text(right, c1 + 5, left, 13, kTextMuted, false, true);
 

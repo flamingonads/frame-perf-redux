@@ -53,6 +53,7 @@ add_executable(frame-perf-overlay
   headset/sensor_bridge.cpp
   headset/extra_sources.cpp
   headset/pc_link.cpp
+  headset/power_alerts.cpp
   headset/process_scan.cpp
   headset/hide_rules.cpp
   headset/dump_metrics.cpp
@@ -145,6 +146,11 @@ if(BUILD_TESTING)
   target_compile_options(ui-helpers-test PRIVATE -Wall -Wextra)
   target_link_libraries(ui-helpers-test PRIVATE frame-perf-render)
   add_test(NAME ui-helpers COMMAND ui-helpers-test)
+
+  add_executable(power-alerts-test tests/power_alerts_test.cpp headset/power_alerts.cpp)
+  target_include_directories(power-alerts-test PRIVATE headset)
+  target_compile_options(power-alerts-test PRIVATE -Wall -Wextra)
+  add_test(NAME power-alerts COMMAND power-alerts-test)
 
   # core/: platform-free
   foreach(name core-registry core-scheduler core-json core-layout core-layout-edit)

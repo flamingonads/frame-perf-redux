@@ -63,7 +63,7 @@ stop_manual_instance() {
         [[ -d "/proc/$pid" ]] || return 0
         sleep 0.1
     done
-    echo "Warning: PID $pid is still running. Close it from the SteamVR dashboard (Perf icon > Close)." >&2
+    echo "Warning: PID $pid is still running. Close it from the SteamVR dashboard (FPR icon > Close)." >&2
 }
 
 # .desktop とアイコンの一覧を作り直す（コマンドが無ければ何もしない）
@@ -81,6 +81,7 @@ if [[ "$uninstall" == 1 ]]; then
     systemctl --user disable --now "$unit" 2>/dev/null || true
     stop_manual_instance
     rm -f "$unit_dir/$unit" "$bin" "$desktop" "$data_home/$name/frame-update.sh"
+    rm -rf "$data_home/$name/sounds"
     rmdir "$data_home/$name" 2>/dev/null || true  # 空になったら消す（ほかに何か置かれていれば残す）
     for size in $icon_sizes; do
         rm -f "$icons/${size}x${size}/apps/$name.png"
@@ -123,6 +124,12 @@ mv -f "$bin.new" "$bin"
 for size in $icon_sizes; do
     install -Dm644 "$here/contrib/icons/$name-$size.png" "$icons/${size}x${size}/apps/$name.png"
 done
+
+# Voice alerts (redux): the sound files, if the package has them
+if [[ -d "$here/contrib/sounds" ]]; then
+    mkdir -p "$data_home/$name/sounds"
+    install -m644 "$here"/contrib/sounds/*.mp3 "$data_home/$name/sounds/"
+fi
 
 # .desktop（ダッシュボードの＋の一覧に出る。Exec は実行ファイルの絶対パスにする。
 # Steam から起動されると PATH に ~/.local/bin が無いことがあるため）
@@ -186,11 +193,11 @@ if [[ "$autostart" == 1 ]]; then
         echo "  It starts together with SteamVR from the next SteamVR start."
     fi
 else
-    echo "  Autostart is off. Start it from the + button in the SteamVR dashboard (Frame Perf Overlay)."
+    echo "  Autostart is off. Start it from the + button in the SteamVR dashboard (FPR)."
 fi
 cat <<EOF
-  Settings: SteamVR dashboard > Perf, or $config_dir/config.json
-  Updates:  the Perf tab shows the version and checks GitHub for a newer one (at start and at most once a day; "update_check": false in config.json turns that off, "Check now" still works)
+  Settings: SteamVR dashboard > FPR, or $config_dir/config.json
+  Updates:  the FPR tab shows the version and checks GitHub for a newer one (at start and at most once a day; "update_check": false in config.json turns that off, "Check now" still works)
   Logs:     journalctl --user -u $name -f
   Remove:   ./install.sh --uninstall
 EOF
