@@ -255,7 +255,7 @@ const std::vector<MetricDef> kRegistry = {
     {metric::kStreamDecodeMs, "stream.decode_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
     {metric::kStreamWaitMs, "stream.wait_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
     {metric::kStreamPingMs, "stream.ping_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
-    {metric::kStreamMbps, "stream.mbps", "Mbit/s", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kStreamMbps, "stream.mbps", "Mibit/s", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
 };
 
 }  // namespace

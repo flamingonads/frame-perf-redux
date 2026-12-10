@@ -121,9 +121,14 @@ void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx,
     // (The "worst 5 %" line was dropped: it only covered the last second.)
     const std::string total = ok(ctx, kStreamTotalMs) ? num(f(ctx, kStreamTotalMs), 0) : "--";
     const double numEnd = x + kEdge + pen.measure(total, 25, true);
-    const double b1 = ty + kStGraphH + 6 + kStBarH / 2 + 9;
+    const double b1 = ty + kStGraphH + 6 + kStBarH / 2 + 9 - 12;
     pen.text(numEnd, b1, total, 25, kText, true, true);
     pen.text(numEnd + 4, b1, "ms latency", 14, kTextMuted);
+    // The bitrate under it, smaller: Steam's own figure and unit (Mibit/s), so it matches Steam's overlay
+    const std::string rate = ok(ctx, kStreamMbps) ? num(f(ctx, kStreamMbps), 0) : "--";
+    const double rateEnd = x + kEdge + pen.measure(rate, 15, true);
+    pen.text(rateEnd, b1 + 21, rate, 15, kText, true, true);
+    pen.text(rateEnd + 4, b1 + 21, "Mibit/s", 13, kTextMuted);
 
     // Graph and bar line up with the Overview strips' graphs (146 px in, 10 px short of the edge)
     const double gx = tx + 146, gw = innerW - 146 - 10, gy = ty, gh = kStGraphH;
