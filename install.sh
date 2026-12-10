@@ -6,11 +6,12 @@
 # リリースの tar.gz を展開したフォルダでも、ビルドしたリポジトリのフォルダ（build/ に実行ファイル）でも動く。
 set -euo pipefail
 
-# The program, service, launcher entry and icons (frame-perf-redux since 1.1.0)
-name="frame-perf-redux"
+# The program, service, launcher entry and icons (fp-redux since 1.1.0; 15 characters at most, so process
+# lists show the whole name)
+name="fp-redux"
 # Settings, data and the lock keep the old name, so settings carry over
 data_name="frame-perf-overlay"
-old="frame-perf-overlay"
+old_names="frame-perf-overlay frame-perf-redux"
 here="$(cd "$(dirname "$0")" && pwd)"
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -59,7 +60,7 @@ stop_manual_instance() {
     argv0="$( { tr '\0' '\n' < "/proc/$pid/cmdline"; } 2>/dev/null | head -n 1 || true)"
     local argv0name
     argv0name="$(basename -- "${argv0:-x}")"
-    [[ "$argv0name" == "$name" || "$argv0name" == "$old" ]] || return 0
+    [[ "$argv0name" == "$name" || " $old_names " == *" $argv0name "* ]] || return 0
     local service_pid
     service_pid="$(systemctl --user show -p MainPID --value "$unit" 2>/dev/null || echo 0)"
     [[ "$pid" != "$service_pid" ]] || return 0
@@ -74,14 +75,17 @@ stop_manual_instance() {
 
 # Before 1.1.0 the program, service, launcher entry and icons were called frame-perf-overlay: remove those
 remove_old_name() {
-    [[ -f "$unit_dir/$old.service" || -f "$HOME/.local/bin/$old" || -f "$data_home/applications/$old.desktop" ]] || return 0
-    echo "Removing the old $old program and service (renamed $name; settings are kept)..."
-    systemctl --user disable --now "$old.service" 2>/dev/null || true
-    rm -f "$unit_dir/$old.service" "$HOME/.local/bin/$old" "$data_home/applications/$old.desktop"
-    for size in $icon_sizes; do
-        rm -f "$icons/${size}x${size}/apps/$old.png"
+    local old
+    for old in $old_names; do
+        [[ -f "$unit_dir/$old.service" || -f "$HOME/.local/bin/$old" || -f "$data_home/applications/$old.desktop" ]] || continue
+        echo "Removing the old $old program and service (renamed $name; settings are kept)..."
+        systemctl --user disable --now "$old.service" 2>/dev/null || true
+        rm -f "$unit_dir/$old.service" "$HOME/.local/bin/$old" "$data_home/applications/$old.desktop"
+        for size in $icon_sizes; do
+            rm -f "$icons/${size}x${size}/apps/$old.png"
+        done
+        systemctl --user daemon-reload || true
     done
-    systemctl --user daemon-reload || true
 }
 
 # .desktop とアイコンの一覧を作り直す（コマンドが無ければ何もしない）

@@ -97,7 +97,7 @@ bool VulkanContext::init(std::string& error) {
 
     VkApplicationInfo app {};
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    app.pApplicationName = "frame-perf-redux";
+    app.pApplicationName = "fp-redux";
     app.apiVersion = VK_API_VERSION_1_1;
     VkInstanceCreateInfo instanceInfo {};
     instanceInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;

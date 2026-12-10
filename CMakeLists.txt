@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(frame-perf-redux VERSION 1.1.0 LANGUAGES CXX)
+project(fp-redux VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,7 +42,7 @@ target_include_directories(frame-perf-render PUBLIC core/render)
 target_link_libraries(frame-perf-render PUBLIC frame-perf-core PkgConfig::CAIRO PkgConfig::FREETYPE)
 target_compile_options(frame-perf-render PRIVATE -Wall -Wextra)
 
-add_executable(frame-perf-redux
+add_executable(fp-redux
   headset/main.cpp
   headset/placement.cpp
   headset/clock.cpp
@@ -69,14 +69,14 @@ add_executable(frame-perf-redux
   headset/paths.cpp
   vendor/frame-updater/cpp/update_check.cpp
 )
-target_include_directories(frame-perf-redux PRIVATE headset third_party/openvr vendor/frame-updater/cpp)
-target_compile_options(frame-perf-redux PRIVATE -Wall -Wextra)
+target_include_directories(fp-redux PRIVATE headset third_party/openvr vendor/frame-updater/cpp)
+target_compile_options(fp-redux PRIVATE -Wall -Wextra)
 # Release の最適化。例外や浮動小数点の扱いは変えない（OFF にすると速さ優先の -O3 ＋ LTO）。
 # 静的ライブラリ（core/・core/render/）にも同じものをかける（かけないと gc と LTO がその分を落とせない）
 option(FRAME_PERF_OPTIMIZE_SIZE "Optimize the release overlay for installed size" ON)
 include(CheckIPOSupported)
 check_ipo_supported(RESULT PERF_IPO_SUPPORTED OUTPUT PERF_IPO_ERROR)
-foreach(target frame-perf-redux frame-perf-core frame-perf-render)
+foreach(target fp-redux frame-perf-core frame-perf-render)
   if(FRAME_PERF_OPTIMIZE_SIZE)
     target_compile_options(${target} PRIVATE $<$<CONFIG:Release>:-Os>)
   endif()
@@ -86,10 +86,10 @@ foreach(target frame-perf-redux frame-perf-core frame-perf-render)
     set_property(TARGET ${target} PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
   endif()
 endforeach()
-target_link_options(frame-perf-redux PRIVATE $<$<CONFIG:Release>:-Wl,--gc-sections>)
+target_link_options(fp-redux PRIVATE $<$<CONFIG:Release>:-Wl,--gc-sections>)
 # --version で出すバージョン（上の project(VERSION) から）
-target_compile_definitions(frame-perf-redux PRIVATE FRAME_PERF_OVERLAY_VERSION="${PROJECT_VERSION}")
-target_link_libraries(frame-perf-redux PRIVATE
+target_compile_definitions(fp-redux PRIVATE FRAME_PERF_OVERLAY_VERSION="${PROJECT_VERSION}")
+target_link_libraries(fp-redux PRIVATE
   frame-perf-render
   PkgConfig::CAIRO
   PkgConfig::FREETYPE
@@ -100,12 +100,12 @@ target_link_libraries(frame-perf-redux PRIVATE
 # 実行時も SteamVR 同梱のライブラリを使う
 # （ビルドした時点から INSTALL_RPATH だけにする。ビルド用の RPATH だと末尾に空の要素が付き、
 #   空の要素はカレントディレクトリからもライブラリを探す意味になるため）
-set_target_properties(frame-perf-redux PROPERTIES
+set_target_properties(fp-redux PROPERTIES
   BUILD_WITH_INSTALL_RPATH TRUE
   INSTALL_RPATH "${OPENVR_LIB_DIR}"
 )
 
-install(TARGETS frame-perf-redux RUNTIME DESTINATION bin)
+install(TARGETS fp-redux RUNTIME DESTINATION bin)
 
 # テスト（手首への固定の計算・時計・設定ファイル・性能パネル・設定パネルの当たり判定・センサー・画素の変換、
 # ウィジェットのレイアウトと編集・読み取りの予定）。ctest --test-dir build で動かす。

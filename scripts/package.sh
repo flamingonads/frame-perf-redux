@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 
 # The release file and its folder keep the old name: 1.0.x updaters and install-redux.sh look for it
 name="frame-perf-overlay"
-bin="frame-perf-redux"
+bin="fp-redux"
 build_dir="build-release"
 
 if [[ "$(uname -m)" != "aarch64" ]]; then
