@@ -33,7 +33,7 @@ constexpr const char* kDashboardKey = "sasaken.frame-perf-overlay.settings";
 constexpr const char* kDashboardName = "FPR";
 // 設定パネルの 1px あたりの大きさ（m）。1200px を 2.8m で出していたときと同じ（前の 1024px / 2.4m ともほぼ同じ）。
 // 幅（m）は画像の幅（px）から決める
-constexpr float kDashboardMetersPerPx = 2.8f / 1200.0f;
+constexpr float kDashboardMetersPerPx = 2.0f / 1200.0f;  // 1600 px: 2.7 m wide (was 3.7 m, too wide to take in)
 constexpr uint32_t kMaxTimings = 256;
 // 終了時、オーバーレイを消してから VR_Shutdown まで待つ時間（90Hz で約 36 フレーム）
 constexpr int kShutdownWaitMs = 400;

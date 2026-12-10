@@ -100,7 +100,8 @@ enum class SettingsAction {
     AlertChargerOn, AlertChargerOff,
     AlertThermalOn, AlertThermalOff,
     AlertWeakOn, AlertWeakOff,
-    AlertTestHeadset, AlertTestControllers, AlertTestCharger, AlertTestThermal, AlertTestWeak,
+    AlertUnstableOn, AlertUnstableOff,
+    AlertTestHeadset, AlertTestControllers, AlertTestCharger, AlertTestThermal, AlertTestWeak, AlertTestUnstable,
 };
 
 /** Which page the dashboard tab shows. */

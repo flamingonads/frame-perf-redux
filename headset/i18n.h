@@ -169,6 +169,8 @@ struct UiText {
     const char* alertThermalDesc;
     const char* alertWeak;
     const char* alertWeakDesc;
+    const char* alertUnstable;
+    const char* alertUnstableDesc;
     const char* alertTest;
 };
 

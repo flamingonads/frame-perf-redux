@@ -946,6 +946,7 @@ bool alertEnabled(const Config& config, frame_perf_overlay::AlertKind kind) {
         case AlertKind::Charger: return config.alertCharger;
         case AlertKind::Thermal: return config.alertThermal;
         case AlertKind::WeakCharger: return config.alertWeakCharger;
+        case AlertKind::UnstableCharger: return config.alertUnstableCharger;
     }
     return false;
 }
@@ -1410,11 +1411,11 @@ int runOverlay(const Options& options) {
                     } else if (action == SettingsAction::AutostartOn || action == SettingsAction::AutostartOff) {
                         // Only starts systemctl --user enable / disable in a child (doesn't wait for it)
                         autostart.request(action == SettingsAction::AutostartOn);
-                    } else if (action >= SettingsAction::AlertTestHeadset && action <= SettingsAction::AlertTestWeak) {
+                    } else if (action >= SettingsAction::AlertTestHeadset && action <= SettingsAction::AlertTestUnstable) {
                         using frame_perf_overlay::AlertSound;
                         static const AlertSound kTest[] = {AlertSound::FrameBattery20, AlertSound::ControllerBattery20,
                                                            AlertSound::ChargerDisconnected, AlertSound::ThermalLimit,
-                                                           AlertSound::WeakCharger};
+                                                           AlertSound::WeakCharger, AlertSound::ChargerUnstable};
                         alertPlayer.play(kTest[static_cast<int>(action) - static_cast<int>(SettingsAction::AlertTestHeadset)]);
                     } else if (action == SettingsAction::UpdateCheckNow) {
                         updater.checkNow();  // works even with update_check off
@@ -1587,7 +1588,8 @@ int runOverlay(const Options& options) {
 
         // ---- Voice alerts (redux) ----
         const bool anyAlert = config.alertHeadsetBattery || config.alertControllerBattery || config.alertCharger ||
-                              config.alertThermal || config.alertWeakCharger;
+                              config.alertThermal || config.alertWeakCharger ||
+                              config.alertUnstableCharger;
         const bool alertsOn = anyAlert && hmdInUse(activityLevel);
         if (alertsOn) {
             // Back from standby: the charger may have changed meanwhile, so its state is learned again silently

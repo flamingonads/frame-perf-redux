@@ -289,7 +289,8 @@ bool sameDisplaySettings(const Config& a, const Config& b) {
            a.wristFade == b.wristFade && a.wristFadeEndDeg == b.wristFadeEndDeg && a.clockFormat == b.clockFormat &&
            a.widthM == b.widthM && a.alpha == b.alpha && a.alertHeadsetBattery == b.alertHeadsetBattery &&
            a.alertControllerBattery == b.alertControllerBattery && a.alertCharger == b.alertCharger &&
-           a.alertThermal == b.alertThermal && a.alertWeakCharger == b.alertWeakCharger;
+           a.alertThermal == b.alertThermal && a.alertWeakCharger == b.alertWeakCharger &&
+           a.alertUnstableCharger == b.alertUnstableCharger;
 }
 
 /** Splits text into lines no wider than maxW (greedy, at spaces). */
@@ -452,12 +453,15 @@ bool applySettingsAction(SettingsAction action, Config& config, double angleStep
         case SettingsAction::AlertThermalOff: config.alertThermal = false; break;
         case SettingsAction::AlertWeakOn: config.alertWeakCharger = true; break;
         case SettingsAction::AlertWeakOff: config.alertWeakCharger = false; break;
+        case SettingsAction::AlertUnstableOn: config.alertUnstableCharger = true; break;
+        case SettingsAction::AlertUnstableOff: config.alertUnstableCharger = false; break;
         case SettingsAction::PageAlerts:  // the page is the panel's own state; tests are played by the caller
         case SettingsAction::AlertTestHeadset:
         case SettingsAction::AlertTestControllers:
         case SettingsAction::AlertTestCharger:
         case SettingsAction::AlertTestThermal:
         case SettingsAction::AlertTestWeak:
+        case SettingsAction::AlertTestUnstable:
         case SettingsAction::LanguageJa: config.language = Language::Ja; break;
         case SettingsAction::LanguageEn: config.language = Language::En; break;
         case SettingsAction::AutostartOn:   // 自動起動は設定ファイルではなく systemd なので呼び出し側で扱う
@@ -606,17 +610,20 @@ std::string SettingsPanel::labelOf(SettingsAction action, const UiText& text) co
         case SettingsAction::AlertControllersOn:
         case SettingsAction::AlertChargerOn:
         case SettingsAction::AlertThermalOn:
-        case SettingsAction::AlertWeakOn: return text.on;
+        case SettingsAction::AlertWeakOn:
+        case SettingsAction::AlertUnstableOn: return text.on;
         case SettingsAction::AlertHeadsetOff:
         case SettingsAction::AlertControllersOff:
         case SettingsAction::AlertChargerOff:
         case SettingsAction::AlertThermalOff:
-        case SettingsAction::AlertWeakOff: return text.off;
+        case SettingsAction::AlertWeakOff:
+        case SettingsAction::AlertUnstableOff: return text.off;
         case SettingsAction::AlertTestHeadset:
         case SettingsAction::AlertTestControllers:
         case SettingsAction::AlertTestCharger:
         case SettingsAction::AlertTestThermal:
-        case SettingsAction::AlertTestWeak: return text.alertTest;
+        case SettingsAction::AlertTestWeak:
+        case SettingsAction::AlertTestUnstable: return text.alertTest;
         case SettingsAction::PageAlerts: return text.pageAlerts;
         case SettingsAction::LanguageJa: return "日本語";
         case SettingsAction::LanguageEn: return "English";
@@ -1305,7 +1312,7 @@ double SettingsPanel::drawPageSwitch(const Pen& pen, const UiText& text, double 
 }
 
 void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Config& config) {
-    // One card the width of the page: title, then five rows (name, what it says, On / Off, Test)
+    // One card the width of the page: title, then six rows (name, what it says, On / Off, Test)
     const double x = kPad, w = kWidth - 2 * kPad;
     drawCard(pen, x, kCardY, w, kCardH, 20, kCard, kCard, 0);
     pen.text(x + kCardPad, kCardY + 42, text.cardAlerts, 24, kText, true);
@@ -1324,30 +1331,36 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
          SettingsAction::AlertControllersOff, SettingsAction::AlertTestControllers, config.alertControllerBattery},
         {text.alertCharger, text.alertChargerDesc, SettingsAction::AlertChargerOn, SettingsAction::AlertChargerOff,
          SettingsAction::AlertTestCharger, config.alertCharger},
-        {text.alertThermal, text.alertThermalDesc, SettingsAction::AlertThermalOn, SettingsAction::AlertThermalOff,
-         SettingsAction::AlertTestThermal, config.alertThermal},
+        {text.alertUnstable, text.alertUnstableDesc, SettingsAction::AlertUnstableOn,
+         SettingsAction::AlertUnstableOff, SettingsAction::AlertTestUnstable, config.alertUnstableCharger},
         {text.alertWeak, text.alertWeakDesc, SettingsAction::AlertWeakOn, SettingsAction::AlertWeakOff,
          SettingsAction::AlertTestWeak, config.alertWeakCharger},
+        {text.alertThermal, text.alertThermalDesc, SettingsAction::AlertThermalOn, SettingsAction::AlertThermalOff,
+         SettingsAction::AlertTestThermal, config.alertThermal},
     };
     const double testW = 160, segW = 300;
     const double testX = x + w - kCardPad - testW, segX = testX - kGap - 10 - segW;
     const double nameX = x + kCardPad, nameW = 330, descX = nameX + nameW;
-    for (int i = 0; i < 5; ++i) {
+    // Six rows in the height the other pages give five: 56 px buttons
+    constexpr int kAlertRows = 6;
+    constexpr double kAlertH = 56;
+    constexpr double kAlertGap = (kRows * kButtonH + (kRows - 1) * kGap - kAlertRows * kAlertH) / (kAlertRows - 1);
+    for (int i = 0; i < kAlertRows; ++i) {
         const Row& r = rows[i];
-        const double y = rowY(i);
+        const double y = kRowY0 + i * (kAlertH + kAlertGap);
         if (i > 0) {
             pen.color(kControl);
-            cairo_rectangle(pen.cr, x + kCardPad, y - kGap / 2 - 0.5, w - 2 * kCardPad, 1);
+            cairo_rectangle(pen.cr, x + kCardPad, y - kAlertGap / 2 - 0.5, w - 2 * kCardPad, 1);
             cairo_fill(pen.cr);
         }
         const double nameSize = fitSize(pen, r.name, 24, 16, nameW - 16, false);
-        pen.text(nameX, centerBaseline(y, kButtonH, nameSize), r.name, nameSize, kText);
+        pen.text(nameX, centerBaseline(y, kAlertH, nameSize), r.name, nameSize, kText);
         const double descSize = fitSize(pen, r.desc, 20, 14, segX - descX - 16, false);
-        pen.text(descX, centerBaseline(y, kButtonH, descSize), r.desc, descSize, kTextMuted);
-        placeFooterButton(r.on, segX, y, segW / 2, kButtonH);
-        placeFooterButton(r.off, segX + segW / 2, y, segW / 2, kButtonH);
+        pen.text(descX, centerBaseline(y, kAlertH, descSize), r.desc, descSize, kTextMuted);
+        placeFooterButton(r.on, segX, y, segW / 2, kAlertH);
+        placeFooterButton(r.off, segX + segW / 2, y, segW / 2, kAlertH);
         drawSegmented(pen, text, {r.on, r.off}, r.value ? 0 : 1, true);
-        placeFooterButton(r.test, testX, y, testW, kButtonH);
+        placeFooterButton(r.test, testX, y, testW, kAlertH);
         drawButton(pen, text, r.test, false, 22, 0, false);
     }
 }

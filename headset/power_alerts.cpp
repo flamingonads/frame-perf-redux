@@ -46,8 +46,8 @@ AlertKind alertKind(AlertSound sound) {
         case AlertSound::ChargerConnected:
         case AlertSound::ChargerDisconnected: return AlertKind::Charger;
         case AlertSound::ThermalLimit: return AlertKind::Thermal;
-        case AlertSound::WeakCharger:
-        case AlertSound::ChargerUnstable: return AlertKind::WeakCharger;
+        case AlertSound::WeakCharger: return AlertKind::WeakCharger;
+        case AlertSound::ChargerUnstable: return AlertKind::UnstableCharger;
     }
     return AlertKind::HeadsetBattery;
 }

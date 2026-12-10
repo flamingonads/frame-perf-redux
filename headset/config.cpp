@@ -226,7 +226,7 @@ bool loadConfig(const std::string& path, Config& out, std::vector<std::string>& 
 
     Config config;  // 書かれていない項目は既定値
     warnUnknownKeys(root,
-                    {"visible", "floor_ring", "voice_alerts", "alert_headset_battery", "alert_controller_battery", "alert_charger", "alert_thermal", "alert_weak_charger", "background_graphs", "update_check", "language", "attachment", "position", "rotation", "left_wrist",
+                    {"visible", "floor_ring", "voice_alerts", "alert_headset_battery", "alert_controller_battery", "alert_charger", "alert_thermal", "alert_weak_charger", "alert_unstable_charger", "background_graphs", "update_check", "language", "attachment", "position", "rotation", "left_wrist",
                      "right_wrist", "wrist_fade", "wrist_fade_end_deg", "clock_format", "width_m", "alpha",
                      "update_interval_ms", "graph_seconds", "font", "font_bold", "thresholds", "layout",
                      "active_profile"},
@@ -238,6 +238,7 @@ bool loadConfig(const std::string& path, Config& out, std::vector<std::string>& 
     readBool(root, "alert_charger", config.alertCharger, warnings);
     readBool(root, "alert_thermal", config.alertThermal, warnings);
     readBool(root, "alert_weak_charger", config.alertWeakCharger, warnings);
+    readBool(root, "alert_unstable_charger", config.alertUnstableCharger, warnings);
     readBool(root, "background_graphs", config.backgroundGraphs, warnings);
     readBool(root, "update_check", config.updateCheck, warnings);
     readString(root, "active_profile", config.activeProfile, warnings);
@@ -353,13 +354,14 @@ bool saveConfig(const std::string& path, const Config& config, std::string& erro
         "  \"alert_charger\": %s,\n"
         "  \"alert_thermal\": %s,\n"
         "  \"alert_weak_charger\": %s,\n"
+        "  \"alert_unstable_charger\": %s,\n"
         "  \"background_graphs\": %s,\n"
         "  \"update_check\": %s,\n"
         "  \"language\": \"%s\",\n"
         "  \"attachment\": \"%s\",\n"
         "  \"position\": { \"x\": %.4g, \"y\": %.4g, \"z\": %.4g },\n"
         "  \"rotation\": { \"yaw\": %.4g, \"pitch\": %.4g, \"roll\": %.4g },\n",
-        boolean(config.visible), boolean(config.floorRing), boolean(config.alertHeadsetBattery), boolean(config.alertControllerBattery), boolean(config.alertCharger), boolean(config.alertThermal), boolean(config.alertWeakCharger), boolean(config.backgroundGraphs), boolean(config.updateCheck), languageCode(config.language), attachmentName(config.attachment),
+        boolean(config.visible), boolean(config.floorRing), boolean(config.alertHeadsetBattery), boolean(config.alertControllerBattery), boolean(config.alertCharger), boolean(config.alertThermal), boolean(config.alertWeakCharger), boolean(config.alertUnstableCharger), boolean(config.backgroundGraphs), boolean(config.updateCheck), languageCode(config.language), attachmentName(config.attachment),
         config.posX, config.posY, config.posZ, config.yawDeg, config.pitchDeg, config.rollDeg);
     for (const char* key : {"left_wrist", "right_wrist"}) {
         const WristPose& p = key[0] == 'l' ? config.leftWrist : config.rightWrist;

@@ -53,7 +53,8 @@ struct Config {
     bool alertControllerBattery = true;  ///< 20 / 10 / 5 %, either controller
     bool alertCharger = true;            ///< connected / disconnected
     bool alertThermal = true;            ///< the thermal limit held for 15 s
-    bool alertWeakCharger = true;        ///< charging problems: cutting out, or too weak to keep up
+    bool alertWeakCharger = true;        ///< charger too weak: the battery still drops on a steady charger
+    bool alertUnstableCharger = true;    ///< charger unstable: it keeps cutting out
     bool backgroundGraphs = true;   ///< keep the frame-time graphs filling while the panel is hidden (redux)
     bool updateCheck = true;        ///< false で新しい版の自動確認を止める（手動の［確認］は常に使える）
     Language language = systemLanguage();  ///< 画面の文言の言語（"ja" / "en"。既定は Frame のシステム言語）

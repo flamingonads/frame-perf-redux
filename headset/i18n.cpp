@@ -133,7 +133,8 @@ const UiText kJapanese = {
     "コントローラーの電池", "20・10・5 %（左右どちらでも）",
     "充電器", "つながった・外れた",
     "熱による制限", "熱で 15 秒以上制限されたとき",
-    "充電の問題", "充電器が切れたりつながったりする、または 1 分間力不足",
+    "充電器の力不足", "安定してつないでいるのに電池が減る（5 分ごと）",
+    "充電器が不安定", "充電器が切れたりつながったりする（1 分ごと）",
     "▶ 試す",
 };
 
@@ -189,7 +190,8 @@ const UiText kEnglish = {
     "Controller batteries", "20, 10 and 5 %, either controller",
     "Charger", "Connected and disconnected",
     "Thermal limit", "Heat has been holding the Frame back for 15 s",
-    "Charging problems", "Charger keeps cutting out, or too weak for a minute",
+    "Charger too weak", "Steady, but the battery still drops (every 5 min)",
+    "Charger unstable", "Keeps cutting out (once a minute)",
     "▶ Test",
 };
 
