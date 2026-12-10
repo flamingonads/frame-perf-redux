@@ -229,19 +229,19 @@ void cyclingChargerThatKeepsUpIsQuiet() {
     PowerAlerts a;
     double t = 0, mah = 1500;
     check(charging(a, t, mah, 0.0, 900, 60, true).empty(), "cycling but breaking even: quiet for 15 min");
-    check(charging(a, t, mah, -1.0, 900, 60, true).empty(), "a slow 1 mAh/min drift: quiet");
+    check(charging(a, t, mah, -2.0, 900, 60, true).empty(), "a slow 2 mAh/min drift: quiet");
 }
 
 void weakChargerSpokenOnce() {
     PowerAlerts a;
     double t = 0, mah = 1500;
-    check(charging(a, t, mah, -4.0, 170).empty(), "nothing before a full 3 min window");
-    auto said = charging(a, t, mah, -4.0, 30);
-    check(said.size() == 1 && said[0] == AlertSound::WeakCharger, "4 mAh/min down: spoken after 3 min");
-    check(charging(a, t, mah, -4.0, 600).empty(), "once per plug-in");
+    check(charging(a, t, mah, -8.0, 50).empty(), "nothing before a full 60 s window");
+    auto said = charging(a, t, mah, -8.0, 20);
+    check(said.size() == 1 && said[0] == AlertSound::WeakCharger, "8 mAh/min down: spoken after 60 s");
+    check(charging(a, t, mah, -8.0, 600).empty(), "once per plug-in");
     power(a, t, 0, 40);  // unplugged for real
     power(a, t, 1, 2);
-    said = charging(a, t, mah, -4.0, 200);
+    said = charging(a, t, mah, -8.0, 80);
     check(said.size() == 1, "again on the next plug-in");
 }
 

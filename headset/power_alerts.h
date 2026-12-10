@@ -103,8 +103,8 @@ public:
     static constexpr double kPowerQuietSec = 1.0;
     static constexpr double kThermalHoldSec = 15.0;
     static constexpr double kThermalClearSec = 60.0;
-    static constexpr double kWeakWindowSec = 180.0;
-    static constexpr double kWeakDropMah = 6.0;  ///< about 1 W net drain over 3 min on this 8.8 V pack (to be tuned)
+    static constexpr double kWeakWindowSec = 60.0;
+    static constexpr double kWeakDropMah = 4.0;  ///< two of the gauge's 2 mAh steps in 60 s: about 2 W net drain
     static constexpr double kWeakBelowPct = 90.0;
     static constexpr int kCycleChanges = 3;
     static constexpr double kCycleWindowSec = 30.0;
