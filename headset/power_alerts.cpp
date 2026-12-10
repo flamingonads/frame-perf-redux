@@ -186,7 +186,7 @@ void PowerAlerts::updateThermal(int throttled, double now, std::vector<AlertSoun
 
 void PowerAlerts::updateWeak(const PowerReading& r, double now, std::vector<AlertSound>& out) {
     // Really unplugged (no power for a while): the next plug-in may warn again
-    if (!cycling_ && now - lastPowerSeen_ >= kUnpluggedSec) weakArmed_ = true;
+    if (!cycling_ && now - lastPowerSeen_ >= kUnpluggedSec) lastWeak_ = -1e9;
     // A cycling charger: said at once, then once a minute while it keeps cutting out
     if (cycling_ && now - lastRawChange_ < 5.0 && now - lastUnstable_ >= kUnstableRepeatSec) {  // still cutting out
         lastUnstable_ = now;
@@ -204,11 +204,12 @@ void PowerAlerts::updateWeak(const PowerReading& r, double now, std::vector<Aler
     while (charge_.size() >= 2 && charge_[1].first <= now - kWeakWindowSec) charge_.pop_front();
     if (charge_.front().first > now - kWeakWindowSec) return;  // not a full window yet
     const double change = r.chargeNowMah - charge_.front().second;
-    if (change >= kWeakDropMah) weakArmed_ = true;  // clearly gaining again
+    if (change >= kWeakDropMah) lastWeak_ = -1e9;  // clearly gaining again: the next drop is news
     // Near full the charger lets the battery drift down on purpose (topping up), so no check there
     const bool nearFull = std::isnan(r.batteryPct) || r.batteryPct >= kWeakBelowPct;
-    if (weakArmed_ && !nearFull && change <= -kWeakDropMah) {
-        weakArmed_ = false;
+    // Said at once, then every kWeakRepeatSec for as long as it keeps dropping
+    if (now - lastWeak_ >= kWeakRepeatSec && !nearFull && change <= -kWeakDropMah) {
+        lastWeak_ = now;
         out.push_back(AlertSound::WeakCharger);
     }
 }

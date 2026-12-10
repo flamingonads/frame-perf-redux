@@ -108,6 +108,7 @@ public:
     static constexpr double kWeakWindowSec = 60.0;
     static constexpr double kWeakDropMah = 6.0;  ///< three of the gauge's 2 mAh steps in 60 s: about 3 W net drain
     static constexpr double kUnstableRepeatSec = 60.0;  ///< "unstable" again while it keeps cutting out
+    static constexpr double kWeakRepeatSec = 300.0;  ///< "insufficient" again while the battery keeps dropping
     static constexpr double kWeakSettleSec = 30.0;  ///< input steadily on this long before the window starts
     static constexpr double kWeakBelowPct = 90.0;
     static constexpr int kCycleChanges = 3;
@@ -160,7 +161,7 @@ private:
     bool cycling_ = false;
 
     std::deque<std::pair<double, double>> charge_;  ///< (time, mAh) while a charger is present
-    bool weakArmed_ = true;      ///< "insufficient charging power" may be said
+    double lastWeak_ = -1e9;      ///< when "insufficient charging power" was last said
     double lastUnstable_ = -1e9;  ///< when "charger connection unstable" was last said
 };
 
