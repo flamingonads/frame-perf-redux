@@ -54,7 +54,8 @@ struct PowerReading {
 /**
  * Speaks a battery level when the % goes down through it (at or below it for the hold time), never on the way
  * up. A level can be spoken again only after the % has climbed rearmPoints above it, so wobble never repeats it.
- * Levels already passed at the first reading are not spoken; several passed at once give only the lowest.
+ * At the first reading (app start) only levels at least rearmPoints below the % are still to come, so a restart
+ * while sitting just above a level doesn't speak it again. Several passed at once give only the lowest.
  */
 class LevelWatcher {
 public:
@@ -93,8 +94,8 @@ private:
  *   fell by kWeakDropMah or more over kWeakWindowSec. The gauge's counter adds up every in and out, so a charger
  *   whose output swings above and below the draw but keeps up stays quiet. Not checked near full, where the
  *   charger lets the battery drift down on purpose (topping up).
- * Spoken once per plug-in: again only after no power for kUnpluggedSec, or after the charge rose kWeakDropMah over a
- * window.
+ * Each is spoken at most once per plug-in (a charger can be weak first and start cutting out later): again only
+ * after no power for kUnpluggedSec, or for the trend, after the charge rose kWeakDropMah over a window.
  */
 class PowerAlerts {
 public:
@@ -156,7 +157,8 @@ private:
     bool cycling_ = false;
 
     std::deque<std::pair<double, double>> charge_;  ///< (time, mAh) while a charger is present
-    bool weakArmed_ = true;
+    bool weakArmed_ = true;      ///< "insufficient charging power" may be said
+    bool unstableArmed_ = true;  ///< "charger connection unstable" may be said
 };
 
 /** Reads the charger input, the kernel battery %, the stored charge and the thermal limit from sysfs. */

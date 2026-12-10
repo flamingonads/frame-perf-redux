@@ -68,6 +68,7 @@ void startBelowLevelIsSilent() {
 void wobbleDoesNotRepeat() {
     PowerAlerts a;
     double t = 0;
+    run(a, t, {55});
     const auto said = run(a, t, {52, 50, 51, 50, 51, 52, 50, 49, 51, 50});
     check(said.size() == 1 && said[0] == AlertSound::FrameBattery50, "50 once despite wobble");
 }
@@ -82,7 +83,7 @@ void briefDipIsIgnored() {
 void rechargeRearms() {
     PowerAlerts a;
     double t = 0;
-    check(run(a, t, {22, 20}).size() == 1, "20 spoken");
+    check(run(a, t, {25, 22, 20}).size() == 1, "20 spoken");
     check(run(a, t, {21, 22}, 10, 1).empty(), "a small climb does not re-arm");
     check(run(a, t, {20}).empty(), "so 20 is not repeated");
     check(run(a, t, {25, 30}, 10, 1).empty(), "charging to 30 says nothing");
@@ -125,12 +126,20 @@ void controllersEachSpeak() {
     check(said.size() == 1 && said[0] == AlertSound::ControllerBattery10, "a jump to 10 says only 10");
 }
 
-void controllerOffStartsFresh() {
+void controllerSleepKeepsState() {
     PowerAlerts a;
     double t = 0;
     ctrl(a, t, 40, 40, 10);
-    ctrl(a, t, std::nan(""), 40, 10);  // switched off
-    check(ctrl(a, t, 15, 40, 20).empty(), "back on below a level: learned silently");
+    check(ctrl(a, t, 20, 40, 10).size() == 1, "left at 20");
+    ctrl(a, t, std::nan(""), 40, 30);  // asleep
+    check(ctrl(a, t, 21, 40, 10).empty() && ctrl(a, t, 20, 40, 10).empty(), "awake again at 20-21: not repeated");
+    check(ctrl(a, t, 24, 40, 10).empty() && ctrl(a, t, 20, 40, 10).empty(), "a 4-point recovery under less load: not repeated");
+}
+
+void restartJustAboveIsSilent() {
+    PowerAlerts a;  // the app starting while a controller sits at 21 %
+    double t = 0;
+    check(ctrl(a, t, 21, 40, 10).empty() && ctrl(a, t, 20, 40, 20).empty(), "restart at 21 %: 20 % not said again");
 }
 
 // ---- Charger ----
@@ -295,6 +304,16 @@ void cyclingFromChargingThenSettles() {
     check(count(settled, AlertSound::ChargerUnstable) == 0, "no repeat when it settles");
 }
 
+void weakThenCyclingSaysBoth() {
+    PowerAlerts a;
+    double t = 0, mah = 1500;
+    auto said = charging(a, t, mah, -8.0, 70);
+    check(count(said, AlertSound::WeakCharger) == 1, "weak first");
+    said = cycle(a, t, 30);
+    check(count(said, AlertSound::ChargerUnstable) == 1, "then it starts cutting out: unstable too");
+    check(count(cycle(a, t, 60), AlertSound::ChargerUnstable) == 0, "each once");
+}
+
 void nearFullIsQuiet() {
     PowerAlerts a;
     double t = 0, mah = 2800;
@@ -312,7 +331,8 @@ int main() {
     rechargeRearms();
     jumpSpeaksOnlyLowest();
     controllersEachSpeak();
-    controllerOffStartsFresh();
+    controllerSleepKeepsState();
+    restartJustAboveIsSilent();
     chargerStartsSilent();
     lossAndReturnSpoken();
     resetLearnsAgain();
@@ -323,6 +343,7 @@ int main() {
     nearFullIsQuiet();
     cyclingChargerSpokenOnce();
     cyclingFromChargingThenSettles();
+    weakThenCyclingSaysBoth();
     std::puts("power alerts: ok");
     return 0;
 }

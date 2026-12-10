@@ -70,7 +70,7 @@ void LevelWatcher::update(double pct, double now, std::vector<AlertSound>& out) 
     if (!have_) {
         // Levels already passed at the first reading are not spoken
         have_ = true;
-        for (size_t k = 0; k < levels_.size(); ++k) armed_[k] = pct > levels_[k].first;
+        for (size_t k = 0; k < levels_.size(); ++k) armed_[k] = pct >= levels_[k].first + rearm_;
         return;
     }
     int lowest = -1;
@@ -112,16 +112,16 @@ std::vector<std::pair<double, AlertSound>> controllerLevels() {
 PowerAlerts::PowerAlerts()
     : headset_({{50, AlertSound::FrameBattery50}, {20, AlertSound::FrameBattery20}, {10, AlertSound::FrameBattery10},
                 {5, AlertSound::FrameBattery5}}),
-      left_(controllerLevels()),
-      right_(controllerLevels()) {}
+      left_(controllerLevels(), 6.0, 5.0),
+      right_(controllerLevels(), 6.0, 5.0) {}
 
 std::vector<AlertSound> PowerAlerts::update(const PowerReading& r, double now) {
     std::vector<AlertSound> out;
     headset_.update(r.batteryPct, now, out);
-    // Controllers: each on its own, so both running low gives one alert each. One that goes missing (switched
-    // off, batteries out) starts fresh when it comes back
-    if (std::isnan(r.leftPct)) left_.reset(); else left_.update(r.leftPct, now, out);
-    if (std::isnan(r.rightPct)) right_.reset(); else right_.update(r.rightPct, now, out);
+    // Controllers: each on its own, so both running low gives one alert each. One that sleeps or is switched off
+    // keeps its state (NaN changes nothing); fresh batteries read well above the margin and re-arm by themselves
+    left_.update(r.leftPct, now, out);
+    right_.update(r.rightPct, now, out);
     if (r.inputPowered == 0 || r.inputPowered == 1) {
         trackInput(r.inputPowered, now);
         updatePower(r.inputPowered, now, out);
@@ -186,10 +186,10 @@ void PowerAlerts::updateThermal(int throttled, double now, std::vector<AlertSoun
 
 void PowerAlerts::updateWeak(const PowerReading& r, double now, std::vector<AlertSound>& out) {
     // Really unplugged (no power for a while): the next plug-in may warn again
-    if (now - lastPowerSeen_ >= kUnpluggedSec) weakArmed_ = true;
+    if (now - lastPowerSeen_ >= kUnpluggedSec) weakArmed_ = unstableArmed_ = true;
     // A cycling charger: said at once
-    if (cycling_ && weakArmed_) {
-        weakArmed_ = false;
+    if (cycling_ && unstableArmed_) {
+        unstableArmed_ = false;
         out.push_back(AlertSound::ChargerUnstable);
     }
     // The trend: only while a charger is present (power seen in the last few seconds, so a cycling one counts)
