@@ -30,6 +30,7 @@ Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasake
 ### PC helper
 
 - The bitrate in its window reads Mibit/s.
+- It now tells the headset its version. While streaming, the PC box shows a yellow "Update PC helper" when the helper is older than FPR on the Frame (or is 1.0.x, which sends no version), and "Update FPR on the Frame" when the helper is newer. Only the first two numbers count, so a 1.1.1 on one side alone doesn't ask for anything.
 
 ## 1.0.2 (2026-12-09)
 

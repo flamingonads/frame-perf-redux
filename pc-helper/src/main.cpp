@@ -374,6 +374,9 @@ void addNum(std::string& out, const char* key, double v, int decimals = 1) {
     out += b;
 }
 
+// The helper's version, the same as the release it ships in (the panel compares major.minor)
+constexpr const char* kHelperVersion = "1.1.0";
+
 void addText(std::string& out, const char* key, std::string v) {
     if (v.empty()) return;
     std::string esc;
@@ -584,6 +587,8 @@ void samplerLoop() {
 
         if (s.status == Snapshot::Status::Streaming) {
             std::string p = "{\"redux_pc\":1";
+            // The helper's version: the panel shows "Update PC helper" when its major.minor differs
+            addText(p, "ver", kHelperVersion);
             addNum(p, "cpu", s.cpu);
             addNum(p, "cpu_temp", s.cpuTemp, 0);
             addNum(p, "gpu", s.gpu, 0);
