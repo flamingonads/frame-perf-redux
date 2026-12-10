@@ -6,7 +6,11 @@
 # リリースの tar.gz を展開したフォルダでも、ビルドしたリポジトリのフォルダ（build/ に実行ファイル）でも動く。
 set -euo pipefail
 
-name="frame-perf-overlay"
+# The program, service, launcher entry and icons (frame-perf-redux since 1.1.0)
+name="frame-perf-redux"
+# Settings, data and the lock keep the old name, so settings carry over
+data_name="frame-perf-overlay"
+old="frame-perf-overlay"
 here="$(cd "$(dirname "$0")" && pwd)"
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -16,7 +20,7 @@ unit_dir="$config_home/systemd/user"
 desktop="$data_home/applications/$name.desktop"
 icons="$data_home/icons/hicolor"
 icon_sizes="48 128 256"
-config_dir="$config_home/$name"
+config_dir="$config_home/$data_name"
 
 usage() {
     cat <<'EOF'
@@ -41,7 +45,7 @@ done
 # ＋から手で起動したもの（サービスの外で動いているもの）があれば、SIGTERM で止める。
 # アプリは SIGTERM でふだんどおりの終了処理（オーバーレイを消してから VR_Shutdown）を通る。
 stop_manual_instance() {
-    local lock="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$name.lock"
+    local lock="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$data_name.lock"
     [[ -r "$lock" ]] || return 0
     local pid
     pid="$(head -n 1 "$lock" 2>/dev/null | tr -dc '0-9')"
@@ -53,7 +57,9 @@ stop_manual_instance() {
     [[ -r "/proc/$pid/cmdline" ]] || return 0
     local argv0
     argv0="$( { tr '\0' '\n' < "/proc/$pid/cmdline"; } 2>/dev/null | head -n 1 || true)"
-    [[ "$(basename -- "${argv0:-x}")" == "$name" ]] || return 0
+    local argv0name
+    argv0name="$(basename -- "${argv0:-x}")"
+    [[ "$argv0name" == "$name" || "$argv0name" == "$old" ]] || return 0
     local service_pid
     service_pid="$(systemctl --user show -p MainPID --value "$unit" 2>/dev/null || echo 0)"
     [[ "$pid" != "$service_pid" ]] || return 0
@@ -64,6 +70,18 @@ stop_manual_instance() {
         sleep 0.1
     done
     echo "Warning: PID $pid is still running. Close it from the SteamVR dashboard (FPR icon > Close)." >&2
+}
+
+# Before 1.1.0 the program, service, launcher entry and icons were called frame-perf-overlay: remove those
+remove_old_name() {
+    [[ -f "$unit_dir/$old.service" || -f "$HOME/.local/bin/$old" || -f "$data_home/applications/$old.desktop" ]] || return 0
+    echo "Removing the old $old program and service (renamed $name; settings are kept)..."
+    systemctl --user disable --now "$old.service" 2>/dev/null || true
+    rm -f "$unit_dir/$old.service" "$HOME/.local/bin/$old" "$data_home/applications/$old.desktop"
+    for size in $icon_sizes; do
+        rm -f "$icons/${size}x${size}/apps/$old.png"
+    done
+    systemctl --user daemon-reload || true
 }
 
 # .desktop とアイコンの一覧を作り直す（コマンドが無ければ何もしない）
@@ -80,9 +98,10 @@ if [[ "$uninstall" == 1 ]]; then
     # --now の停止は SIGTERM なので、アプリの終了処理がふだんどおり通る
     systemctl --user disable --now "$unit" 2>/dev/null || true
     stop_manual_instance
-    rm -f "$unit_dir/$unit" "$bin" "$desktop" "$data_home/$name/frame-update.sh"
-    rm -rf "$data_home/$name/sounds"
-    rmdir "$data_home/$name" 2>/dev/null || true  # 空になったら消す（ほかに何か置かれていれば残す）
+    remove_old_name
+    rm -f "$unit_dir/$unit" "$bin" "$desktop" "$data_home/$data_name/frame-update.sh"
+    rm -rf "$data_home/$data_name/sounds"
+    rmdir "$data_home/$data_name" 2>/dev/null || true  # 空になったら消す（ほかに何か置かれていれば残す）
     for size in $icon_sizes; do
         rm -f "$icons/${size}x${size}/apps/$name.png"
     done
@@ -116,6 +135,8 @@ for f in "contrib/$unit" "contrib/$name.desktop"; do
     fi
 done
 
+remove_old_name
+
 # 実行ファイル（一時ファイルに書いてから置き換えるので、動いているものがあっても壊さない）
 install -Dm755 "$src_bin" "$bin.new"
 mv -f "$bin.new" "$bin"
@@ -127,8 +148,8 @@ done
 
 # Voice alerts (redux): the sound files, if the package has them
 if [[ -d "$here/contrib/sounds" ]]; then
-    mkdir -p "$data_home/$name/sounds"
-    install -m644 "$here"/contrib/sounds/*.mp3 "$data_home/$name/sounds/"
+    mkdir -p "$data_home/$data_name/sounds"
+    install -m644 "$here"/contrib/sounds/*.mp3 "$data_home/$data_name/sounds/"
 fi
 
 # .desktop（ダッシュボードの＋の一覧に出る。Exec は実行ファイルの絶対パスにする。
@@ -150,7 +171,7 @@ systemctl --user daemon-reload
 # は入れ替え済みなのでボタンでの更新は使えないが、それ以外はふつうに動く）
 update_script="$here/vendor/frame-updater/frame-update.sh"
 if [[ -f "$update_script" ]]; then
-    install -Dm755 "$update_script" "$data_home/$name/frame-update.sh"
+    install -Dm755 "$update_script" "$data_home/$data_name/frame-update.sh"
 else
     echo "Warning: $update_script not found. Update from the dashboard won't work until you install a release that includes it." >&2
 fi

@@ -56,10 +56,10 @@ public:
     const std::string& unitPath() const { return unitPath_; }
 
 private:
-    static constexpr const char* kUnitName = "frame-perf-overlay.service";
+    static constexpr const char* kUnitName = "frame-perf-redux.service";
 
-    std::string unitPath_;      ///< $XDG_CONFIG_HOME/systemd/user/frame-perf-overlay.service
-    std::string linkPath_;      ///< $XDG_CONFIG_HOME/systemd/user/steamvr.service.wants/frame-perf-overlay.service
+    std::string unitPath_;      ///< $XDG_CONFIG_HOME/systemd/user/frame-perf-redux.service
+    std::string linkPath_;      ///< $XDG_CONFIG_HOME/systemd/user/steamvr.service.wants/frame-perf-redux.service
     std::string systemctl_;     ///< systemctl の絶対パス（子では PATH を探さない）
     AutostartStatus status_;
     pid_t child_ = -1;

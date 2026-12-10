@@ -197,7 +197,7 @@ std::string fmt(double value, int decimals) {
 
 void printUsage() {
     std::printf(
-        "Usage: frame-perf-overlay [options]\n"
+        "Usage: frame-perf-redux [options]\n"
         "  (none)               run as a SteamVR overlay (waits for SteamVR if it isn't running)\n"
         "  --print [--count N]  without OpenVR, print the readings every second, N times (default 5), and exit\n"
         "  --dump-png PATH      without OpenVR, render the panel to a PNG and exit\n"
@@ -903,7 +903,8 @@ bool runningAsService() {
     size_t capacity = 0;
     bool found = false;
     while (::getline(&line, &capacity, file) >= 0) {
-        if (std::strstr(line, "/frame-perf-overlay.service")) {
+        // frame-perf-redux.service since 1.1.0 (frame-perf-overlay.service before)
+        if (std::strstr(line, "/frame-perf-redux.service") || std::strstr(line, "/frame-perf-overlay.service")) {
             found = true;
             break;
         }
@@ -960,7 +961,7 @@ bool hmdInUse(int activityLevel) {
  */
 void writeDebugDump(const frame_perf_overlay::Scheduler& scheduler, const frame_perf_overlay::MetricStore& store,
                     int activityLevel, bool settingsVisible, double now, const std::string& extra = "") {
-    std::string text = "frame-perf-overlay " FRAME_PERF_OVERLAY_VERSION " debug dump, pid " +
+    std::string text = "frame-perf-redux " FRAME_PERF_OVERLAY_VERSION " debug dump, pid " +
                        std::to_string(::getpid()) + ", " + localTimeText() + "\n";
     text += "hmd activity level: " + std::to_string(activityLevel) + " (" + activityName(activityLevel) +
             "), dashboard tab visible: " + (settingsVisible ? "yes" : "no") + "\n\n";
@@ -986,11 +987,11 @@ int runDebugDump() {
     pid_t holderPid = 0;
     if (acquireInstanceLock(lockFd, holderPid)) {
         if (lockFd >= 0) ::close(lockFd);
-        std::fprintf(stderr, "frame-perf-overlay isn't running\n");
+        std::fprintf(stderr, "frame-perf-redux isn't running\n");
         return 1;
     }
     if (holderPid <= 0) {
-        std::fprintf(stderr, "frame-perf-overlay is running, but its PID couldn't be read from %s\n",
+        std::fprintf(stderr, "frame-perf-redux is running, but its PID couldn't be read from %s\n",
                      lockFilePath().c_str());
         return 1;
     }
@@ -1662,7 +1663,7 @@ int main(int argc, char** argv) {
     }
     switch (options.mode) {
         case Options::Mode::Help: printUsage(); return 0;
-        case Options::Mode::Version: std::printf("frame-perf-overlay %s\n", FRAME_PERF_OVERLAY_VERSION); return 0;
+        case Options::Mode::Version: std::printf("frame-perf-redux %s\n", FRAME_PERF_OVERLAY_VERSION); return 0;
         case Options::Mode::ContrastReport: return printContrastReport();
         case Options::Mode::Print: return runPrint(options);
         case Options::Mode::DumpPng: return runDumpPng(options);
