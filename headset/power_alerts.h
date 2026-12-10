@@ -87,7 +87,8 @@ private:
  *
  * Charging problems, two ways, two alerts (one switch; one alert per plug-in):
  * - Cycling: power came and went kCycleChanges times within kCycleWindowSec (a charger that keeps shutting off and
- *   retrying, seen with a small charger: ~1 s on every 3.5 s, ~2 W): "charger connection unstable", at once. While it cycles, the
+ *   retrying, seen with a small charger: ~1 s on every 3.5 s, ~2 W): "charger connection unstable" at once, then once
+ *   a minute for as long as it keeps cutting out (connected / disconnected stay muted meanwhile). While it cycles, the
  *   connected / disconnected alerts are held back; they resume once the input has been steady for kSteadySec, and
  *   then speak only if the steady state differs from the last one spoken.
  * - Trend ("insufficient charging power"): input steadily on (no change) for kWeakSettleSec before and through the window, the battery under kWeakBelowPct, and the stored charge
@@ -106,6 +107,7 @@ public:
     static constexpr double kThermalClearSec = 60.0;
     static constexpr double kWeakWindowSec = 60.0;
     static constexpr double kWeakDropMah = 6.0;  ///< three of the gauge's 2 mAh steps in 60 s: about 3 W net drain
+    static constexpr double kUnstableRepeatSec = 60.0;  ///< "unstable" again while it keeps cutting out
     static constexpr double kWeakSettleSec = 30.0;  ///< input steadily on this long before the window starts
     static constexpr double kWeakBelowPct = 90.0;
     static constexpr int kCycleChanges = 3;
@@ -159,7 +161,7 @@ private:
 
     std::deque<std::pair<double, double>> charge_;  ///< (time, mAh) while a charger is present
     bool weakArmed_ = true;      ///< "insufficient charging power" may be said
-    bool unstableArmed_ = true;  ///< "charger connection unstable" may be said
+    double lastUnstable_ = -1e9;  ///< when "charger connection unstable" was last said
 };
 
 /** Reads the charger input, the kernel battery %, the stored charge and the thermal limit from sysfs. */

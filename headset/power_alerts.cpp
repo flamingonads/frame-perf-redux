@@ -186,10 +186,10 @@ void PowerAlerts::updateThermal(int throttled, double now, std::vector<AlertSoun
 
 void PowerAlerts::updateWeak(const PowerReading& r, double now, std::vector<AlertSound>& out) {
     // Really unplugged (no power for a while): the next plug-in may warn again
-    if (!cycling_ && now - lastPowerSeen_ >= kUnpluggedSec) weakArmed_ = unstableArmed_ = true;
-    // A cycling charger: said at once
-    if (cycling_ && unstableArmed_) {
-        unstableArmed_ = false;
+    if (!cycling_ && now - lastPowerSeen_ >= kUnpluggedSec) weakArmed_ = true;
+    // A cycling charger: said at once, then once a minute while it keeps cutting out
+    if (cycling_ && now - lastRawChange_ < 5.0 && now - lastUnstable_ >= kUnstableRepeatSec) {  // still cutting out
+        lastUnstable_ = now;
         out.push_back(AlertSound::ChargerUnstable);
     }
     // The trend: only once the input has been steadily on for a while, so a fresh plug-in, a charger swap or a

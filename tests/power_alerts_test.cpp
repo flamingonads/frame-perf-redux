@@ -277,7 +277,7 @@ void cyclingChargerSpokenOnce() {
     double t = 0;
     power(a, t, 0, 20);  // on battery, learned
     const auto said = cycle(a, t, 120);
-    check(count(said, AlertSound::ChargerUnstable) == 1 && count(said, AlertSound::WeakCharger) == 0, "a cycling charger: unstable, once");
+    check(count(said, AlertSound::ChargerUnstable) == 2 && count(said, AlertSound::WeakCharger) == 0, "a cycling charger for 2 min: unstable twice");
     check(count(said, AlertSound::ChargerConnected) <= 1 && count(said, AlertSound::ChargerDisconnected) <= 1,
           "no connected / disconnected chatter while it cycles");
     check(a.cycling(), "seen as cycling");
@@ -312,7 +312,8 @@ void weakThenCyclingSaysBoth() {
     check(count(said, AlertSound::WeakCharger) == 1, "weak first");
     said = cycle(a, t, 30);
     check(count(said, AlertSound::ChargerUnstable) == 1, "then it starts cutting out: unstable too");
-    check(count(cycle(a, t, 60), AlertSound::ChargerUnstable) == 0, "each once");
+    check(count(cycle(a, t, 60), AlertSound::ChargerUnstable) == 1, "unstable again a minute later");
+    check(count(cycle(a, t, 300), AlertSound::ChargerUnstable) == 5, "and once a minute after that");
 }
 
 void swapToFastChargerIsQuiet() {
