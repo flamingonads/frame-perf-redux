@@ -8,7 +8,7 @@
 -  Switches metrics automatically between standalone and streaming usage
 -  Presented in a minimalist GUI
 -  Playspace center marker
--  Audio warnings for battery levels, charger issues and thermal throttling
+-  Voice warnings for battery levels, charger issues and thermal throttling (H.E.V. style)
 -  All other settings from the original frame-perf are still available
 
 
