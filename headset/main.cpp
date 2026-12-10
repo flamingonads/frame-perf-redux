@@ -99,6 +99,7 @@ struct Options {
     bool fakePc = false;  ///< --fake-pc: the redux PC column with made-up numbers
     bool fakeWarnings = false;
     double fakeFps = 0.0;
+    std::string fakeHelperVersion;  ///< --fake-helper-version V (none: sends no version)
     std::string fakeWifi;  ///< non-empty: fake the wireless link (dBm, "home:dBm" or "none")
     std::string layoutPath;  ///< --dump-png: draw this layout (a JSON file: a layout object or a whole config)
     int benchCount = 20;     ///< --dump-png: renders to time at the end
@@ -208,6 +209,7 @@ void printUsage() {
         "      --fake-pc        fill in a fake PC and stream (the redux PC column)\n"
         "      --fake-warnings  fake bad values (thermal limit, weak signal, low battery) to check warning colours\n"
         "      --fake-fps N     fake the app's fps around N, to see what a drop looks like\n"
+        "      --fake-helper-version V  with --fake-pc: the helper's version (none: an old helper that sends none)\n"
         "      --fake-wifi D    fake the dongle link (D = signal in dBm, none = not connected, home:D = home Wi-Fi)\n"
         "      --fake-throttle  fake SteamVR throttling the app to half rate (36 fps at 72 Hz, 50%% reprojection)\n"
         "      --fake-power P   fake in-game power: battery (on battery), charging (USB-C PD charger) or weak (a charger giving less than the draw)\n"
@@ -278,6 +280,8 @@ bool parseOptions(int argc, char** argv, Options& options) {
             options.fakeFrames = true;
         } else if (arg == "--fake-pc") {
             options.fakePc = true;
+        } else if (arg == "--fake-helper-version" && hasNext) {
+            options.fakeHelperVersion = argv[++i];
         } else if (arg == "--fake-fps" && hasNext) {
             options.fakeFps = std::fmax(1.0, std::atof(argv[++i]));
         } else if (arg == "--preview-autostart" && hasNext) {
@@ -711,7 +715,9 @@ int runDumpPng(const Options& options) {
             const double gpuMs = options.fakeThrottle ? 22.0 + 1.0 * std::sin(k * 1.3) : slow ? 1000.0 / fps + 0.8 * std::sin(k * 0.9)
                                       : 8.1 + 1.6 * std::sin(k * 0.9) + (std::fmod(k, 20.0) > 14 && std::fmod(k, 20.0) < 16 ? 4.0 : 0.0);
             const char* game = options.fakeThrottle ? "The Elder Scrolls V: Skyrim VR" : "Half-Life: Alyx";
-            char packet[900];
+            const std::string helperVer = options.fakeHelperVersion.empty() ? FRAME_PERF_OVERLAY_VERSION : options.fakeHelperVersion;
+            const std::string verField = helperVer == "none" ? "" : ",\"ver\":\"" + helperVer + "\"";
+            char packet[960];
             std::snprintf(packet, sizeof(packet),
                 "{\"redux_pc\":1,\"cpu\":%.1f,\"gpu\":%.1f,\"gpu_fan\":1450,\"gpu_temp\":68,\"vram\":7.9,"
                 "\"vram_total\":10,\"ram\":18.4,\"ram_total\":32,\"cpu_ms\":%.2f,\"gpu_ms\":%.2f,\"fps\":%.1f,"
@@ -719,11 +725,11 @@ int runDumpPng(const Options& options) {
                 "\"gpu_name\":\"RTX 3080\",\"game\":\"%s\",\"lat_total\":%.1f,\"lat_p95\":76,"
                 "\"lat_game\":3.1,\"lat_encode\":13.0,\"lat_send\":0.2,\"lat_network\":4.6,\"lat_decode\":6.4,"
                 "\"lat_wait\":31.7,\"ping\":2.3,\"mbps\":148,\"render_w\":2880,\"render_h\":2880,\"vr_pct\":150,"
-                "\"game_pct\":%d}",
+                "\"game_pct\":%d%s}",
                 34 + 6 * std::sin(k), slow ? 98.0 : 82 + 5 * std::sin(k * 0.7), 5.2 + 1.2 * std::sin(k * 1.3), gpuMs,
                 fps, hz, options.fakeThrottle ? 50.0 : options.fakeFps > 0 ? 21.0 : 0.6, slow ? 85 : 4, slow ? 1 : 0, game,
                 59 + 5 * std::sin(k * 0.5) + (std::fmod(k, 20.0) > 14 && std::fmod(k, 20.0) < 16 ? 14.0 : 0.0),
-                options.fakeThrottle ? 100 : 199);
+                options.fakeThrottle ? 100 : 199, verField.c_str());
             applyPcPacket(packet, store, t);
         }
         if (!options.fakeWifi.empty()) storeFakeWifi(store, options.fakeWifi, t);

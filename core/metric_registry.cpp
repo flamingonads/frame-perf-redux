@@ -246,6 +246,8 @@ const std::vector<MetricDef> kRegistry = {
     {metric::kPcRenderH, "pc.render_height_px", "px", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
     {metric::kPcRenderVrPct, "pc.render_steamvr_pct", "%", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
     {metric::kPcRenderGamePct, "pc.render_game_pct", "%", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcHelperVersion, "pc.helper_version", "", W::PcStats, S::PcLink, kPcLinkMs, T::ShortString},
+    {metric::kPcHelperMismatch, "pc.helper_mismatch", "", W::PcStats, S::PcLink, kPcLinkMs, T::Enum},
     {metric::kStreamTotalMs, "stream.total_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
     {metric::kStreamTotalP95Ms, "stream.total_p95_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
     {metric::kStreamGameMs, "stream.game_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},

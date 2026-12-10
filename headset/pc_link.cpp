@@ -36,7 +36,19 @@ const NumKey kNumbers[] = {
 };
 
 const NumKey kTexts[] = {
-    {"cpu_name", metric::kPcCpuName}, {"gpu_name", metric::kPcGpuName}, {"game", metric::kPcGameName}};
+    {"cpu_name", metric::kPcCpuName}, {"gpu_name", metric::kPcGpuName}, {"game", metric::kPcGameName},
+    {"ver", metric::kPcHelperVersion}};
+
+#ifndef FRAME_PERF_OVERLAY_VERSION
+#define FRAME_PERF_OVERLAY_VERSION "0.0.0"
+#endif
+
+/** @return major * 1000 + minor of "x.y.z", or -1 */
+int majorMinor(const std::string& v) {
+    int major = 0, minor = 0;
+    if (std::sscanf(v.c_str(), "%d.%d", &major, &minor) != 2) return -1;
+    return major * 1000 + minor;
+}
 
 }  // namespace
 
@@ -63,6 +75,12 @@ bool applyPcPacket(const std::string& packet, MetricStore& store, double now) {
         if (v != nullptr && v->isString() && !v->text.empty()) store.setText(k.id, v->text, now);
         else store.setNa(k.id, Reason::NotConnected, now);
     }
+    // The helper's version against ours, by major.minor (a patch release of one side alone needs no update of the
+    // other). Helpers before 1.1.0 send none: older
+    const JsonValue* ver = root.get("ver");
+    const int theirs = ver != nullptr && ver->isString() ? majorMinor(ver->text) : -1;
+    const int ours = majorMinor(FRAME_PERF_OVERLAY_VERSION);
+    store.setEnum(metric::kPcHelperMismatch, theirs == ours || ours < 0 ? 0 : theirs < ours ? 1 : 2, now);
     const JsonValue* dropped = root.get("dropped");
     if (dropped != nullptr && dropped->isNumber()) store.setI32(metric::kPcDropped, static_cast<int32_t>(dropped->number), now);
     else store.setNa(metric::kPcDropped, Reason::NotConnected, now);

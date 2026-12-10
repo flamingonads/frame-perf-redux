@@ -437,9 +437,15 @@ void drawDeviceBox(const Pen& pen, double x, double y, double w, bool isPc, cons
         rx -= 10;
     }
 
-    // Badge left of the fan, Frame only (the PC sends no throttle state): thermal limit, else CPU capped
+    // Badge left of the fan. PC: the helper's version doesn't match ours. Frame: thermal limit, else CPU capped
     const bool throttled = !isPc && (i(ctx, kThrottleCpu) != 0 || i(ctx, kThrottleGpu) != 0);
-    if (throttled) {
+    const int64_t mismatch = isPc && ok(ctx, kPcHelperMismatch) ? i(ctx, kPcHelperMismatch) : 0;
+    const bool ja = ctx.language == WidgetLanguage::Ja;
+    if (mismatch == 1) {
+        drawTonePill(pen, rx, y + 4, ja ? "PC ヘルパーを更新" : "Update PC helper", kToneYellow, true);
+    } else if (mismatch == 2) {
+        drawTonePill(pen, rx, y + 4, ja ? "Frame の FPR を更新" : "Update FPR on the Frame", kToneYellow, true);
+    } else if (throttled) {
         drawTonePill(pen, rx, y + 4, ctx.language == WidgetLanguage::Ja ? "熱で制限中" : "Thermal limit", kToneRed, true);
     } else if (!isPc) {
         // Capped: the fastest cluster's current max below its hardware max (Playtime or a thermal cap)
