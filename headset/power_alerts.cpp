@@ -186,7 +186,7 @@ void PowerAlerts::updateThermal(int throttled, double now, std::vector<AlertSoun
 
 void PowerAlerts::updateWeak(const PowerReading& r, double now, std::vector<AlertSound>& out) {
     // Really unplugged (no power for a while): the next plug-in may warn again
-    if (now - lastPowerSeen_ >= kUnpluggedSec) weakArmed_ = unstableArmed_ = true;
+    if (!cycling_ && now - lastPowerSeen_ >= kUnpluggedSec) weakArmed_ = unstableArmed_ = true;
     // A cycling charger: said at once
     if (cycling_ && unstableArmed_) {
         unstableArmed_ = false;

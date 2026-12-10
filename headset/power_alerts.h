@@ -111,7 +111,7 @@ public:
     static constexpr double kCycleWindowSec = 30.0;
     static constexpr double kSteadySec = 10.0;
     static constexpr double kPresentSec = 10.0;
-    static constexpr double kUnpluggedSec = 30.0;
+    static constexpr double kUnpluggedSec = 10.0;
 
     PowerAlerts();
 
