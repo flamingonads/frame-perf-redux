@@ -5,6 +5,7 @@
 #include "wifi_link.h"
 
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <string>
 #include <vector>
@@ -118,6 +119,7 @@ public:
     Sensors(const Sensors&) = delete;
     double steamVrBatteryPct_ = std::numeric_limits<double>::quiet_NaN();
     double steamVrBatteryAt_ = -1e9;  ///< monotonic seconds of the last setSteamVrBatteryPct()
+    std::function<double()> steamVrBatterySource_;
     Sensors& operator=(const Sensors&) = delete;
 
     /**
@@ -159,6 +161,9 @@ public:
      * capacity while it is fresh (set within the last 30 s), so the panel matches SteamVR.
      */
     void setSteamVrBatteryPct(double pct);
+    /** Asks SteamVR for the headset battery % (NaN: unknown) at each battery read, so the % never comes from a
+     *  stale value or the kernel while SteamVR has one. Set by SensorBridge; empty in tests and previews. */
+    void setSteamVrBatterySource(std::function<double()> source) { steamVrBatterySource_ = std::move(source); }
     /** /proc/uptime → uptimeS. */
     void readUptime(SensorSample& sample);
     /**

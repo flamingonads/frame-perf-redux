@@ -28,7 +28,9 @@ std::string batteryStatusString(int64_t code) {
 }  // namespace
 
 SensorBridge::SensorBridge(Sensors& sensors, VrOverlay* vr, frame_perf_overlay::MetricStore& store)
-    : sensors_(sensors), vr_(vr), store_(store) {}
+    : sensors_(sensors), vr_(vr), store_(store) {
+    if (vr_ != nullptr) sensors_.setSteamVrBatterySource([this]() { return vr_->hmdBatteryPct(); });
+}
 
 std::vector<WidgetType> SensorBridge::allWidgets() {
     return {WidgetType::Frame,    WidgetType::Cpu,      WidgetType::GpuRam,  WidgetType::Power,

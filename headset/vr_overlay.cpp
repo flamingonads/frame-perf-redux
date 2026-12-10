@@ -726,6 +726,15 @@ ControllerBattery readControllerBattery(vr::ETrackedControllerRole role) {
 
 }  // namespace
 
+double VrOverlay::hmdBatteryPct() {
+    if (!connected_) return std::numeric_limits<double>::quiet_NaN();
+    vr::ETrackedPropertyError error = vr::TrackedProp_Success;
+    const float hmd = vr::VRSystem()->GetFloatTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd,
+                                                                    vr::Prop_DeviceBatteryPercentage_Float, &error);
+    if (error != vr::TrackedProp_Success || !(hmd > 0.0f)) return std::numeric_limits<double>::quiet_NaN();
+    return std::clamp(hmd * 100.0, 0.0, 100.0);
+}
+
 ControllerStatus VrOverlay::readControllers() {
     ControllerStatus status;
     if (!connected_) return status;

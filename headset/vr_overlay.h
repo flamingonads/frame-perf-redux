@@ -213,6 +213,8 @@ public:
      * @return 左右の電池。つながっていない側は present = false
      */
     ControllerStatus readControllers();
+    /** @return the headset battery % as SteamVR shows it, NaN if unknown */
+    double hmdBatteryPct();
 
     /**
      * Reads the current scene app (GetCurrentSceneProcessId, then GetApplicationKeyByProcessId and the name).

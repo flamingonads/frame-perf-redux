@@ -155,6 +155,21 @@ struct UiText {
     const char* rowItems;            ///< CPU / RAM items: rows shown
     const char* rowSumSameName;      ///< one row per process name
     const char* rowHideSystem;       ///< leave out SteamOS / Steam / SteamVR (hide_rules.json)
+    // ---- The Alerts page (redux) ----
+    const char* pageAlerts;
+    const char* cardAlerts;
+    const char* alertsHint;
+    const char* alertHeadset;
+    const char* alertHeadsetDesc;
+    const char* alertControllers;
+    const char* alertControllersDesc;
+    const char* alertCharger;
+    const char* alertChargerDesc;
+    const char* alertThermal;
+    const char* alertThermalDesc;
+    const char* alertWeak;
+    const char* alertWeakDesc;
+    const char* alertTest;
 };
 
 /**

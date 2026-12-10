@@ -1,6 +1,8 @@
-// Voice alerts (redux): battery levels only on the way down, charger alerts only after steady changes.
+// Voice alerts (redux): battery levels only on the way down, charger alerts only after steady changes, thermal
+// limit after a held limit, and "charger too weak" from the stored-charge trend.
 #include "power_alerts.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -42,8 +44,8 @@ void dischargeSpeaksEachLevelOnce() {
     double t = 0;
     const auto said = run(a, t, {62, 55, 51, 50, 49, 48, 30, 21, 20, 19, 11, 10, 9, 6, 5, 4, 3});
     check(said.size() == 4, "four levels on the way down");
-    check(said[0] == AlertSound::Battery50 && said[1] == AlertSound::Battery20 && said[2] == AlertSound::Battery10 &&
-              said[3] == AlertSound::Battery5,
+    check(said[0] == AlertSound::FrameBattery50 && said[1] == AlertSound::FrameBattery20 &&
+              said[2] == AlertSound::FrameBattery10 && said[3] == AlertSound::FrameBattery5,
           "50, 20, 10, 5 in order");
 }
 
@@ -60,23 +62,21 @@ void startBelowLevelIsSilent() {
     double t = 0;
     check(run(a, t, {18, 17, 16}).empty(), "levels passed before start are not spoken");
     const auto said = run(a, t, {11, 10});
-    check(said.size() == 1 && said[0] == AlertSound::Battery10, "the next level down is spoken");
+    check(said.size() == 1 && said[0] == AlertSound::FrameBattery10, "the next level down is spoken");
 }
 
 void wobbleDoesNotRepeat() {
     PowerAlerts a;
     double t = 0;
     const auto said = run(a, t, {52, 50, 51, 50, 51, 52, 50, 49, 51, 50});
-    check(said.size() == 1 && said[0] == AlertSound::Battery50, "50 once despite wobble");
+    check(said.size() == 1 && said[0] == AlertSound::FrameBattery50, "50 once despite wobble");
 }
 
 void briefDipIsIgnored() {
-    // One odd reading below the level (shorter than the hold) is not a crossing
     PowerAlerts a;
     double t = 0;
     run(a, t, {55});
-    const auto said = run(a, t, {50, 55}, 4);
-    check(said.empty(), "a 4 s dip is ignored");
+    check(run(a, t, {50, 55}, 4).empty(), "a 4 s dip is ignored");
 }
 
 void rechargeRearms() {
@@ -87,7 +87,7 @@ void rechargeRearms() {
     check(run(a, t, {20}).empty(), "so 20 is not repeated");
     check(run(a, t, {25, 30}, 10, 1).empty(), "charging to 30 says nothing");
     const auto said = run(a, t, {24, 20});
-    check(said.size() == 1 && said[0] == AlertSound::Battery20, "20 again after charging well above it");
+    check(said.size() == 1 && said[0] == AlertSound::FrameBattery20, "20 again after charging well above it");
 }
 
 void jumpSpeaksOnlyLowest() {
@@ -95,13 +95,49 @@ void jumpSpeaksOnlyLowest() {
     double t = 0;
     run(a, t, {60});
     const auto said = run(a, t, {8});
-    check(said.size() == 1 && said[0] == AlertSound::Battery10, "60 -> 8 says only 10");
+    check(said.size() == 1 && said[0] == AlertSound::FrameBattery10, "60 -> 8 says only 10");
     check(run(a, t, {7, 6}).empty(), "nothing more until 5");
 }
 
-std::vector<AlertSound> power(PowerAlerts& a, double& t, int powered, double seconds) {
+// ---- Controllers ----
+
+std::vector<AlertSound> ctrl(PowerAlerts& a, double& t, double left, double right, double seconds) {
     std::vector<AlertSound> all;
     for (double end = t + seconds; t < end; t += 2) {
+        PowerReading r;
+        r.leftPct = left;
+        r.rightPct = right;
+        for (AlertSound s : a.update(r, t)) all.push_back(s);
+    }
+    return all;
+}
+
+void controllersEachSpeak() {
+    PowerAlerts a;
+    double t = 0;
+    ctrl(a, t, 40, 40, 10);
+    auto said = ctrl(a, t, 20, 40, 10);
+    check(said.size() == 1 && said[0] == AlertSound::ControllerBattery20, "left at 20");
+    said = ctrl(a, t, 20, 20, 10);
+    check(said.size() == 1 && said[0] == AlertSound::ControllerBattery20, "right at 20 too");
+    check(ctrl(a, t, 30, 30, 10).empty(), "fresh batteries say nothing");
+    said = ctrl(a, t, 10, 30, 10);
+    check(said.size() == 1 && said[0] == AlertSound::ControllerBattery10, "a jump to 10 says only 10");
+}
+
+void controllerOffStartsFresh() {
+    PowerAlerts a;
+    double t = 0;
+    ctrl(a, t, 40, 40, 10);
+    ctrl(a, t, std::nan(""), 40, 10);  // switched off
+    check(ctrl(a, t, 15, 40, 20).empty(), "back on below a level: learned silently");
+}
+
+// ---- Charger ----
+
+std::vector<AlertSound> power(PowerAlerts& a, double& t, int powered, double seconds, double step = 1) {
+    std::vector<AlertSound> all;
+    for (double end = t + seconds; t < end; t += step) {
         PowerReading r;
         r.inputPowered = powered;
         for (AlertSound s : a.update(r, t)) all.push_back(s);
@@ -116,37 +152,15 @@ void chargerStartsSilent() {
     check(a.acceptedPower() == 1, "learned as powered");
 }
 
-void shortDropIgnored() {
-    PowerAlerts a;
-    double t = 0;
-    power(a, t, 1, 20);
-    check(power(a, t, 0, 2).empty(), "a 2 s drop (PD renegotiation) says nothing");
-    check(power(a, t, 1, 20).empty(), "and nothing when it comes back");
-}
-
 void lossAndReturnSpoken() {
     PowerAlerts a;
     double t = 0;
     power(a, t, 1, 20);
-    const auto lost = power(a, t, 0, 14);
-    check(lost.size() == 1 && lost[0] == AlertSound::ChargerDisconnected, "lost after 1 s");
+    const auto lost = power(a, t, 0, 3);
+    check(lost.size() == 1 && lost[0] == AlertSound::ChargerDisconnected, "lost within 1-2 s");
     check(power(a, t, 0, 60).empty(), "said once");
-    const auto back = power(a, t, 1, 8);
-    check(back.size() == 1 && back[0] == AlertSound::ChargerConnected, "back after 1 s");
-}
-
-void flappingIsQuiet() {
-    PowerAlerts a;
-    double t = 0;
-    power(a, t, 1, 20);
-    std::vector<AlertSound> all;
-    for (int i = 0; i < 6; ++i) {  // a bad cable: 6 s off, 6 s on, over and over (72 s)
-        for (AlertSound s : power(a, t, 0, 6)) all.push_back(s);
-        for (AlertSound s : power(a, t, 1, 6)) all.push_back(s);
-    }
-    check(all.size() <= 12, "at most one alert per change");
-    for (AlertSound s : power(a, t, 1, 40)) all.push_back(s);
-    check(all.back() == AlertSound::ChargerConnected || a.acceptedPower() == 1, "ends on the true state");
+    const auto back = power(a, t, 1, 3);
+    check(back.size() == 1 && back[0] == AlertSound::ChargerConnected, "back within 1-2 s");
 }
 
 void resetLearnsAgain() {
@@ -165,6 +179,78 @@ void unknownIgnored() {
     check(a.acceptedPower() == 1, "still powered");
 }
 
+// ---- Thermal ----
+
+std::vector<AlertSound> heat(PowerAlerts& a, double& t, int throttled, double seconds) {
+    std::vector<AlertSound> all;
+    for (double end = t + seconds; t < end; t += 1) {
+        PowerReading r;
+        r.throttled = throttled;
+        for (AlertSound s : a.update(r, t)) all.push_back(s);
+    }
+    return all;
+}
+
+void thermalAfterHold() {
+    PowerAlerts a;
+    double t = 0;
+    check(heat(a, t, 1, 10).empty(), "10 s of limit says nothing");
+    check(heat(a, t, 0, 5).empty(), "it clears");
+    auto said = heat(a, t, 1, 20);
+    check(said.size() == 1 && said[0] == AlertSound::ThermalLimit, "15 s held: spoken");
+    check(heat(a, t, 1, 120).empty(), "once while it holds");
+    heat(a, t, 0, 30);
+    check(heat(a, t, 1, 30).empty(), "not again after only 30 s clear");
+    heat(a, t, 0, 70);
+    said = heat(a, t, 1, 20);
+    check(said.size() == 1, "again after a minute clear");
+}
+
+// ---- Charger too weak ----
+
+/** Powered, at pct, charge changing by mahPerMin; one reading per second. */
+std::vector<AlertSound> charging(PowerAlerts& a, double& t, double& mah, double mahPerMin, double seconds,
+                                 double pct = 60, bool cycle = false) {
+    std::vector<AlertSound> all;
+    for (double end = t + seconds; t < end; t += 1) {
+        PowerReading r;
+        r.inputPowered = 1;
+        r.batteryPct = pct;
+        // A cycling charger: +-2.5 W around the draw every 4 s (about +-5 mAh/min swings) on top of the trend
+        const double swing = cycle ? (static_cast<long>(t) / 4 % 2 == 0 ? 5.0 : -5.0) : 0.0;
+        mah += (mahPerMin + swing) / 60.0;
+        r.chargeNowMah = mah;
+        for (AlertSound s : a.update(r, t)) all.push_back(s);
+    }
+    return all;
+}
+
+void cyclingChargerThatKeepsUpIsQuiet() {
+    PowerAlerts a;
+    double t = 0, mah = 1500;
+    check(charging(a, t, mah, 0.0, 900, 60, true).empty(), "cycling but breaking even: quiet for 15 min");
+    check(charging(a, t, mah, -1.0, 900, 60, true).empty(), "a slow 1 mAh/min drift: quiet");
+}
+
+void weakChargerSpokenOnce() {
+    PowerAlerts a;
+    double t = 0, mah = 1500;
+    check(charging(a, t, mah, -4.0, 170).empty(), "nothing before a full 3 min window");
+    auto said = charging(a, t, mah, -4.0, 30);
+    check(said.size() == 1 && said[0] == AlertSound::WeakCharger, "4 mAh/min down: spoken after 3 min");
+    check(charging(a, t, mah, -4.0, 600).empty(), "once per plug-in");
+    power(a, t, 0, 5);  // unplugged
+    power(a, t, 1, 2);
+    said = charging(a, t, mah, -4.0, 200);
+    check(said.size() == 1, "again on the next plug-in");
+}
+
+void nearFullIsQuiet() {
+    PowerAlerts a;
+    double t = 0, mah = 2800;
+    check(charging(a, t, mah, -7.0, 600, 97).empty(), "topping up near full drifts down on purpose: quiet");
+}
+
 }  // namespace
 
 int main() {
@@ -175,12 +261,16 @@ int main() {
     briefDipIsIgnored();
     rechargeRearms();
     jumpSpeaksOnlyLowest();
+    controllersEachSpeak();
+    controllerOffStartsFresh();
     chargerStartsSilent();
-    shortDropIgnored();
     lossAndReturnSpoken();
-    flappingIsQuiet();
     resetLearnsAgain();
     unknownIgnored();
+    thermalAfterHold();
+    cyclingChargerThatKeepsUpIsQuiet();
+    weakChargerSpokenOnce();
+    nearFullIsQuiet();
     std::puts("power alerts: ok");
     return 0;
 }

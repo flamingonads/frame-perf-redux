@@ -48,7 +48,12 @@ struct WristPose {
 struct Config {
     bool visible = true;            ///< false でパネルを隠す（読み取りと描画も止める）
     bool floorRing = true;          ///< white ring on the floor at the playspace center (redux)
-    bool voiceAlerts = true;        ///< spoken battery (50/20/10/5 %) and charger alerts (redux)
+    // Voice alerts (redux), the Alerts page
+    bool alertHeadsetBattery = true;     ///< 50 / 20 / 10 / 5 % while it runs down
+    bool alertControllerBattery = true;  ///< 20 / 10 / 5 %, either controller
+    bool alertCharger = true;            ///< connected / disconnected
+    bool alertThermal = true;            ///< the thermal limit held for 15 s
+    bool alertWeakCharger = true;        ///< plugged in, but the stored charge fell over 3 minutes
     bool backgroundGraphs = true;   ///< keep the frame-time graphs filling while the panel is hidden (redux)
     bool updateCheck = true;        ///< false で新しい版の自動確認を止める（手動の［確認］は常に使える）
     Language language = systemLanguage();  ///< 画面の文言の言語（"ja" / "en"。既定は Frame のシステム言語）

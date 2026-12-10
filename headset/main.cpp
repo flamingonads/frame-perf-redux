@@ -788,6 +788,7 @@ int runDumpSettingsPng(const Options& options) {
     if (options.previewUpdate == "confirm") panel.armUpdateConfirmForPreview();
     if (options.previewPage == "placement") panel.showPage(SettingsPage::Placement);
     if (options.previewPage == "layout") panel.showPage(SettingsPage::Layout);
+    if (options.previewPage == "alerts") panel.showPage(SettingsPage::Alerts);
     ProfilesUiState profilesView;  // --preview-page profiles shows made-up profiles
     if (options.previewPage == "profiles") {
         panel.showPage(SettingsPage::Profiles);
@@ -933,6 +934,19 @@ const char* activityName(int level) {
         case 4: return "idle timeout";
         default: return "?";
     }
+}
+
+/** @return whether the Alerts page has this kind of voice alert switched on */
+bool alertEnabled(const Config& config, frame_perf_overlay::AlertKind kind) {
+    using frame_perf_overlay::AlertKind;
+    switch (kind) {
+        case AlertKind::HeadsetBattery: return config.alertHeadsetBattery;
+        case AlertKind::ControllerBattery: return config.alertControllerBattery;
+        case AlertKind::Charger: return config.alertCharger;
+        case AlertKind::Thermal: return config.alertThermal;
+        case AlertKind::WeakCharger: return config.alertWeakCharger;
+    }
+    return false;
 }
 
 /** @return true unless the HMD reports standby (off-head reads standby; unknown counts as in use) */
@@ -1395,6 +1409,12 @@ int runOverlay(const Options& options) {
                     } else if (action == SettingsAction::AutostartOn || action == SettingsAction::AutostartOff) {
                         // Only starts systemctl --user enable / disable in a child (doesn't wait for it)
                         autostart.request(action == SettingsAction::AutostartOn);
+                    } else if (action >= SettingsAction::AlertTestHeadset && action <= SettingsAction::AlertTestWeak) {
+                        using frame_perf_overlay::AlertSound;
+                        static const AlertSound kTest[] = {AlertSound::FrameBattery20, AlertSound::ControllerBattery20,
+                                                           AlertSound::ChargerDisconnected, AlertSound::ThermalLimit,
+                                                           AlertSound::WeakCharger};
+                        alertPlayer.play(kTest[static_cast<int>(action) - static_cast<int>(SettingsAction::AlertTestHeadset)]);
                     } else if (action == SettingsAction::UpdateCheckNow) {
                         updater.checkNow();  // works even with update_check off
                     } else if (action == SettingsAction::UpdateConfirmYes || action == SettingsAction::UpdateRetry) {
@@ -1565,7 +1585,9 @@ int runOverlay(const Options& options) {
         }
 
         // ---- Voice alerts (redux) ----
-        const bool alertsOn = config.voiceAlerts && hmdInUse(activityLevel);
+        const bool anyAlert = config.alertHeadsetBattery || config.alertControllerBattery || config.alertCharger ||
+                              config.alertThermal || config.alertWeakCharger;
+        const bool alertsOn = anyAlert && hmdInUse(activityLevel);
         if (alertsOn) {
             // Back from standby: the charger may have changed meanwhile, so its state is learned again silently
             if (!alertsAwake) powerAlerts.resetPower();
@@ -1576,11 +1598,19 @@ int runOverlay(const Options& options) {
                 frame_perf_overlay::PowerReading reading;
                 // SteamVR's %, as the panel shows. The kernel's reads several points lower, so it is used only
                 // if SteamVR never gave one: switching between them would look like a sudden drop
-                const double steamVr = vr.readControllers().hmdPct;
+                const ControllerStatus controllers = vr.readControllers();
+                const double steamVr = controllers.hmdPct;
                 if (!std::isnan(steamVr)) sawSteamVrBattery = true;
                 reading.batteryPct = sawSteamVrBattery ? steamVr : powerInput.kernelBatteryPct();
                 reading.inputPowered = powerInput.inputPowered();
-                for (frame_perf_overlay::AlertSound s : powerAlerts.update(reading, t)) alertPlayer.play(s);
+                if (controllers.left.present) reading.leftPct = controllers.left.pct;
+                if (controllers.right.present) reading.rightPct = controllers.right.pct;
+                reading.throttled = powerInput.throttled();
+                reading.chargeNowMah = powerInput.chargeNowMah();
+                // Every alert is decided; only the switched-on ones are spoken
+                for (frame_perf_overlay::AlertSound s : powerAlerts.update(reading, t)) {
+                    if (alertEnabled(config, frame_perf_overlay::alertKind(s))) alertPlayer.play(s);
+                }
             }
         } else {
             alertsAwake = false;

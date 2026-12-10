@@ -18,49 +18,74 @@ namespace frame_perf_overlay {
 
 const char* alertFileName(AlertSound sound) {
     switch (sound) {
-        case AlertSound::Battery50: return "Battery50.mp3";
-        case AlertSound::Battery20: return "Battery20.mp3";
-        case AlertSound::Battery10: return "Battery10.mp3";
-        case AlertSound::Battery5: return "Battery5.mp3";
+        case AlertSound::FrameBattery50: return "FrameBattery50.mp3";
+        case AlertSound::FrameBattery20: return "FrameBattery20.mp3";
+        case AlertSound::FrameBattery10: return "FrameBattery10.mp3";
+        case AlertSound::FrameBattery5: return "FrameBattery5.mp3";
+        case AlertSound::ControllerBattery20: return "ControllerBattery20.mp3";
+        case AlertSound::ControllerBattery10: return "ControllerBattery10.mp3";
+        case AlertSound::ControllerBattery5: return "ControllerBattery5.mp3";
         case AlertSound::ChargerConnected: return "ChargerConnected.mp3";
         case AlertSound::ChargerDisconnected: return "ChargerDisconnected.mp3";
+        case AlertSound::ThermalLimit: return "ThermalLimit.mp3";
+        case AlertSound::WeakCharger: return "InsufficientChargingPower.mp3";
     }
     return "";
 }
 
-// ---- Decisions ----
-
-std::vector<AlertSound> PowerAlerts::update(const PowerReading& r, double now) {
-    std::vector<AlertSound> out;
-    if (!std::isnan(r.batteryPct)) updateBattery(r.batteryPct, now, out);
-    if (r.inputPowered == 0 || r.inputPowered == 1) updatePower(r.inputPowered, now, out);
-    return out;
+AlertKind alertKind(AlertSound sound) {
+    switch (sound) {
+        case AlertSound::FrameBattery50:
+        case AlertSound::FrameBattery20:
+        case AlertSound::FrameBattery10:
+        case AlertSound::FrameBattery5: return AlertKind::HeadsetBattery;
+        case AlertSound::ControllerBattery20:
+        case AlertSound::ControllerBattery10:
+        case AlertSound::ControllerBattery5: return AlertKind::ControllerBattery;
+        case AlertSound::ChargerConnected:
+        case AlertSound::ChargerDisconnected: return AlertKind::Charger;
+        case AlertSound::ThermalLimit: return AlertKind::Thermal;
+        case AlertSound::WeakCharger: return AlertKind::WeakCharger;
+    }
+    return AlertKind::HeadsetBattery;
 }
 
-void PowerAlerts::updateBattery(double pct, double now, std::vector<AlertSound>& out) {
-    static constexpr AlertSound kSounds[] = {AlertSound::Battery50, AlertSound::Battery20, AlertSound::Battery10,
-                                             AlertSound::Battery5};
-    if (!haveBattery_) {
-        // Levels already passed at start are not spoken
-        haveBattery_ = true;
-        for (size_t k = 0; k < kLevels.size(); ++k) armed_[k] = pct > kLevels[k];
+// ---- Battery levels ----
+
+LevelWatcher::LevelWatcher(std::vector<std::pair<double, AlertSound>> levels, double holdSec, double rearmPoints)
+    : levels_(std::move(levels)), holdSec_(holdSec), rearm_(rearmPoints) {
+    reset();
+}
+
+void LevelWatcher::reset() {
+    have_ = false;
+    armed_.assign(levels_.size(), false);
+    belowSince_.assign(levels_.size(), -1.0);
+}
+
+void LevelWatcher::update(double pct, double now, std::vector<AlertSound>& out) {
+    if (std::isnan(pct)) return;
+    if (!have_) {
+        // Levels already passed at the first reading are not spoken
+        have_ = true;
+        for (size_t k = 0; k < levels_.size(); ++k) armed_[k] = pct > levels_[k].first;
         return;
     }
     int lowest = -1;
-    for (size_t k = 0; k < kLevels.size(); ++k) {
-        const double level = kLevels[k];
-        if (pct >= level + kRearmPoints) {
+    for (size_t k = 0; k < levels_.size(); ++k) {
+        const double level = levels_[k].first;
+        if (pct >= level + rearm_) {
             armed_[k] = true;  // charged well above it: may be spoken again on the next way down
             belowSince_[k] = -1;
             continue;
         }
         if (pct > level) {
-            belowSince_[k] = -1;  // back above it (wobble): start the hold again next time
+            belowSince_[k] = -1;  // back above it (wobble): the hold starts again next time
             continue;
         }
         if (!armed_[k]) continue;
         if (belowSince_[k] < 0) belowSince_[k] = now;
-        if (now - belowSince_[k] >= kBatteryHoldSec) {
+        if (now - belowSince_[k] >= holdSec_) {
             armed_[k] = false;
             belowSince_[k] = -1;
             lowest = static_cast<int>(k);  // later k = lower level
@@ -69,8 +94,36 @@ void PowerAlerts::updateBattery(double pct, double now, std::vector<AlertSound>&
     if (lowest >= 0) {
         // Several at once (after standby): only the lowest; the higher ones are spent too
         for (int k = 0; k < lowest; ++k) armed_[static_cast<size_t>(k)] = false;
-        out.push_back(kSounds[lowest]);
+        out.push_back(levels_[static_cast<size_t>(lowest)].second);
     }
+}
+
+// ---- Decisions ----
+
+namespace {
+std::vector<std::pair<double, AlertSound>> controllerLevels() {
+    return {{20, AlertSound::ControllerBattery20}, {10, AlertSound::ControllerBattery10},
+            {5, AlertSound::ControllerBattery5}};
+}
+}  // namespace
+
+PowerAlerts::PowerAlerts()
+    : headset_({{50, AlertSound::FrameBattery50}, {20, AlertSound::FrameBattery20}, {10, AlertSound::FrameBattery10},
+                {5, AlertSound::FrameBattery5}}),
+      left_(controllerLevels()),
+      right_(controllerLevels()) {}
+
+std::vector<AlertSound> PowerAlerts::update(const PowerReading& r, double now) {
+    std::vector<AlertSound> out;
+    headset_.update(r.batteryPct, now, out);
+    // Controllers: each on its own, so both running low gives one alert each. One that goes missing (switched
+    // off, batteries out) starts fresh when it comes back
+    if (std::isnan(r.leftPct)) left_.reset(); else left_.update(r.leftPct, now, out);
+    if (std::isnan(r.rightPct)) right_.reset(); else right_.update(r.rightPct, now, out);
+    if (r.inputPowered == 0 || r.inputPowered == 1) updatePower(r.inputPowered, now, out);
+    if (r.throttled == 0 || r.throttled == 1) updateThermal(r.throttled, now, out);
+    updateWeak(r, now, out);
+    return out;
 }
 
 void PowerAlerts::updatePower(int powered, double now, std::vector<AlertSound>& out) {
@@ -80,7 +133,7 @@ void PowerAlerts::updatePower(int powered, double now, std::vector<AlertSound>& 
     }
     const double hold = candidate_ == 1 ? kPowerBackSec : kPowerLostSec;
     if (accepted_ == -1) {
-        // First state (start, or after standby): learned silently, but still only once it is steady
+        // First state (start, or after standby): learned silently, once it is steady
         if (now - candidateSince_ >= hold) accepted_ = announced_ = candidate_;
         return;
     }
@@ -92,10 +145,47 @@ void PowerAlerts::updatePower(int powered, double now, std::vector<AlertSound>& 
     }
 }
 
+void PowerAlerts::updateThermal(int throttled, double now, std::vector<AlertSound>& out) {
+    if (throttled == 1) {
+        clearSince_ = -1;
+        if (throttledSince_ < 0) throttledSince_ = now;
+        if (thermalArmed_ && now - throttledSince_ >= kThermalHoldSec) {
+            thermalArmed_ = false;
+            out.push_back(AlertSound::ThermalLimit);
+        }
+        return;
+    }
+    throttledSince_ = -1;
+    if (clearSince_ < 0) clearSince_ = now;
+    if (now - clearSince_ >= kThermalClearSec) thermalArmed_ = true;
+}
+
+void PowerAlerts::updateWeak(const PowerReading& r, double now, std::vector<AlertSound>& out) {
+    if (accepted_ == 0) weakArmed_ = true;  // unplugged: the next plug-in may warn again
+    // Only while power is in (as accepted, so a 1 s blip restarts the window) and the reading is usable
+    if (accepted_ != 1 || r.inputPowered != 1 || std::isnan(r.chargeNowMah)) {
+        charge_.clear();
+        return;
+    }
+    charge_.emplace_back(now, r.chargeNowMah);
+    // Keep exactly one sample at or before the window's start
+    while (charge_.size() >= 2 && charge_[1].first <= now - kWeakWindowSec) charge_.pop_front();
+    if (charge_.front().first > now - kWeakWindowSec) return;  // not a full window yet
+    const double change = r.chargeNowMah - charge_.front().second;
+    if (change >= kWeakDropMah) weakArmed_ = true;  // clearly gaining again
+    // Near full the charger lets the battery drift down on purpose (topping up), so no check there
+    const bool nearFull = std::isnan(r.batteryPct) || r.batteryPct >= kWeakBelowPct;
+    if (weakArmed_ && !nearFull && change <= -kWeakDropMah) {
+        weakArmed_ = false;
+        out.push_back(AlertSound::WeakCharger);
+    }
+}
+
 void PowerAlerts::resetPower() {
     candidate_ = -1;
     accepted_ = -1;
     announced_ = -1;
+    charge_.clear();
 }
 
 // ---- sysfs ----
@@ -127,33 +217,52 @@ bool readLongFd(int fd, long long& v) {
     return end != buf;
 }
 
+std::vector<std::string> listDir(const std::string& dir) {
+    std::vector<std::string> names;
+    DIR* d = ::opendir(dir.c_str());
+    if (d == nullptr) return names;
+    while (dirent* e = ::readdir(d)) {
+        if (e->d_name[0] != '.') names.emplace_back(e->d_name);
+    }
+    ::closedir(d);
+    return names;
+}
+
 }  // namespace
 
 PowerInputReader::PowerInputReader(const std::string& root) {
     const std::string dir = root + "/sys/class/power_supply/";
-    DIR* d = ::opendir(dir.c_str());
-    if (d == nullptr) return;
-    while (dirent* e = ::readdir(d)) {
-        const std::string ps = e->d_name;
-        if (ps.empty() || ps[0] == '.') continue;
+    for (const std::string& ps : listDir(dir)) {
         const std::string base = dir + ps;
         const std::string type = readSmall(base + "/type");
         // Same choices as Sensors: the battery by type, the charger by name, the USB-C port by name or type
         if (type == "Battery" && capacity_ < 0) {
             capacity_ = openRead(base + "/capacity");
+            chargeNow_ = openRead(base + "/charge_now");
         } else if (ps.find("charger") != std::string::npos && chargerOnline_ < 0) {
             chargerOnline_ = openRead(base + "/online");
         } else if ((ps.rfind("tcpm-source-psy", 0) == 0 || type == "USB") && sourceOnline_ < 0) {
             sourceOnline_ = openRead(base + "/online");
         }
     }
-    ::closedir(d);
+    // The thermal limit: the same cooling devices as Sensors (the panel's "Thermal limit" pill)
+    const std::string thermal = root + "/sys/class/thermal/";
+    for (const std::string& dev : listDir(thermal)) {
+        if (dev.rfind("cooling_device", 0) != 0) continue;
+        const std::string type = readSmall(thermal + dev + "/type");
+        const bool cpu = type.rfind("cpufreq-cpu", 0) == 0;
+        const bool gpu = type.rfind("devfreq-", 0) == 0 && type.find("gpu") != std::string::npos;
+        if (!cpu && !gpu) continue;
+        const int fd = openRead(thermal + dev + "/cur_state");
+        if (fd >= 0) cooling_.push_back(fd);
+    }
 }
 
 PowerInputReader::~PowerInputReader() {
-    for (int fd : {chargerOnline_, sourceOnline_, capacity_}) {
+    for (int fd : {chargerOnline_, sourceOnline_, capacity_, chargeNow_}) {
         if (fd >= 0) ::close(fd);
     }
+    for (int fd : cooling_) ::close(fd);
 }
 
 int PowerInputReader::inputPowered() const {
@@ -167,7 +276,24 @@ int PowerInputReader::inputPowered() const {
 
 double PowerInputReader::kernelBatteryPct() const {
     long long v = 0;
-    return readLongFd(capacity_, v) ? static_cast<double>(v) : std::nan("");
+    return readLongFd(capacity_, v) ? static_cast<double>(v) : kNoReading;
+}
+
+double PowerInputReader::chargeNowMah() const {
+    long long v = 0;
+    return readLongFd(chargeNow_, v) ? static_cast<double>(v) / 1000.0 : kNoReading;  // µAh -> mAh
+}
+
+int PowerInputReader::throttled() const {
+    if (cooling_.empty()) return -1;
+    bool any = false, read = false;
+    for (int fd : cooling_) {
+        long long v = 0;
+        if (!readLongFd(fd, v)) continue;
+        read = true;
+        any = any || v > 0;
+    }
+    return read ? (any ? 1 : 0) : -1;
 }
 
 // ---- Playback ----

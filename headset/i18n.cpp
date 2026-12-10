@@ -127,6 +127,14 @@ const UiText kJapanese = {
     "行数",
     "同じ名前は 1 行に",
     "システムを隠す",
+    // 通知（音声）
+    "通知", "音声の通知", "ヘッドセットの音声出力で流れます",
+    "ヘッドセットの電池", "50・20・10・5 %（減っているときだけ）",
+    "コントローラーの電池", "20・10・5 %（左右どちらでも）",
+    "充電器", "つながった・外れた",
+    "熱による制限", "熱で 15 秒以上制限されたとき",
+    "充電器の力不足", "つないでいるのに 3 分で電池が減ったとき",
+    "▶ 試す",
 };
 
 const UiText kEnglish = {
@@ -175,6 +183,14 @@ const UiText kEnglish = {
     "Profile name",
     // The layout editor's widget settings
     "Rows", "One row per name", "Hide system",
+    // The Alerts page
+    "Alerts", "Voice alerts", "Spoken through the headset's audio output",
+    "Headset battery", "50, 20, 10 and 5 %, only while it runs down",
+    "Controller batteries", "20, 10 and 5 %, either controller",
+    "Charger", "Connected and disconnected",
+    "Thermal limit", "Heat has been holding the Frame back for 15 s",
+    "Charger too weak", "Plugged in, but the battery has dropped over 3 minutes",
+    "▶ Test",
 };
 
 }  // namespace

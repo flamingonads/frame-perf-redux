@@ -440,7 +440,13 @@ void Sensors::setSteamVrBatteryPct(double pct) {
 void Sensors::readBattery(SensorSample& sample) {
     long long v = 0;
     sample.batteryPct = readLong(batCapacity_, v) ? static_cast<double>(v) : kNoValue;
-    if (!std::isnan(steamVrBatteryPct_) && monotonicSeconds() - steamVrBatteryAt_ < 30.0) sample.batteryPct = steamVrBatteryPct_;
+    // SteamVR's %, asked now. The kernel's reads several points lower on the Frame (47 vs 52), so switching to it
+    // looks like a jump; it is used only when SteamVR has had no number for 5 minutes
+    if (steamVrBatterySource_) {
+        const double now = steamVrBatterySource_();
+        if (!std::isnan(now)) setSteamVrBatteryPct(now);
+    }
+    if (!std::isnan(steamVrBatteryPct_) && monotonicSeconds() - steamVrBatteryAt_ < 300.0) sample.batteryPct = steamVrBatteryPct_;
     sample.batteryVoltageV = readLong(batVoltage_, v) ? static_cast<double>(v) / 1e6 : kNoValue;     // µV → V
     sample.batteryCurrentMa = readLong(batCurrent_, v) ? static_cast<double>(v) / 1000.0 : kNoValue;  // µA → mA
     sample.batteryTempC = readLong(batTemp_, v) ? static_cast<double>(v) / 10.0 : kNoValue;           // 0.1℃ → ℃
