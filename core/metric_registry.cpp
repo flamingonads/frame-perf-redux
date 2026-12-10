@@ -128,6 +128,7 @@ const std::vector<MetricDef> kRegistry = {
     {metric::kBatteryInputA, "battery.input_a", "A", W::Battery, S::Battery, kChargeMs, T::F32},
     {metric::kBatteryInputW, "battery.input_w", "W", W::Battery, S::Battery, kChargeMs, T::F32},
     {metric::kBatterySagV, "battery.sag_v", "V", W::Battery, S::Battery, kChargeMs, T::F32},
+    {metric::kBatteryChargerShort, "battery.charger_short", "", W::Battery, S::Battery, kChargeMs, T::Enum},
     // Temp
     {metric::kTempCpuC, "temp.cpu_c", "°C", W::Temp, S::Temps, kThermalMs, T::F32},
     {metric::kTempGpuC, "temp.gpu_c", "°C", W::Temp, S::Temps, kThermalMs, T::F32},

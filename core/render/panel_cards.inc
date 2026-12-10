@@ -892,7 +892,10 @@ void drawPowerBattery(const Pen& pen, double x, double y, const WidgetContext& c
     } else {
         const double inW = f(ctx, kBatteryInputW);
         const double offered = f(ctx, kBatteryPdOfferedW);
-        const bool draining = !full && sustainedDrain(h.a, f(ctx, kBatteryPct), ctx.now);
+        // The voice alerts' verdict (kept every second, so it shows the moment the panel is looked at), or 9 s of
+        // the panel's own readings for the first minute after plugging in
+        const bool draining = !full && ((ok(ctx, kBatteryChargerShort) && i(ctx, kBatteryChargerShort) != 0) ||
+                                        sustainedDrain(h.a, f(ctx, kBatteryPct), ctx.now));
         std::string type = text(ctx, kBatteryUsbType);
         if (type == "C") type.clear();  // a plain USB-C charger: "USB-C", not "USB-C C"
         const Color c = draining ? kWarn : kText;

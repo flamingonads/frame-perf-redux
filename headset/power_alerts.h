@@ -133,6 +133,9 @@ public:
     int acceptedPower() const { return accepted_; }
     /** @return true while the input keeps coming and going */
     bool cycling() const { return cycling_; }
+    /** @return the charger can't keep up right now: cutting out, or the charge clearly dropping over the window
+     *  (clears once the drop is under half the threshold). Shown as the charger tile's yellow. */
+    bool chargerShort() const { return cycling_ || weakNow_; }
 
 private:
     void trackInput(int powered, double now);
@@ -161,6 +164,7 @@ private:
     bool cycling_ = false;
 
     std::deque<std::pair<double, double>> charge_;  ///< (time, mAh) while a charger is present
+    bool weakNow_ = false;        ///< the charge is clearly dropping on a settled charger
     double lastWeak_ = -1e9;      ///< when "insufficient charging power" was last said
     double lastUnstable_ = -1e9;  ///< when "charger connection unstable" was last said
 };

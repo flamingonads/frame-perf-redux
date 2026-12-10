@@ -197,6 +197,7 @@ void PowerAlerts::updateWeak(const PowerReading& r, double now, std::vector<Aler
     const bool settled = lastRaw_ == 1 && now - lastRawChange_ >= kWeakSettleSec;
     if (!settled || std::isnan(r.chargeNowMah)) {
         charge_.clear();
+        weakNow_ = false;
         return;
     }
     charge_.emplace_back(now, r.chargeNowMah);
@@ -207,6 +208,8 @@ void PowerAlerts::updateWeak(const PowerReading& r, double now, std::vector<Aler
     if (change >= kWeakDropMah) lastWeak_ = -1e9;  // clearly gaining again: the next drop is news
     // Near full the charger lets the battery drift down on purpose (topping up), so no check there
     const bool nearFull = std::isnan(r.batteryPct) || r.batteryPct >= kWeakBelowPct;
+    if (nearFull || change > -kWeakDropMah / 2.0) weakNow_ = false;
+    else if (change <= -kWeakDropMah) weakNow_ = true;
     // Said at once, then every kWeakRepeatSec for as long as it keeps dropping
     if (now - lastWeak_ >= kWeakRepeatSec && !nearFull && change <= -kWeakDropMah) {
         lastWeak_ = now;
@@ -219,6 +222,7 @@ void PowerAlerts::resetPower() {
     accepted_ = -1;
     announced_ = -1;
     charge_.clear();
+    weakNow_ = false;
     lastRaw_ = -1;
     changes_.clear();
     cycling_ = false;

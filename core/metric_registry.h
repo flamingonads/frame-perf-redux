@@ -181,6 +181,7 @@ constexpr uint16_t kBatteryInputV = 521;         ///< what arrives at the USB in
 constexpr uint16_t kBatteryInputA = 522;         ///< (iin_fb)
 constexpr uint16_t kBatteryInputW = 523;
 constexpr uint16_t kBatterySagV = 524;           ///< offered V − arriving V (cable, plugs, charger)
+constexpr uint16_t kBatteryChargerShort = 525;   ///< enum, 0 / 1: the voice alerts' verdict, charger can't keep up
 // Temp (widget 6)
 constexpr uint16_t kTempCpuC = 600;
 constexpr uint16_t kTempGpuC = 601;

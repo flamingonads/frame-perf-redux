@@ -248,8 +248,10 @@ void weakChargerSpokenOnce() {
     check(charging(a, t, mah, -8.0, 85).empty(), "nothing before 30 s settled + a full 60 s window");
     auto said = charging(a, t, mah, -8.0, 20);
     check(said.size() == 1 && said[0] == AlertSound::WeakCharger, "8 mAh/min down: spoken after 30 + 60 s");
+    check(a.chargerShort(), "and shown as short (the tile turns yellow)");
     check(charging(a, t, mah, -8.0, 600).size() == 2, "then every 5 min while it keeps dropping");
     power(a, t, 0, 40);  // unplugged for real
+    check(!a.chargerShort(), "unplugged: not short");
     power(a, t, 1, 2);
     said = charging(a, t, mah, -8.0, 110);
     check(said.size() == 1, "again on the next plug-in");

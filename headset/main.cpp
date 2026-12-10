@@ -1611,6 +1611,8 @@ int runOverlay(const Options& options) {
                 for (frame_perf_overlay::AlertSound s : powerAlerts.update(reading, t)) {
                     if (alertEnabled(config, frame_perf_overlay::alertKind(s))) alertPlayer.play(s);
                 }
+                // The charger tile's yellow: decided here every second, looked at or not
+                store.setEnum(frame_perf_overlay::metric::kBatteryChargerShort, powerAlerts.chargerShort() ? 1 : 0, t);
             }
         } else {
             alertsAwake = false;
