@@ -1607,6 +1607,10 @@ int runOverlay(const Options& options) {
                 if (controllers.right.present) reading.rightPct = controllers.right.pct;
                 reading.throttled = powerInput.throttled();
                 reading.chargeNowMah = powerInput.chargeNowMah();
+                reading.chargerId = powerInput.chargerId();
+                if (!reading.chargerId.empty() && reading.chargerId != powerAlerts.chargerId()) {
+                    std::fprintf(stderr, "[alerts] Charger %s\n", reading.chargerId.c_str());
+                }
                 // Every alert is decided; only the switched-on ones are spoken
                 for (frame_perf_overlay::AlertSound s : powerAlerts.update(reading, t)) {
                     if (alertEnabled(config, frame_perf_overlay::alertKind(s))) alertPlayer.play(s);

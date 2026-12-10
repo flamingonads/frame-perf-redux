@@ -122,6 +122,7 @@ std::vector<AlertSound> PowerAlerts::update(const PowerReading& r, double now) {
     // keeps its state (NaN changes nothing); fresh batteries read well above the margin and re-arm by themselves
     left_.update(r.leftPct, now, out);
     right_.update(r.rightPct, now, out);
+    trackCharger(r.chargerId);
     if (r.inputPowered == 0 || r.inputPowered == 1) {
         trackInput(r.inputPowered, now);
         updatePower(r.inputPowered, now, out);
@@ -217,6 +218,21 @@ void PowerAlerts::updateWeak(const PowerReading& r, double now, std::vector<Aler
     }
 }
 
+void PowerAlerts::trackCharger(const std::string& id) {
+    // No identity (between connections, a plain charger, the Frame giving power): nothing to compare
+    if (id.empty()) return;
+    if (!chargerId_.empty() && id != chargerId_) {
+        // A different charger: what the last one did doesn't count against it
+        changes_.clear();
+        cycling_ = false;
+        lastUnstable_ = -1e9;
+        lastWeak_ = -1e9;
+        weakNow_ = false;
+        charge_.clear();
+    }
+    chargerId_ = id;
+}
+
 void PowerAlerts::resetPower() {
     candidate_ = -1;
     accepted_ = -1;
@@ -270,7 +286,7 @@ std::vector<std::string> listDir(const std::string& dir) {
 
 }  // namespace
 
-PowerInputReader::PowerInputReader(const std::string& root) {
+PowerInputReader::PowerInputReader(const std::string& root) : root_(root) {
     const std::string dir = root + "/sys/class/power_supply/";
     for (const std::string& ps : listDir(dir)) {
         const std::string base = dir + ps;
@@ -384,6 +400,15 @@ void AlertPlayer::tick() {
         child_ = pid;
         return;
     }
+}
+
+std::string PowerInputReader::chargerId() const {
+    // Only while the Frame takes power: a partner it powers (a phone, a power bank the wrong way) isn't a charger
+    if (readSmall(root_ + "/sys/class/typec/port0/power_role").find("[sink]") == std::string::npos) return "";
+    const std::string id = root_ + "/sys/class/typec/port0-partner/identity/";
+    const std::string header = readSmall(id + "id_header");
+    if (header.empty() || header == "0x00000000") return "";
+    return header + "/" + readSmall(id + "product");
 }
 
 }  // namespace frame_perf_overlay

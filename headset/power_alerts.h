@@ -49,6 +49,9 @@ struct PowerReading {
     double rightPct = kNoReading;    ///< right controller battery %
     int throttled = -1;              ///< 1 while a CPU or GPU cooling device limits clocks (the "Thermal limit" pill)
     double chargeNowMah = kNoReading;  ///< the fuel gauge's stored charge (mAh), the "charger too weak" trend
+    /** The charger's USB-C PD identity (maker and product), empty when it gives none or the Frame isn't taking
+     *  power. A different one is a different charger: its warnings start fresh. */
+    std::string chargerId;
 };
 
 /**
@@ -128,6 +131,8 @@ public:
 
     /** Forget the charger state and the charge trend (after standby): the next state is learned silently. */
     void resetPower();
+    /** @return the last charger identity seen (empty if none yet) */
+    const std::string& chargerId() const { return chargerId_; }
 
     /** @return the charger state accepted so far: 1 powered, 0 not, -1 not learned yet */
     int acceptedPower() const { return accepted_; }
@@ -142,6 +147,7 @@ private:
     void updatePower(int powered, double now, std::vector<AlertSound>& out);
     void updateThermal(int throttled, double now, std::vector<AlertSound>& out);
     void updateWeak(const PowerReading& r, double now, std::vector<AlertSound>& out);
+    void trackCharger(const std::string& id);
 
     LevelWatcher headset_;
     LevelWatcher left_;
@@ -164,6 +170,7 @@ private:
     bool cycling_ = false;
 
     std::deque<std::pair<double, double>> charge_;  ///< (time, mAh) while a charger is present
+    std::string chargerId_;       ///< the charger's identity, as last seen
     bool weakNow_ = false;        ///< the charge is clearly dropping on a settled charger
     double lastWeak_ = -1e9;      ///< when "insufficient charging power" was last said
     double lastUnstable_ = -1e9;  ///< when "charger connection unstable" was last said
@@ -186,8 +193,12 @@ public:
     double chargeNowMah() const;
     /** @return 1 if a CPU or GPU cooling device limits clocks, 0 if none, -1 if there are none to read */
     int throttled() const;
+    /** @return the USB-C PD charger's identity ("id_header/product"), empty if the Frame isn't taking power or
+     *  the charger gives none (plain USB-C chargers) */
+    std::string chargerId() const;
 
 private:
+    std::string root_;
     int chargerOnline_ = -1;  ///< fd of the charger's "online" (VBUS valid)
     int sourceOnline_ = -1;   ///< fd of the USB-C port's "online" (a partner supplies power)
     int capacity_ = -1;

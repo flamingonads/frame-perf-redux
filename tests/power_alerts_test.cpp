@@ -329,6 +329,28 @@ void swapToFastChargerIsQuiet() {
     check(count(said, AlertSound::WeakCharger) == 0, "a fast charger settling after a swap: no insufficient");
 }
 
+std::vector<AlertSound> cycleAs(PowerAlerts& a, double& t, double seconds, const std::string& id) {
+    std::vector<AlertSound> all;
+    for (double end = t + seconds; t < end; t += 1) {
+        PowerReading r;
+        r.inputPowered = static_cast<long>(t) % 4 == 0 ? 1 : 0;
+        if (r.inputPowered == 1) r.chargerId = id;
+        for (AlertSound s : a.update(r, t)) all.push_back(s);
+    }
+    return all;
+}
+
+void newChargerStartsFresh() {
+    PowerAlerts a;
+    double t = 0;
+    power(a, t, 0, 20);
+    check(count(cycleAs(a, t, 30, "A"), AlertSound::ChargerUnstable) == 1, "charger A cutting out: unstable");
+    power(a, t, 0, 3);  // swapped within seconds
+    check(count(cycleAs(a, t, 15, "B"), AlertSound::ChargerUnstable) == 1, "charger B cutting out: unstable at once");
+    power(a, t, 0, 3);
+    check(count(cycleAs(a, t, 15, "B"), AlertSound::ChargerUnstable) == 0, "the same charger again: no early repeat");
+}
+
 void nearFullIsQuiet() {
     PowerAlerts a;
     double t = 0, mah = 2800;
@@ -360,6 +382,7 @@ int main() {
     cyclingFromChargingThenSettles();
     weakThenCyclingSaysBoth();
     swapToFastChargerIsQuiet();
+    newChargerStartsFresh();
     std::puts("power alerts: ok");
     return 0;
 }
