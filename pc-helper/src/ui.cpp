@@ -486,7 +486,7 @@ void View::drawStreaming(float x, float y, float w, float h, const Snapshot& s, 
             text(ix, base, L"ms", 12, kMuted);
         }
     }
-    std::wstring quiet = L"Ping " + num(s.ping, 1) + L" ms · " + num(s.mbps, 0) + L" Mbps";
+    std::wstring quiet = L"Ping " + num(s.ping, 1) + L" ms · " + num(s.mbps, 0) + L" Mibit/s";
     text(tx + 12, g0 + 24 + 44 + 26, quiet, 13, kMuted);
 }
 

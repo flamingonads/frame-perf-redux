@@ -2,6 +2,35 @@
 
 Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay). The original's own history is in [CHANGELOG.md](CHANGELOG.md) (Japanese).
 
+## 1.1.0 (2026-12-10)
+
+### Voice alerts (new)
+
+- Spoken warnings through the headset's audio output, each with its own switch and a Test button on the new **Alerts** page of the settings tab.
+- Headset battery at 50, 20, 10 and 5 %, only while it runs down; controller batteries at 20, 10 and 5 %.
+- Charger connected and disconnected, based on whether power reaches the USB-C port, not on whether the battery is taking charge.
+- Charger unstable: a charger that keeps cutting out is named at once and then once a minute, and connected / disconnected stay quiet while it does.
+- Charger too weak: the battery still drops on a steady charger (checked over a minute after it settles). Repeated every 5 minutes while it goes on.
+- Thermal limit: heat has been holding the Frame back for 15 seconds.
+- A different USB-C PD charger starts its warnings fresh. Restarting the app or waking a sleeping controller doesn't repeat a level that was already said.
+
+### Panel
+
+- Streaming card: the stream's bitrate under the latency, in Steam's own unit (Mibit/s), so it matches Steam's overlay.
+- The charger tile's yellow warning follows the voice alert's check, which runs every second, so it shows as soon as you look at the panel.
+- The Wi-Fi link and USB-C charger tiles are centered.
+- The headset battery % always comes from SteamVR, so it no longer jumps between SteamVR's and the kernel's figure.
+- No time-to-full estimate from 95 %, where it overshot.
+
+### App
+
+- The program is now `fp-redux` (service `fp-redux.service`), and it's called FPR in the SteamVR dashboard with the helper's icon. Updating removes the old `frame-perf-overlay` program and service; settings are kept in `~/.config/frame-perf-overlay/`.
+- The settings tab is about 70 % of its old size in the headset.
+
+### PC helper
+
+- The bitrate in its window reads Mibit/s.
+
 ## 1.0.2 (2026-12-09)
 
 ### Overview

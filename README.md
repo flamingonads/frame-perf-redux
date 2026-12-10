@@ -37,7 +37,8 @@ The script ([install-redux.sh](install-redux.sh)) downloads the latest release o
 - Uninstall: `curl -fsSL https://raw.githubusercontent.com/flamingonads/frame-perf-redux/redux/install-redux.sh | sh -s -- uninstall`
 - Install without autostart: add `-s -- --no-autostart` the same way.
 - By hand: download `frame-perf-overlay-<version>.tar.gz` from [this fork's releases](https://github.com/flamingonads/frame-perf-redux/releases), copy it to the headset, extract it and run `./install.sh`.
-- After installing, the **Update** button in the Perf tab follows this fork's releases.
+- After installing, the **Update** button in the FPR tab follows this fork's releases.
+- Since 1.1.0 the program is called `fp-redux` (its service is `fp-redux.service`, logs: `journalctl --user -u fp-redux -f`). Updating from 1.0.x removes the old `frame-perf-overlay` program and service and keeps your settings, which stay in `~/.config/frame-perf-overlay/`.
 - Offline: copy `frame-perf-overlay-<version>.tar.gz` and `SHA256SUMS` into one folder on the headset, then run `FRAME_REDUX_FILE=<that folder>/frame-perf-overlay-<version>.tar.gz sh install-redux.sh`. The same checks run.
 
 The original's one-line installer (`frame.sasaken1102s.net`) and releases page install the **original** app, not this fork.
@@ -106,13 +107,28 @@ On the Frame only: streaming needs the connection.
 
 ## Settings
 
-The settings tab in the SteamVR dashboard has three pages. The footer holds the language, autostart and center marker toggles.
+The settings tab in the SteamVR dashboard has four pages. The footer holds the language, autostart and center marker toggles.
 
 ![Placement page](docs/images/redux/settings-placement.png)
 
 ![Layout page](docs/images/redux/settings-layout.png)
 
 ![Profiles page](docs/images/redux/settings-profiles.png)
+
+![Alerts page](docs/images/redux/settings-alerts.png)
+
+## Voice alerts
+
+Short spoken warnings through the headset's audio output, each with its own switch and a Test button on the Alerts page:
+
+- **Headset battery** at 50, 20, 10 and 5 %, only while it runs down (never while charging).
+- **Controller batteries** at 20, 10 and 5 %, either controller.
+- **Charger** connected and disconnected, based on whether power reaches the USB-C port at all, so a full battery that stops taking charge doesn't count as unplugged.
+- **Charger unstable**: the charger keeps cutting out and reconnecting. Said at once, then once a minute while it goes on; connected and disconnected stay quiet meanwhile.
+- **Charger too weak**: the charger stays connected, but the battery still drops (checked over a minute once the charger has settled, below 90 %). Said every 5 minutes while it goes on.
+- **Thermal limit**: heat has been holding the Frame's CPU or GPU back for 15 seconds.
+
+Plugging in a different USB-C PD charger starts its warnings fresh. Basic chargers that don't identify themselves are told apart by 10 seconds without power.
 
 ## Power Usage 
 
