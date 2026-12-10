@@ -805,22 +805,24 @@ void drawLinkAudio(const Pen& pen, double x, double y, const WidgetContext& ctx)
         pen.text(cx, b, r.unit, 13, kTextMuted);
     }
 
-    // Link: name over signal, left-aligned at the tile's text edge like the other tiles
+    // Link: name over signal, each line centered in the tile
+    const auto centered = [&](double width) { return mx + (kGridW2 - width) / 2.0; };
     if (!connected) {
-        const double cx = mx + 10;
-        iconAntenna(pen, cx, l1 + 2, 0, kTextMuted);
-        pen.text(cx + 44, l1, "Not connected", 14, kTextMuted);
-        pen.text(cx, l2, "--", 20, kTextMuted, true);
+        const double c1 = centered(44 + pen.measure("Not connected", 14));
+        iconAntenna(pen, c1, l1 + 2, 0, kTextMuted);
+        pen.text(c1 + 44, l1, "Not connected", 14, kTextMuted);
+        pen.text(centered(pen.measure("--", 20, true)), l2, "--", 20, kTextMuted, true);
     } else {
         const double dbm = f(ctx, kNetSignalDbm);
         const Level sig = levelOf(dbm, th.wifiWarnDbm, th.wifiCritDbm, true);
         const std::string name = i(ctx, kNetHomeWifi) != 0 ? "Wi-Fi" : "Dongle";
         const std::string dv = std::isnan(dbm) ? "--" : num(dbm, 0);
-        const double cx = mx + 10;
-        iconAntenna(pen, cx, l1 + 2, std::max(1, wifiBars(dbm, th)), colorOf(sig));
-        pen.text(cx + 44, l1, name, 15, kTextMuted);
-        const double dw = pen.text(cx, l2, dv, 20, sig == Level::Normal ? kText : colorOf(sig), true);
-        pen.text(cx + dw + 4, l2, "dBm", 13, kTextMuted);
+        const double c1 = centered(44 + pen.measure(name, 15));
+        iconAntenna(pen, c1, l1 + 2, std::max(1, wifiBars(dbm, th)), colorOf(sig));
+        pen.text(c1 + 44, l1, name, 15, kTextMuted);
+        const double c2 = centered(pen.measure(dv, 20, true) + 4 + pen.measure("dBm", 13));
+        const double dw = pen.text(c2, l2, dv, 20, sig == Level::Normal ? kText : colorOf(sig), true);
+        pen.text(c2 + dw + 4, l2, "dBm", 13, kTextMuted);
     }
 
     // Audio
@@ -885,10 +887,13 @@ void drawPowerBattery(const Pen& pen, double x, double y, const WidgetContext& c
     const bool plugged = i(ctx, kBatteryPlugged) != 0;
     const int64_t status = i(ctx, kBatteryStatus);
     const bool full = status == static_cast<int64_t>(BatteryStatus::Full) || text(ctx, kBatteryChargerMode) == "Full";
+    // Each line centered in the tile
+    const auto centered = [&](double width) { return mx + (kGridW2 - width) / 2.0; };
     if (!plugged) {
-        iconPlug(pen, mx + 10, l1 - 5, kTextMuted, true);
-        pen.text(mx + 32, l1, "USB-C", 15, kTextMuted);
-        pen.text(mx + 10, l2, "not connected", 15, kTextMuted);
+        const double c1 = centered(22 + pen.measure("USB-C", 15));
+        iconPlug(pen, c1, l1 - 5, kTextMuted, true);
+        pen.text(c1 + 22, l1, "USB-C", 15, kTextMuted);
+        pen.text(centered(pen.measure("not connected", 15)), l2, "not connected", 15, kTextMuted);
     } else {
         const double inW = f(ctx, kBatteryInputW);
         const double offered = f(ctx, kBatteryPdOfferedW);
@@ -900,11 +905,15 @@ void drawPowerBattery(const Pen& pen, double x, double y, const WidgetContext& c
         if (type == "C") type.clear();  // a plain USB-C charger: "USB-C", not "USB-C C"
         const Color c = draining ? kWarn : kText;
         if (draining) strokeRounded(pen, mx + 0.75, ty + 0.75, kGridW2 - 1.5, kGridTileH - 1.5, 8, kToneYellow, 1.5);
-        iconPlug(pen, mx + 10, l1 - 5, c, false);
-        pen.text(mx + 32, l1, "USB-C" + (type.empty() ? std::string("") : " " + type), 15, c);
-        const double vw = pen.text(mx + 10, l2, std::isnan(inW) ? "--" : num(inW, 1) + "W", 13, c, true);
+        const std::string label = "USB-C" + (type.empty() ? std::string("") : " " + type);
+        const double c1 = centered(22 + pen.measure(label, 15));
+        iconPlug(pen, c1, l1 - 5, c, false);
+        pen.text(c1 + 22, l1, label, 15, c);
+        const std::string value = std::isnan(inW) ? "--" : num(inW, 1) + "W";
         const std::string tail = std::isnan(offered) ? " in" : " out of " + num(offered, 0) + "W offered";
-        pen.text(mx + 10 + vw, l2, tail, 13, draining ? kWarn : kTextMuted);
+        const double c2 = centered(pen.measure(value, 13, true) + pen.measure(tail, 13));
+        const double vw = pen.text(c2, l2, value, 13, c, true);
+        pen.text(c2 + vw, l2, tail, 13, draining ? kWarn : kTextMuted);
     }
 
     // Batteries: all 52 px; the time and the right controller end at the tile's right edge
