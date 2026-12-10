@@ -805,10 +805,9 @@ void drawLinkAudio(const Pen& pen, double x, double y, const WidgetContext& ctx)
         pen.text(cx, b, r.unit, 13, kTextMuted);
     }
 
-    // Link: name over signal, centered in its tile
+    // Link: name over signal, left-aligned at the tile's text edge like the other tiles
     if (!connected) {
-        const double w = 36 + 8 + pen.measure("Not connected", 14);
-        const double cx = mx + (kGridW2 - w) / 2;
+        const double cx = mx + 10;
         iconAntenna(pen, cx, l1 + 2, 0, kTextMuted);
         pen.text(cx + 44, l1, "Not connected", 14, kTextMuted);
         pen.text(cx, l2, "--", 20, kTextMuted, true);
@@ -817,9 +816,7 @@ void drawLinkAudio(const Pen& pen, double x, double y, const WidgetContext& ctx)
         const Level sig = levelOf(dbm, th.wifiWarnDbm, th.wifiCritDbm, true);
         const std::string name = i(ctx, kNetHomeWifi) != 0 ? "Wi-Fi" : "Dongle";
         const std::string dv = std::isnan(dbm) ? "--" : num(dbm, 0);
-        const double w1 = 36 + 8 + pen.measure(name, 15);
-        const double w2 = pen.measure(dv, 20, true) + 4 + pen.measure("dBm", 13);
-        const double cx = mx + (kGridW2 - std::max(w1, w2)) / 2;
+        const double cx = mx + 10;
         iconAntenna(pen, cx, l1 + 2, std::max(1, wifiBars(dbm, th)), colorOf(sig));
         pen.text(cx + 44, l1, name, 15, kTextMuted);
         const double dw = pen.text(cx, l2, dv, 20, sig == Level::Normal ? kText : colorOf(sig), true);
