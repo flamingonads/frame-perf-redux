@@ -125,6 +125,7 @@ Short spoken warnings through the headset's audio output, each with its own swit
 - **Controller batteries** at 20, 10 and 5 %, either controller.
 - **Charger** connected and disconnected, based on whether power reaches the USB-C port at all, so a full battery that stops taking charge doesn't count as unplugged.
 - **Charger unstable**: the charger keeps cutting out and reconnecting. Said at once, then once a minute while it goes on; connected and disconnected stay quiet meanwhile.
+- All three charger alerts above (connected, disconnected, unstable) are also spoken while the headset is in standby. The others wait until you wear it.
 - **Charger too weak**: the charger stays connected, but the battery still drops (checked over a minute once the charger has settled, below 90 %). Said every 5 minutes while it goes on.
 - **Thermal limit**: heat has been holding the Frame's CPU or GPU back for 15 seconds.
 
