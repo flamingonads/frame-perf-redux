@@ -79,12 +79,13 @@ private:
 };
 
 /**
- * Decides when to speak. Call update() about once a second while the headset is worn. Every alert is decided
+ * Decides when to speak. Call update() about once a second: while the headset is worn with every reading, in
+ * standby with the charger input and identity only. Every alert is decided
  * even when its switch is off (the caller filters), so switching one on never speaks a stale change.
  *
  * Charger: decided only on whether power reaches the input, never on how much flows. A change must hold for
  * kPowerLostSec / kPowerBackSec, and at most one charger alert per kPowerQuietSec. The first state seen (start,
- * or after standby via resetPower) is learned silently.
+ * or after a gap in watching via resetPower) is learned silently.
  *
  * Thermal: spoken when the limit has held for kThermalHoldSec; again only after kThermalClearSec without it.
  *

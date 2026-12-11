@@ -1596,27 +1596,33 @@ int runOverlay(const Options& options) {
         const bool anyAlert = config.alertHeadsetBattery || config.alertControllerBattery || config.alertCharger ||
                               config.alertThermal || config.alertWeakCharger ||
                               config.alertUnstableCharger;
-        const bool alertsOn = anyAlert && hmdInUse(activityLevel);
+        // In standby only the charger is still watched, so plugging, unplugging and a connection that keeps
+        // dropping are heard with the headset off. Battery, controller and heat alerts wait until it's worn
+        const bool worn = hmdInUse(activityLevel);
+        const bool alertsOn = anyAlert && (worn || config.alertCharger || config.alertUnstableCharger);
         if (alertsOn) {
-            // Back from standby: the charger may have changed meanwhile, so its state is learned again silently
+            // Nobody watched the charger until now, so it may have changed: its state is learned again silently
             if (!alertsAwake) powerAlerts.resetPower();
             alertsAwake = true;
             const double t = nowSeconds();
             if (t >= nextAlertTick) {
                 nextAlertTick = t + 1.0;
                 frame_perf_overlay::PowerReading reading;
-                // SteamVR's %, as the panel shows. The kernel's reads several points lower, so it is used only
-                // if SteamVR never gave one: switching between them would look like a sudden drop
-                const ControllerStatus controllers = vr.readControllers();
-                const double steamVr = controllers.hmdPct;
-                if (!std::isnan(steamVr)) sawSteamVrBattery = true;
-                reading.batteryPct = sawSteamVrBattery ? steamVr : powerInput.kernelBatteryPct();
                 reading.inputPowered = powerInput.inputPowered();
-                if (controllers.left.present) reading.leftPct = controllers.left.pct;
-                if (controllers.right.present) reading.rightPct = controllers.right.pct;
-                reading.throttled = powerInput.throttled();
-                reading.chargeNowMah = powerInput.chargeNowMah();
                 reading.chargerId = powerInput.chargerId();
+                // The rest stays unknown in standby, which leaves those alerts as they were
+                if (worn) {
+                    // SteamVR's %, as the panel shows. The kernel's reads several points lower, so it is used only
+                    // if SteamVR never gave one: switching between them would look like a sudden drop
+                    const ControllerStatus controllers = vr.readControllers();
+                    const double steamVr = controllers.hmdPct;
+                    if (!std::isnan(steamVr)) sawSteamVrBattery = true;
+                    reading.batteryPct = sawSteamVrBattery ? steamVr : powerInput.kernelBatteryPct();
+                    if (controllers.left.present) reading.leftPct = controllers.left.pct;
+                    if (controllers.right.present) reading.rightPct = controllers.right.pct;
+                    reading.throttled = powerInput.throttled();
+                    reading.chargeNowMah = powerInput.chargeNowMah();
+                }
                 if (!reading.chargerId.empty() && reading.chargerId != powerAlerts.chargerId()) {
                     std::fprintf(stderr, "[alerts] Charger %s\n", reading.chargerId.c_str());
                 }
