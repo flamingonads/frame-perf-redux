@@ -2,6 +2,12 @@
 
 Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay). The original's own history is in [CHANGELOG.md](CHANGELOG.md) (Japanese).
 
+## 1.1.1 (2026-12-12)
+
+### Voice alerts
+
+- Charger connected, disconnected and unstable are now spoken while the headset is in standby too, under the same switches. Battery, controller and heat alerts still wait until it is worn.
+
 ## 1.1.0 (2026-12-10)
 
 ### Voice alerts (new)
