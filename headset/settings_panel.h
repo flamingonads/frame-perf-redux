@@ -95,7 +95,13 @@ enum class SettingsAction {
     ProfileReset,     ///< live layout -> the built-in default (profiles untouched)
     // The Alerts page (redux): five switches, and Test buttons the caller plays
     PageAlerts,
-    AlertLevel0, AlertLevelLast = AlertLevel0 + 35,  ///< voice alert sliders: row * 6 + notch (0 = Off)
+    AlertLevel0, AlertLevelLast = AlertLevel0 + 29,  ///< voice alert sliders: row * 5 + notch (0 = 20 %)
+    AlertHeadsetOn, AlertHeadsetOff,
+    AlertControllersOn, AlertControllersOff,
+    AlertChargerOn, AlertChargerOff,
+    AlertThermalOn, AlertThermalOff,
+    AlertWeakOn, AlertWeakOff,
+    AlertUnstableOn, AlertUnstableOff,
     AlertPcHelperOn, AlertPcHelperOff,
     AlertTestHeadset, AlertTestControllers, AlertTestCharger, AlertTestThermal, AlertTestWeak, AlertTestUnstable,
 };
