@@ -961,6 +961,20 @@ bool alertEnabled(const Config& config, frame_perf_overlay::AlertKind kind) {
     return false;
 }
 
+/** @return the level picked for this kind of voice alert, % */
+int alertVolume(const Config& config, frame_perf_overlay::AlertKind kind) {
+    using frame_perf_overlay::AlertKind;
+    switch (kind) {
+        case AlertKind::HeadsetBattery: return config.alertHeadsetBatteryVolume;
+        case AlertKind::ControllerBattery: return config.alertControllerBatteryVolume;
+        case AlertKind::Charger: return config.alertChargerVolume;
+        case AlertKind::Thermal: return config.alertThermalVolume;
+        case AlertKind::WeakCharger: return config.alertWeakChargerVolume;
+        case AlertKind::UnstableCharger: return config.alertUnstableChargerVolume;
+    }
+    return 100;
+}
+
 /** @return true unless the HMD reports standby (off-head reads standby; unknown counts as in use) */
 bool hmdInUse(int activityLevel) {
     return activityLevel != 3;  // vr::k_EDeviceActivityLevel_Standby
@@ -1426,7 +1440,8 @@ int runOverlay(const Options& options) {
                         static const AlertSound kTest[] = {AlertSound::FrameBattery20, AlertSound::ControllerBattery20,
                                                            AlertSound::ChargerDisconnected, AlertSound::ThermalLimit,
                                                            AlertSound::WeakCharger, AlertSound::ChargerUnstable};
-                        alertPlayer.play(kTest[static_cast<int>(action) - static_cast<int>(SettingsAction::AlertTestHeadset)]);
+                        const AlertSound test = kTest[static_cast<int>(action) - static_cast<int>(SettingsAction::AlertTestHeadset)];
+                        alertPlayer.play(test, alertVolume(config, frame_perf_overlay::alertKind(test)));
                     } else if (action == SettingsAction::UpdateCheckNow) {
                         updater.checkNow();  // works even with update_check off
                     } else if (action == SettingsAction::UpdateConfirmYes || action == SettingsAction::UpdateRetry) {
@@ -1633,7 +1648,7 @@ int runOverlay(const Options& options) {
                 }
                 // Every alert is decided; only the switched-on ones are spoken
                 for (frame_perf_overlay::AlertSound s : powerAlerts.update(reading, t)) {
-                    if (alertEnabled(config, frame_perf_overlay::alertKind(s))) alertPlayer.play(s);
+                    if (alertEnabled(config, frame_perf_overlay::alertKind(s))) alertPlayer.play(s, alertVolume(config, frame_perf_overlay::alertKind(s)));
                 }
                 // The charger tile's yellow: decided here every second, looked at or not
                 store.setEnum(frame_perf_overlay::metric::kBatteryChargerShort, powerAlerts.chargerShort() ? 1 : 0, t);

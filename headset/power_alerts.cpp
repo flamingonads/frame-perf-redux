@@ -363,9 +363,9 @@ AlertPlayer::~AlertPlayer() {
     }
 }
 
-void AlertPlayer::play(AlertSound sound) {
+void AlertPlayer::play(AlertSound sound, int volumePct) {
     while (queue_.size() >= 3) queue_.pop_front();
-    queue_.push_back(sound);
+    queue_.emplace_back(sound, volumePct);
     tick();
 }
 
@@ -377,7 +377,8 @@ void AlertPlayer::tick() {
         child_ = -1;
     }
     while (!queue_.empty()) {
-        const AlertSound sound = queue_.front();
+        const AlertSound sound = queue_.front().first;
+        const int volumePct = queue_.front().second;
         queue_.pop_front();
         const std::string file = dir_ + "/" + alertFileName(sound);
         if (::access(file.c_str(), R_OK) != 0) {
@@ -385,7 +386,8 @@ void AlertPlayer::tick() {
             continue;
         }
         // pw-play goes to the default output (the headset speakers, or the earbuds when they are the default)
-        const char* argv[] = {"pw-play", file.c_str(), nullptr};
+        const char* level = volumePct <= 50 ? "--volume=0.50" : volumePct <= 75 ? "--volume=0.75" : "--volume=1.0";
+        const char* argv[] = {"pw-play", level, file.c_str(), nullptr};
         posix_spawn_file_actions_t actions;
         posix_spawn_file_actions_init(&actions);
         posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);

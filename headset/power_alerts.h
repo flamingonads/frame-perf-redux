@@ -5,6 +5,7 @@
 
 #include <array>
 #include <deque>
+#include <utility>
 #include <limits>
 #include <string>
 #include <sys/types.h>
@@ -217,13 +218,13 @@ public:
     AlertPlayer& operator=(const AlertPlayer&) = delete;
 
     /** Queues a sound (at most a few wait; older ones are dropped). */
-    void play(AlertSound sound);
+    void play(AlertSound sound, int volumePct = 100);
     /** Reaps a finished player and starts the next queued sound. Call on every loop. */
     void tick();
 
 private:
     std::string dir_;
-    std::deque<AlertSound> queue_;
+    std::deque<std::pair<AlertSound, int>> queue_;  ///< sound, volume %
     pid_t child_ = -1;
 };
 

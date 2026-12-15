@@ -56,6 +56,13 @@ struct Config {
     bool alertWeakCharger = true;        ///< charger too weak: the battery still drops on a steady charger
     bool alertUnstableCharger = true;    ///< charger unstable: it keeps cutting out
     bool pcHelperWarning = true;    ///< panel notice: streaming with no PC helper (redux)
+    // How loud each voice alert is while it's on: 100, 75 or 50 %
+    int alertHeadsetBatteryVolume = 100;
+    int alertControllerBatteryVolume = 100;
+    int alertChargerVolume = 100;
+    int alertThermalVolume = 100;
+    int alertWeakChargerVolume = 100;
+    int alertUnstableChargerVolume = 100;
     bool backgroundGraphs = true;   ///< keep the frame-time graphs filling while the panel is hidden (redux)
     bool updateCheck = true;        ///< false で新しい版の自動確認を止める（手動の［確認］は常に使える）
     Language language = systemLanguage();  ///< 画面の文言の言語（"ja" / "en"。既定は Frame のシステム言語）

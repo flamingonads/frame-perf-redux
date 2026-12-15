@@ -291,7 +291,13 @@ bool sameDisplaySettings(const Config& a, const Config& b) {
            a.alertControllerBattery == b.alertControllerBattery && a.alertCharger == b.alertCharger &&
            a.alertThermal == b.alertThermal && a.alertWeakCharger == b.alertWeakCharger &&
            a.alertUnstableCharger == b.alertUnstableCharger &&
-           a.pcHelperWarning == b.pcHelperWarning;
+           a.pcHelperWarning == b.pcHelperWarning &&
+           a.alertHeadsetBatteryVolume == b.alertHeadsetBatteryVolume &&
+           a.alertControllerBatteryVolume == b.alertControllerBatteryVolume &&
+           a.alertChargerVolume == b.alertChargerVolume &&
+           a.alertThermalVolume == b.alertThermalVolume &&
+           a.alertWeakChargerVolume == b.alertWeakChargerVolume &&
+           a.alertUnstableChargerVolume == b.alertUnstableChargerVolume;
 }
 
 /** Splits text into lines no wider than maxW (greedy, at spaces). */
@@ -444,17 +450,29 @@ bool applySettingsAction(SettingsAction action, Config& config, double angleStep
         case SettingsAction::Reset: resetDisplaySettings(config); break;
         case SettingsAction::RingOn: config.floorRing = true; break;
         case SettingsAction::RingOff: config.floorRing = false; break;
-        case SettingsAction::AlertHeadsetOn: config.alertHeadsetBattery = true; break;
+        case SettingsAction::AlertHeadsetOn: config.alertHeadsetBattery = true; config.alertHeadsetBatteryVolume = 100; break;
+        case SettingsAction::AlertHeadset75: config.alertHeadsetBattery = true; config.alertHeadsetBatteryVolume = 75; break;
+        case SettingsAction::AlertHeadset50: config.alertHeadsetBattery = true; config.alertHeadsetBatteryVolume = 50; break;
         case SettingsAction::AlertHeadsetOff: config.alertHeadsetBattery = false; break;
-        case SettingsAction::AlertControllersOn: config.alertControllerBattery = true; break;
+        case SettingsAction::AlertControllersOn: config.alertControllerBattery = true; config.alertControllerBatteryVolume = 100; break;
+        case SettingsAction::AlertControllers75: config.alertControllerBattery = true; config.alertControllerBatteryVolume = 75; break;
+        case SettingsAction::AlertControllers50: config.alertControllerBattery = true; config.alertControllerBatteryVolume = 50; break;
         case SettingsAction::AlertControllersOff: config.alertControllerBattery = false; break;
-        case SettingsAction::AlertChargerOn: config.alertCharger = true; break;
+        case SettingsAction::AlertChargerOn: config.alertCharger = true; config.alertChargerVolume = 100; break;
+        case SettingsAction::AlertCharger75: config.alertCharger = true; config.alertChargerVolume = 75; break;
+        case SettingsAction::AlertCharger50: config.alertCharger = true; config.alertChargerVolume = 50; break;
         case SettingsAction::AlertChargerOff: config.alertCharger = false; break;
-        case SettingsAction::AlertThermalOn: config.alertThermal = true; break;
+        case SettingsAction::AlertThermalOn: config.alertThermal = true; config.alertThermalVolume = 100; break;
+        case SettingsAction::AlertThermal75: config.alertThermal = true; config.alertThermalVolume = 75; break;
+        case SettingsAction::AlertThermal50: config.alertThermal = true; config.alertThermalVolume = 50; break;
         case SettingsAction::AlertThermalOff: config.alertThermal = false; break;
-        case SettingsAction::AlertWeakOn: config.alertWeakCharger = true; break;
+        case SettingsAction::AlertWeakOn: config.alertWeakCharger = true; config.alertWeakChargerVolume = 100; break;
+        case SettingsAction::AlertWeak75: config.alertWeakCharger = true; config.alertWeakChargerVolume = 75; break;
+        case SettingsAction::AlertWeak50: config.alertWeakCharger = true; config.alertWeakChargerVolume = 50; break;
         case SettingsAction::AlertWeakOff: config.alertWeakCharger = false; break;
-        case SettingsAction::AlertUnstableOn: config.alertUnstableCharger = true; break;
+        case SettingsAction::AlertUnstableOn: config.alertUnstableCharger = true; config.alertUnstableChargerVolume = 100; break;
+        case SettingsAction::AlertUnstable75: config.alertUnstableCharger = true; config.alertUnstableChargerVolume = 75; break;
+        case SettingsAction::AlertUnstable50: config.alertUnstableCharger = true; config.alertUnstableChargerVolume = 50; break;
         case SettingsAction::AlertUnstableOff: config.alertUnstableCharger = false; break;
         case SettingsAction::AlertPcHelperOn: config.pcHelperWarning = true; break;
         case SettingsAction::AlertPcHelperOff: config.pcHelperWarning = false; break;
@@ -609,13 +627,28 @@ std::string SettingsPanel::labelOf(SettingsAction action, const UiText& text) co
         case SettingsAction::ShowOff: return text.off;
         case SettingsAction::RingOn: return text.on;
         case SettingsAction::RingOff: return text.off;
+        case SettingsAction::AlertPcHelperOn: return text.on;
         case SettingsAction::AlertHeadsetOn:
         case SettingsAction::AlertControllersOn:
         case SettingsAction::AlertChargerOn:
         case SettingsAction::AlertThermalOn:
         case SettingsAction::AlertWeakOn:
         case SettingsAction::AlertUnstableOn:
-        case SettingsAction::AlertPcHelperOn: return text.on;
+            return "100%";
+        case SettingsAction::AlertHeadset75:
+        case SettingsAction::AlertControllers75:
+        case SettingsAction::AlertCharger75:
+        case SettingsAction::AlertThermal75:
+        case SettingsAction::AlertWeak75:
+        case SettingsAction::AlertUnstable75:
+            return "75%";
+        case SettingsAction::AlertHeadset50:
+        case SettingsAction::AlertControllers50:
+        case SettingsAction::AlertCharger50:
+        case SettingsAction::AlertThermal50:
+        case SettingsAction::AlertWeak50:
+        case SettingsAction::AlertUnstable50:
+            return "50%";
         case SettingsAction::AlertHeadsetOff:
         case SettingsAction::AlertControllersOff:
         case SettingsAction::AlertChargerOff:
@@ -1328,26 +1361,36 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
         const char* desc;
         SettingsAction on, off, test;
         bool value;
+        SettingsAction v75, v50;  ///< v75 == on: a plain On / Off row
+        int volume;
     };
     const Row rows[] = {
         {text.alertHeadset, text.alertHeadsetDesc, SettingsAction::AlertHeadsetOn, SettingsAction::AlertHeadsetOff,
-         SettingsAction::AlertTestHeadset, config.alertHeadsetBattery},
+         SettingsAction::AlertTestHeadset, config.alertHeadsetBattery,
+         SettingsAction::AlertHeadset75, SettingsAction::AlertHeadset50, config.alertHeadsetBatteryVolume},
         {text.alertControllers, text.alertControllersDesc, SettingsAction::AlertControllersOn,
-         SettingsAction::AlertControllersOff, SettingsAction::AlertTestControllers, config.alertControllerBattery},
+         SettingsAction::AlertControllersOff, SettingsAction::AlertTestControllers, config.alertControllerBattery,
+         SettingsAction::AlertControllers75, SettingsAction::AlertControllers50, config.alertControllerBatteryVolume},
         {text.alertCharger, text.alertChargerDesc, SettingsAction::AlertChargerOn, SettingsAction::AlertChargerOff,
-         SettingsAction::AlertTestCharger, config.alertCharger},
+         SettingsAction::AlertTestCharger, config.alertCharger,
+         SettingsAction::AlertCharger75, SettingsAction::AlertCharger50, config.alertChargerVolume},
         {text.alertUnstable, text.alertUnstableDesc, SettingsAction::AlertUnstableOn,
-         SettingsAction::AlertUnstableOff, SettingsAction::AlertTestUnstable, config.alertUnstableCharger},
+         SettingsAction::AlertUnstableOff, SettingsAction::AlertTestUnstable, config.alertUnstableCharger,
+         SettingsAction::AlertUnstable75, SettingsAction::AlertUnstable50, config.alertUnstableChargerVolume},
         {text.alertWeak, text.alertWeakDesc, SettingsAction::AlertWeakOn, SettingsAction::AlertWeakOff,
-         SettingsAction::AlertTestWeak, config.alertWeakCharger},
+         SettingsAction::AlertTestWeak, config.alertWeakCharger,
+         SettingsAction::AlertWeak75, SettingsAction::AlertWeak50, config.alertWeakChargerVolume},
         {text.alertThermal, text.alertThermalDesc, SettingsAction::AlertThermalOn, SettingsAction::AlertThermalOff,
-         SettingsAction::AlertTestThermal, config.alertThermal},
+         SettingsAction::AlertTestThermal, config.alertThermal,
+         SettingsAction::AlertThermal75, SettingsAction::AlertThermal50, config.alertThermalVolume},
         // Not spoken, so no Test: its test action is the sentinel `on`
         {text.alertPcHelper, text.alertPcHelperDesc, SettingsAction::AlertPcHelperOn,
-         SettingsAction::AlertPcHelperOff, SettingsAction::AlertPcHelperOn, config.pcHelperWarning},
+         SettingsAction::AlertPcHelperOff, SettingsAction::AlertPcHelperOn, config.pcHelperWarning,
+         SettingsAction::AlertPcHelperOn, SettingsAction::AlertPcHelperOn, 100},
     };
     const double testW = 160, segW = 300;
     const double testX = x + w - kCardPad - testW, segX = testX - kGap - 10 - segW;
+    const double levelW = 400, levelX = segX + segW - levelW;  // 100 / 75 / 50 / Off
     const double nameX = x + kCardPad, nameW = 330, descX = nameX + nameW;
     // Seven rows in the height the other pages give five: 52 px buttons
     constexpr int kAlertRows = 7;
@@ -1363,11 +1406,18 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
         }
         const double nameSize = fitSize(pen, r.name, 24, 16, nameW - 16, false);
         pen.text(nameX, centerBaseline(y, kAlertH, nameSize), r.name, nameSize, kText);
-        const double descSize = fitSize(pen, r.desc, 20, 14, segX - descX - 16, false);
+        const double descSize = fitSize(pen, r.desc, 20, 14, levelX - descX - 16, false);
         pen.text(descX, centerBaseline(y, kAlertH, descSize), r.desc, descSize, kTextMuted);
-        placeFooterButton(r.on, segX, y, segW / 2, kAlertH);
-        placeFooterButton(r.off, segX + segW / 2, y, segW / 2, kAlertH);
-        drawSegmented(pen, text, {r.on, r.off}, r.value ? 0 : 1, true);
+        if (r.v75 == r.on) {
+            placeFooterButton(r.on, segX, y, segW / 2, kAlertH);
+            placeFooterButton(r.off, segX + segW / 2, y, segW / 2, kAlertH);
+            drawSegmented(pen, text, {r.on, r.off}, r.value ? 0 : 1, true);
+        } else {
+            const SettingsAction levels[] = {r.on, r.v75, r.v50, r.off};
+            for (int k = 0; k < 4; ++k) placeFooterButton(levels[k], levelX + k * levelW / 4, y, levelW / 4, kAlertH);
+            drawSegmented(pen, text, {r.on, r.v75, r.v50, r.off},
+                          !r.value ? 3 : r.volume <= 50 ? 2 : r.volume <= 75 ? 1 : 0, true);
+        }
         if (r.test == r.on) continue;
         placeFooterButton(r.test, testX, y, testW, kAlertH);
         drawButton(pen, text, r.test, false, 22, 0, false);
