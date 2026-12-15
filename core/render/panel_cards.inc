@@ -579,12 +579,13 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
     {
         // Where the frames come from: "[PC] PC" while streaming, "[headset] Frame" otherwise.
         // Its text sits on the same baseline as "/ 90 Hz"
-        const char* label = pc ? "PC" : "Frame";
+        const bool onPc = pc || pcHelperMissing(ctx);
+        const char* label = onPc ? "PC" : "Frame";
         const double pl = cx + 8, pt = ty + 37, pw = 8 + 22 + 5 + pen.measure(label, 13, true) + 9;
         pen.color(kControl);
         pen.roundedRect(pl, pt, pw, 21, 10.5);
         cairo_fill(pen.cr);
-        if (pc) iconPc(pen, pl + 8, pt + 10.5, kText);
+        if (onPc) iconPc(pen, pl + 8, pt + 10.5, kText);
         else iconHeadset(pen, pl + 8, pt + 10.5, kText);
         pen.text(pl + 8 + 22 + 5, pt + 15, label, 13, kText, true);
     }
