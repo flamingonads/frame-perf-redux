@@ -386,7 +386,8 @@ void AlertPlayer::tick() {
             continue;
         }
         // pw-play goes to the default output (the headset speakers, or the earbuds when they are the default)
-        const char* level = volumePct <= 50 ? "--volume=0.50" : volumePct <= 75 ? "--volume=0.75" : "--volume=1.0";
+        char level[24];
+        std::snprintf(level, sizeof(level), "--volume=%.2f", volumePct / 100.0);
         const char* argv[] = {"pw-play", level, file.c_str(), nullptr};
         posix_spawn_file_actions_t actions;
         posix_spawn_file_actions_init(&actions);

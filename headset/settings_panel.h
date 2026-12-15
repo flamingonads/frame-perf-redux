@@ -95,12 +95,7 @@ enum class SettingsAction {
     ProfileReset,     ///< live layout -> the built-in default (profiles untouched)
     // The Alerts page (redux): five switches, and Test buttons the caller plays
     PageAlerts,
-    AlertHeadsetOn, AlertHeadset75, AlertHeadset50, AlertHeadsetOff,
-    AlertControllersOn, AlertControllers75, AlertControllers50, AlertControllersOff,
-    AlertChargerOn, AlertCharger75, AlertCharger50, AlertChargerOff,
-    AlertThermalOn, AlertThermal75, AlertThermal50, AlertThermalOff,
-    AlertWeakOn, AlertWeak75, AlertWeak50, AlertWeakOff,
-    AlertUnstableOn, AlertUnstable75, AlertUnstable50, AlertUnstableOff,
+    AlertLevel0, AlertLevelLast = AlertLevel0 + 35,  ///< voice alert sliders: row * 6 + notch (0 = Off)
     AlertPcHelperOn, AlertPcHelperOff,
     AlertTestHeadset, AlertTestControllers, AlertTestCharger, AlertTestThermal, AlertTestWeak, AlertTestUnstable,
 };
@@ -156,6 +151,8 @@ public:
      * @return 乗っているボタンが変わった（描き直しが要る）なら true
      */
     bool pointerMove(double x, double y);
+    /** @return the level reached by dragging a slider knob since the last call (None: nothing) */
+    SettingsAction takeDrag() { const SettingsAction a = drag_; drag_ = SettingsAction::None; return a; }
 
     /**
      * Smooth scroll on the tab (VREvent_ScrollSmooth), over the editor's lanes.
@@ -286,6 +283,7 @@ private:
     LayoutEditor editor_;                       ///< the Layout page
     SettingsAction hover_ = SettingsAction::None;
     bool autostartInstalled_ = true;  ///< 最後に描いたときユニットがあったか（無ければ自動起動のボタンは押せない）
+    SettingsAction drag_ = SettingsAction::None;
     SettingsAction pressed_ = SettingsAction::None;
     bool quitArmed_ = false;
     double quitArmedUntil_ = 0.0;

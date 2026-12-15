@@ -1413,7 +1413,15 @@ int runOverlay(const Options& options) {
         }
         for (const PointerInput& input : events.pointer) {
             switch (input.type) {
-                case PointerInput::Type::Move: settingsDirty |= settings.pointerMove(input.x, input.y); break;
+                case PointerInput::Type::Move: {
+                    settingsDirty |= settings.pointerMove(input.x, input.y);
+                    const SettingsAction drag = settings.takeDrag();
+                    if (drag != SettingsAction::None) {
+                        handleSettingsAction(drag, config, watcher, vr, settings.angleStepDeg());
+                        settingsDirty = true;
+                    }
+                    break;
+                }
                 case PointerInput::Type::Scroll: {
                     const bool scrolled = settings.scroll(input.scrollDy);
                     settingsDirty |= scrolled;

@@ -336,10 +336,21 @@ std::string withEllipsis(const Pen& pen, std::string line, double size, double m
 
 bool applySettingsAction(SettingsAction action, Config& config, double angleStepDeg) {
     const Config before = config;
+    if (action >= SettingsAction::AlertLevel0 && action <= SettingsAction::AlertLevelLast) {
+        // Off keeps the last level, which is what Test then plays
+        const int index = static_cast<int>(action) - static_cast<int>(SettingsAction::AlertLevel0);
+        bool* const on[] = {&config.alertHeadsetBattery, &config.alertControllerBattery, &config.alertCharger, &config.alertThermal, &config.alertWeakCharger, &config.alertUnstableCharger};
+        int* const volume[] = {&config.alertHeadsetBatteryVolume, &config.alertControllerBatteryVolume, &config.alertChargerVolume, &config.alertThermalVolume, &config.alertWeakChargerVolume, &config.alertUnstableChargerVolume};
+        *on[index / 6] = index % 6 > 0;
+        if (index % 6 > 0) *volume[index / 6] = index % 6 * 20;
+        return !sameDisplaySettings(before, config);
+    }
     // 位置と向きのボタンは、今の固定先の値を動かす（頭は posX など、手首はその手の WristPose）
     const bool wrist = config.attachment == Attachment::LeftWrist || config.attachment == Attachment::RightWrist;
     WristPose& pose = selectedWrist(config);
     switch (action) {
+        case SettingsAction::AlertLevel0:  // sliders: handled above
+        case SettingsAction::AlertLevelLast:
         case SettingsAction::ShowOn: config.visible = true; break;
         case SettingsAction::ShowOff: config.visible = false; break;
         case SettingsAction::AttachHead: config.attachment = Attachment::Head; break;
@@ -450,30 +461,6 @@ bool applySettingsAction(SettingsAction action, Config& config, double angleStep
         case SettingsAction::Reset: resetDisplaySettings(config); break;
         case SettingsAction::RingOn: config.floorRing = true; break;
         case SettingsAction::RingOff: config.floorRing = false; break;
-        case SettingsAction::AlertHeadsetOn: config.alertHeadsetBattery = true; config.alertHeadsetBatteryVolume = 100; break;
-        case SettingsAction::AlertHeadset75: config.alertHeadsetBattery = true; config.alertHeadsetBatteryVolume = 75; break;
-        case SettingsAction::AlertHeadset50: config.alertHeadsetBattery = true; config.alertHeadsetBatteryVolume = 50; break;
-        case SettingsAction::AlertHeadsetOff: config.alertHeadsetBattery = false; break;
-        case SettingsAction::AlertControllersOn: config.alertControllerBattery = true; config.alertControllerBatteryVolume = 100; break;
-        case SettingsAction::AlertControllers75: config.alertControllerBattery = true; config.alertControllerBatteryVolume = 75; break;
-        case SettingsAction::AlertControllers50: config.alertControllerBattery = true; config.alertControllerBatteryVolume = 50; break;
-        case SettingsAction::AlertControllersOff: config.alertControllerBattery = false; break;
-        case SettingsAction::AlertChargerOn: config.alertCharger = true; config.alertChargerVolume = 100; break;
-        case SettingsAction::AlertCharger75: config.alertCharger = true; config.alertChargerVolume = 75; break;
-        case SettingsAction::AlertCharger50: config.alertCharger = true; config.alertChargerVolume = 50; break;
-        case SettingsAction::AlertChargerOff: config.alertCharger = false; break;
-        case SettingsAction::AlertThermalOn: config.alertThermal = true; config.alertThermalVolume = 100; break;
-        case SettingsAction::AlertThermal75: config.alertThermal = true; config.alertThermalVolume = 75; break;
-        case SettingsAction::AlertThermal50: config.alertThermal = true; config.alertThermalVolume = 50; break;
-        case SettingsAction::AlertThermalOff: config.alertThermal = false; break;
-        case SettingsAction::AlertWeakOn: config.alertWeakCharger = true; config.alertWeakChargerVolume = 100; break;
-        case SettingsAction::AlertWeak75: config.alertWeakCharger = true; config.alertWeakChargerVolume = 75; break;
-        case SettingsAction::AlertWeak50: config.alertWeakCharger = true; config.alertWeakChargerVolume = 50; break;
-        case SettingsAction::AlertWeakOff: config.alertWeakCharger = false; break;
-        case SettingsAction::AlertUnstableOn: config.alertUnstableCharger = true; config.alertUnstableChargerVolume = 100; break;
-        case SettingsAction::AlertUnstable75: config.alertUnstableCharger = true; config.alertUnstableChargerVolume = 75; break;
-        case SettingsAction::AlertUnstable50: config.alertUnstableCharger = true; config.alertUnstableChargerVolume = 50; break;
-        case SettingsAction::AlertUnstableOff: config.alertUnstableCharger = false; break;
         case SettingsAction::AlertPcHelperOn: config.pcHelperWarning = true; break;
         case SettingsAction::AlertPcHelperOff: config.pcHelperWarning = false; break;
         case SettingsAction::PageAlerts:  // the page is the panel's own state; tests are played by the caller
@@ -621,40 +608,21 @@ void SettingsPanel::layoutButtons() {
     // 下の段の言語・自動起動・終了と更新の帯は、文言の幅が言語や状態で変わるので render() のたびに置き直す
 }
 
+namespace {
+bool isAlertLevel(SettingsAction a) { return a >= SettingsAction::AlertLevel0 && a <= SettingsAction::AlertLevelLast; }
+int alertLevelIndex(SettingsAction a) { return static_cast<int>(a) - static_cast<int>(SettingsAction::AlertLevel0); }
+}  // namespace
+
 std::string SettingsPanel::labelOf(SettingsAction action, const UiText& text) const {
+    if (isAlertLevel(action)) return "";  // drawn as a slider
     switch (action) {
+        case SettingsAction::AlertLevel0:
+        case SettingsAction::AlertLevelLast:
         case SettingsAction::ShowOn: return text.on;
         case SettingsAction::ShowOff: return text.off;
         case SettingsAction::RingOn: return text.on;
         case SettingsAction::RingOff: return text.off;
         case SettingsAction::AlertPcHelperOn: return text.on;
-        case SettingsAction::AlertHeadsetOn:
-        case SettingsAction::AlertControllersOn:
-        case SettingsAction::AlertChargerOn:
-        case SettingsAction::AlertThermalOn:
-        case SettingsAction::AlertWeakOn:
-        case SettingsAction::AlertUnstableOn:
-            return "100%";
-        case SettingsAction::AlertHeadset75:
-        case SettingsAction::AlertControllers75:
-        case SettingsAction::AlertCharger75:
-        case SettingsAction::AlertThermal75:
-        case SettingsAction::AlertWeak75:
-        case SettingsAction::AlertUnstable75:
-            return "75%";
-        case SettingsAction::AlertHeadset50:
-        case SettingsAction::AlertControllers50:
-        case SettingsAction::AlertCharger50:
-        case SettingsAction::AlertThermal50:
-        case SettingsAction::AlertWeak50:
-        case SettingsAction::AlertUnstable50:
-            return "50%";
-        case SettingsAction::AlertHeadsetOff:
-        case SettingsAction::AlertControllersOff:
-        case SettingsAction::AlertChargerOff:
-        case SettingsAction::AlertThermalOff:
-        case SettingsAction::AlertWeakOff:
-        case SettingsAction::AlertUnstableOff:
         case SettingsAction::AlertPcHelperOff: return text.off;
         case SettingsAction::AlertTestHeadset:
         case SettingsAction::AlertTestControllers:
@@ -753,6 +721,10 @@ bool SettingsPanel::pointerMove(double x, double y) {
     // The editor gets every move on its page (a drag may run over the header and the footer)
     const bool editor = page_ == SettingsPage::Layout && editor_.pointerMove(x, y);
     const SettingsAction now = editor_.busy() ? SettingsAction::None : hitTest(x, y);
+    if (isAlertLevel(pressed_) && isAlertLevel(now) && now != pressed_ &&
+        alertLevelIndex(now) / 6 == alertLevelIndex(pressed_) / 6) {
+        pressed_ = drag_ = now;
+    }
     if (now == hover_) return editor;
     hover_ = now;
     return true;
@@ -1361,36 +1333,36 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
         const char* desc;
         SettingsAction on, off, test;
         bool value;
-        SettingsAction v75, v50;  ///< v75 == on: a plain On / Off row
+        int slider;  ///< the level block's row; -1: a plain On / Off row
         int volume;
     };
     const Row rows[] = {
-        {text.alertHeadset, text.alertHeadsetDesc, SettingsAction::AlertHeadsetOn, SettingsAction::AlertHeadsetOff,
+        {text.alertHeadset, text.alertHeadsetDesc, SettingsAction::None, SettingsAction::None,
          SettingsAction::AlertTestHeadset, config.alertHeadsetBattery,
-         SettingsAction::AlertHeadset75, SettingsAction::AlertHeadset50, config.alertHeadsetBatteryVolume},
-        {text.alertControllers, text.alertControllersDesc, SettingsAction::AlertControllersOn,
-         SettingsAction::AlertControllersOff, SettingsAction::AlertTestControllers, config.alertControllerBattery,
-         SettingsAction::AlertControllers75, SettingsAction::AlertControllers50, config.alertControllerBatteryVolume},
-        {text.alertCharger, text.alertChargerDesc, SettingsAction::AlertChargerOn, SettingsAction::AlertChargerOff,
+         0, config.alertHeadsetBatteryVolume},
+        {text.alertControllers, text.alertControllersDesc, SettingsAction::None, SettingsAction::None, SettingsAction::AlertTestControllers, config.alertControllerBattery,
+         1, config.alertControllerBatteryVolume},
+        {text.alertCharger, text.alertChargerDesc, SettingsAction::None, SettingsAction::None,
          SettingsAction::AlertTestCharger, config.alertCharger,
-         SettingsAction::AlertCharger75, SettingsAction::AlertCharger50, config.alertChargerVolume},
-        {text.alertUnstable, text.alertUnstableDesc, SettingsAction::AlertUnstableOn,
-         SettingsAction::AlertUnstableOff, SettingsAction::AlertTestUnstable, config.alertUnstableCharger,
-         SettingsAction::AlertUnstable75, SettingsAction::AlertUnstable50, config.alertUnstableChargerVolume},
-        {text.alertWeak, text.alertWeakDesc, SettingsAction::AlertWeakOn, SettingsAction::AlertWeakOff,
+         2, config.alertChargerVolume},
+        {text.alertUnstable, text.alertUnstableDesc, SettingsAction::None, SettingsAction::None, SettingsAction::AlertTestUnstable, config.alertUnstableCharger,
+         5, config.alertUnstableChargerVolume},
+        {text.alertWeak, text.alertWeakDesc, SettingsAction::None, SettingsAction::None,
          SettingsAction::AlertTestWeak, config.alertWeakCharger,
-         SettingsAction::AlertWeak75, SettingsAction::AlertWeak50, config.alertWeakChargerVolume},
-        {text.alertThermal, text.alertThermalDesc, SettingsAction::AlertThermalOn, SettingsAction::AlertThermalOff,
+         4, config.alertWeakChargerVolume},
+        {text.alertThermal, text.alertThermalDesc, SettingsAction::None, SettingsAction::None,
          SettingsAction::AlertTestThermal, config.alertThermal,
-         SettingsAction::AlertThermal75, SettingsAction::AlertThermal50, config.alertThermalVolume},
+         3, config.alertThermalVolume},
         // Not spoken, so no Test: its test action is the sentinel `on`
         {text.alertPcHelper, text.alertPcHelperDesc, SettingsAction::AlertPcHelperOn,
          SettingsAction::AlertPcHelperOff, SettingsAction::AlertPcHelperOn, config.pcHelperWarning,
-         SettingsAction::AlertPcHelperOn, SettingsAction::AlertPcHelperOn, 100},
+         -1, 100},
     };
     const double testW = 160, segW = 300;
     const double testX = x + w - kCardPad - testW, segX = testX - kGap - 10 - segW;
-    const double levelW = 400, levelX = segX + segW - levelW;  // 100 / 75 / 50 / Off
+    // Slider: notches Off, 20 ... 100 %, then the value box ending where the On / Off switch ends
+    const double valueW = 94, valueX = segX + segW - valueW;
+    const double notch = 72, trackX = valueX - 40 - 5 * notch;
     const double nameX = x + kCardPad, nameW = 330, descX = nameX + nameW;
     // Seven rows in the height the other pages give five: 52 px buttons
     constexpr int kAlertRows = 7;
@@ -1406,17 +1378,45 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
         }
         const double nameSize = fitSize(pen, r.name, 24, 16, nameW - 16, false);
         pen.text(nameX, centerBaseline(y, kAlertH, nameSize), r.name, nameSize, kText);
-        const double descSize = fitSize(pen, r.desc, 20, 14, levelX - descX - 16, false);
+        const double descSize = fitSize(pen, r.desc, 20, 14, trackX - notch / 2 - descX - 8, false);
         pen.text(descX, centerBaseline(y, kAlertH, descSize), r.desc, descSize, kTextMuted);
-        if (r.v75 == r.on) {
+        if (r.slider < 0) {
             placeFooterButton(r.on, segX, y, segW / 2, kAlertH);
             placeFooterButton(r.off, segX + segW / 2, y, segW / 2, kAlertH);
             drawSegmented(pen, text, {r.on, r.off}, r.value ? 0 : 1, true);
         } else {
-            const SettingsAction levels[] = {r.on, r.v75, r.v50, r.off};
-            for (int k = 0; k < 4; ++k) placeFooterButton(levels[k], levelX + k * levelW / 4, y, levelW / 4, kAlertH);
-            drawSegmented(pen, text, {r.on, r.v75, r.v50, r.off},
-                          !r.value ? 3 : r.volume <= 50 ? 2 : r.volume <= 75 ? 1 : 0, true);
+            const int at = !r.value ? 0 : std::clamp((r.volume + 10) / 20, 1, 5);
+            const double cy = y + kAlertH / 2, knobX = trackX + at * notch;
+            pen.color(kControl);
+            pen.roundedRect(trackX, cy - 4, 5 * notch, 8, 4);
+            cairo_fill(pen.cr);
+            if (at > 0) {  // filled from the Off end up to the knob
+                pen.color(kAccent);
+                pen.roundedRect(trackX, cy - 4, at * notch, 8, 4);
+                cairo_fill(pen.cr);
+            }
+            bool hot = false;
+            for (int k = 0; k <= 5; ++k) {
+                const auto a = static_cast<SettingsAction>(static_cast<int>(SettingsAction::AlertLevel0) + r.slider * 6 + k);
+                placeFooterButton(a, trackX + (k - 0.5) * notch, y, notch, kAlertH);
+                hot = hot || hover_ == a || pressed_ == a;
+                pen.color(kBorder);
+                pen.roundedRect(trackX + k * notch - 2, cy - 9, 4, 18, 2);
+                cairo_fill(pen.cr);
+            }
+            pen.color(kText);
+            cairo_new_path(pen.cr);
+            cairo_arc(pen.cr, knobX, cy, hot ? 19 : 17, 0, 6.283185307);
+            cairo_fill(pen.cr);
+            pen.color(kAccent);
+            cairo_arc(pen.cr, knobX, cy, 14, 0, 6.283185307);
+            cairo_fill(pen.cr);
+            pen.color(kControl);
+            pen.roundedRect(valueX, y + 4, valueW, kAlertH - 8, 12);
+            cairo_fill(pen.cr);
+            const std::string value = at == 0 ? std::string(text.off) : std::to_string(at * 20) + "%";
+            const double size = fitSize(pen, value, 22, 14, valueW - 12, true);
+            textCentered(pen, valueX + valueW / 2, centerBaseline(y, kAlertH, size), value, size, kText, true);
         }
         if (r.test == r.on) continue;
         placeFooterButton(r.test, testX, y, testW, kAlertH);
