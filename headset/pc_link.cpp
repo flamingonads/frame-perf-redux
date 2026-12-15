@@ -3,6 +3,9 @@
 #include "json.h"
 #include "metric_registry.h"
 
+#include <dirent.h>
+#include <algorithm>
+#include <fstream>
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -113,6 +116,38 @@ bool PcLink::open(double now) {
     return true;
 }
 
+namespace {
+
+/** The Frame runs vrlink (main thread "vrlinkrunthread") only while SteamVR on a PC streams to it. */
+bool vrlinkRunning() {
+    DIR* dir = ::opendir("/proc");
+    if (dir == nullptr) return false;
+    bool found = false;
+    while (const dirent* e = ::readdir(dir)) {
+        if (e->d_name[0] < '1' || e->d_name[0] > '9') continue;
+        std::ifstream comm(std::string("/proc/") + e->d_name + "/comm");
+        std::string name;
+        if (std::getline(comm, name) && name.rfind("vrlink", 0) == 0 && name != "vrlinkquery") {
+            found = true;
+            break;
+        }
+    }
+    ::closedir(dir);
+    return found;
+}
+
+}  // namespace
+
+void PcLink::updateMissing(MetricStore& store, double now) {
+    if (now - lastStreamLook_ >= 2.0) {
+        lastStreamLook_ = now;
+        if (!vrlinkRunning()) streamSince_ = 0.0;
+        else if (streamSince_ <= 0.0) streamSince_ = now;
+    }
+    const bool missing = warnMissing_ && streamSince_ > 0.0 && now - std::max(heard_, streamSince_) > kMissingSec;
+    store.setEnum(metric::kPcHelperMissing, missing ? 1 : 0, now);
+}
+
 void PcLink::poll(MetricStore& store, double now) {
     if (open(now)) {
         char buf[4097];
@@ -126,6 +161,7 @@ void PcLink::poll(MetricStore& store, double now) {
             if (!active_) std::fprintf(stderr, "[pc] PC helper connected\n");
             heard_ = now;
             active_ = true;
+            updateMissing(store, now);
             return;
         }
     }
@@ -134,4 +170,5 @@ void PcLink::poll(MetricStore& store, double now) {
         active_ = false;
         setPcNa(store, Reason::NotConnected, now);
     }
+    updateMissing(store, now);
 }

@@ -29,12 +29,22 @@ public:
     void poll(frame_perf_overlay::MetricStore& store, double now);
 
     static constexpr double kExpireSec = 3.0;
+    /** How long a stream may run without the helper before the panel says so. */
+    static constexpr double kMissingSec = 30.0;
+
+    /** The Alerts page's "PC helper warning" switch. */
+    void setMissingWarning(bool on) { warnMissing_ = on; }
 
 private:
     int fd_ = -1;
     double heard_ = -1e9;
     double lastOpenTry_ = -1e9;
     bool active_ = false;
+    bool warnMissing_ = true;
+    double streamSince_ = 0.0;   ///< when vrlink was first seen; 0 = not streaming
+    double lastStreamLook_ = -1e9;
+
+    void updateMissing(frame_perf_overlay::MetricStore& store, double now);
 
     bool open(double now);
 };

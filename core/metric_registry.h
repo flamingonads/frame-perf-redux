@@ -294,6 +294,7 @@ constexpr uint16_t kPcRenderVrPct = 2421;
 constexpr uint16_t kPcRenderGamePct = 2422;
 constexpr uint16_t kPcHelperVersion = 2423;  ///< short string, the helper's version ("ver"; 1.1.0 and later)
 constexpr uint16_t kPcHelperMismatch = 2424; ///< enum: 0 matches, 1 helper older or unknown, 2 helper newer (major.minor)
+constexpr uint16_t kPcHelperMissing = 2425;  ///< enum: 1 while the Frame streams and no helper has been heard
 // Streaming (widget 25): averages over the last second, ms
 constexpr uint16_t kStreamTotalMs = 2500;   ///< game frame submitted to shown in the headset
 constexpr uint16_t kStreamTotalP95Ms = 2501;

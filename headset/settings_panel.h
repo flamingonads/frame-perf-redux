@@ -101,6 +101,7 @@ enum class SettingsAction {
     AlertThermalOn, AlertThermalOff,
     AlertWeakOn, AlertWeakOff,
     AlertUnstableOn, AlertUnstableOff,
+    AlertPcHelperOn, AlertPcHelperOff,
     AlertTestHeadset, AlertTestControllers, AlertTestCharger, AlertTestThermal, AlertTestWeak, AlertTestUnstable,
 };
 

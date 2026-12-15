@@ -345,7 +345,15 @@ double drawToneBattery(const Pen& pen, double x, double cy, double pct, Level le
 // ---- Overview ----
 
 /** While the PC helper sends: the Overview splits its strips into a PC lane and a Frame lane */
+constexpr double kHelperNoticeH = 30;
+
 bool pcStreaming(const WidgetContext& ctx) { return ok(ctx, kPcCpuPct) || ok(ctx, kPcGpuPct) || ok(ctx, kPcFps); }
+
+/** Streaming, but no PC helper: the Overview shows one slim PC line saying so */
+bool pcHelperMissing(const WidgetContext& ctx) {
+    return !pcStreaming(ctx) && ok(ctx, kPcHelperMissing) && i(ctx, kPcHelperMissing) != 0;
+}
+
 
 /** One lane of a two-lane strip: its graph, plus icon, load and temperature level with it on the left */
 /** Machine icon, load % and temperature on one line centred on cy; `scale` 1 in a lane, larger in the Frame-only strip */
@@ -404,6 +412,15 @@ void drawStripLane(const Pen& pen, double x, double gx, double gy, double gw, do
     const double crit = budgetMs > 0 ? budgetMs * th.frameCritRatio : 1e9;
     drawLevelSeries(pen, area, history, c, warn, crit);
     drawGraphMs(pen, area, budgetMs, history);
+}
+
+void drawHelperNotice(const Pen& pen, double x, double y, double w, const WidgetContext& ctx) {
+    fillTile(pen, x, y, w, kHelperNoticeH);
+    iconPc(pen, x + 10, y + 14, kText);
+    pen.text(x + 38, y + 20, "PC", 15, kText, true);
+    const bool ja = ctx.language == WidgetLanguage::Ja;
+    drawTonePill(pen, x + w - 10 - kGraphLabelW, y + 4, ja ? "PC ヘルパー未接続" : "PC helper not connected", kToneYellow,
+                 true);
 }
 
 /** While streaming: one box per device. Title line "[icon] Frame" / "[icon] PC" with that machine's fan
@@ -667,6 +684,7 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
     // A Frame box (CPU, then GPU) with its fan in the title line; while streaming a PC box below it
     drawDeviceBox(pen, tx, s1, innerW, false, ctx, h.c, h.d, budget);
     if (pcStreaming(ctx)) drawDeviceBox(pen, tx, s1 + kOvLaneStripH + kTileGap, innerW, true, ctx, h.a, h.b, budget);
+    else if (pcHelperMissing(ctx)) drawHelperNotice(pen, tx, s1 + kOvLaneStripH + kTileGap, innerW, ctx);
 }
 
 // ---- Memory ----

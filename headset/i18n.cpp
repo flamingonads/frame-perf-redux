@@ -135,6 +135,7 @@ const UiText kJapanese = {
     "熱による制限", "熱で 15 秒以上制限されたとき",
     "充電器の力不足", "安定してつないでいるのに電池が減る（5 分ごと）",
     "充電器が不安定", "充電器が切れたりつながったりする（1 分ごと）",
+    "PC ヘルパーの警告", "ストリーミング中にパネルに表示（音声なし）",
     "▶ 試す",
 };
 
@@ -192,6 +193,7 @@ const UiText kEnglish = {
     "Thermal limit", "Heat has been holding the Frame back for 15 s",
     "Charger too weak", "Steady, but the battery still drops (every 5 min)",
     "Charger unstable", "Keeps cutting out (once a minute)",
+    "PC helper warning", "On the panel while streaming (not spoken)",
     "▶ Test",
 };
 

@@ -38,6 +38,7 @@ public:
     void setProcessOptions(const frame_perf_overlay::Layout& layout);
     /** The rules Hide system uses (nullptr = nothing is hidden). Not owned; must outlive the bridge. */
     void setHideRules(HideRules* rules) { processes_.setHideRules(rules); }
+    void setPcHelperWarning(bool on) { pcLink_.setMissingWarning(on); }
     /** @return the process lists of the last scan, for WidgetContext::processes */
     const frame_perf_overlay::ProcessListsView& processLists() const { return processView_; }
 private:

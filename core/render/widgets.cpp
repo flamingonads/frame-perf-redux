@@ -1204,7 +1204,10 @@ int widgetHeight(const WidgetInstance& w, const WidgetContext* ctx) {
         }
         case WidgetType::Overview:
             if (ctx == nullptr) return kOverviewH - kOverviewIdleShrink;
-            return (pcStreaming(*ctx) ? kOverviewPcH : kOverviewH) - (appRunning(*ctx) ? 0 : kOverviewIdleShrink);
+            return (pcStreaming(*ctx)        ? kOverviewPcH
+                    : pcHelperMissing(*ctx) ? kOverviewH + static_cast<int>(kTileGap + kHelperNoticeH)
+                                            : kOverviewH) -
+                   (appRunning(*ctx) ? 0 : kOverviewIdleShrink);
         case WidgetType::Memory: return ctx != nullptr && pcStreaming(*ctx) ? kMemoryPcH : kMemoryH;
         case WidgetType::LinkAudio: return kLinkAudioH;
         case WidgetType::PowerBattery: return kPowerBatteryH;

@@ -290,7 +290,8 @@ bool sameDisplaySettings(const Config& a, const Config& b) {
            a.widthM == b.widthM && a.alpha == b.alpha && a.alertHeadsetBattery == b.alertHeadsetBattery &&
            a.alertControllerBattery == b.alertControllerBattery && a.alertCharger == b.alertCharger &&
            a.alertThermal == b.alertThermal && a.alertWeakCharger == b.alertWeakCharger &&
-           a.alertUnstableCharger == b.alertUnstableCharger;
+           a.alertUnstableCharger == b.alertUnstableCharger &&
+           a.pcHelperWarning == b.pcHelperWarning;
 }
 
 /** Splits text into lines no wider than maxW (greedy, at spaces). */
@@ -455,6 +456,8 @@ bool applySettingsAction(SettingsAction action, Config& config, double angleStep
         case SettingsAction::AlertWeakOff: config.alertWeakCharger = false; break;
         case SettingsAction::AlertUnstableOn: config.alertUnstableCharger = true; break;
         case SettingsAction::AlertUnstableOff: config.alertUnstableCharger = false; break;
+        case SettingsAction::AlertPcHelperOn: config.pcHelperWarning = true; break;
+        case SettingsAction::AlertPcHelperOff: config.pcHelperWarning = false; break;
         case SettingsAction::PageAlerts:  // the page is the panel's own state; tests are played by the caller
         case SettingsAction::AlertTestHeadset:
         case SettingsAction::AlertTestControllers:
@@ -611,13 +614,15 @@ std::string SettingsPanel::labelOf(SettingsAction action, const UiText& text) co
         case SettingsAction::AlertChargerOn:
         case SettingsAction::AlertThermalOn:
         case SettingsAction::AlertWeakOn:
-        case SettingsAction::AlertUnstableOn: return text.on;
+        case SettingsAction::AlertUnstableOn:
+        case SettingsAction::AlertPcHelperOn: return text.on;
         case SettingsAction::AlertHeadsetOff:
         case SettingsAction::AlertControllersOff:
         case SettingsAction::AlertChargerOff:
         case SettingsAction::AlertThermalOff:
         case SettingsAction::AlertWeakOff:
-        case SettingsAction::AlertUnstableOff: return text.off;
+        case SettingsAction::AlertUnstableOff:
+        case SettingsAction::AlertPcHelperOff: return text.off;
         case SettingsAction::AlertTestHeadset:
         case SettingsAction::AlertTestControllers:
         case SettingsAction::AlertTestCharger:
@@ -1312,7 +1317,7 @@ double SettingsPanel::drawPageSwitch(const Pen& pen, const UiText& text, double 
 }
 
 void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Config& config) {
-    // One card the width of the page: title, then six rows (name, what it says, On / Off, Test)
+    // One card the width of the page: title, then seven rows (name, what it says, On / Off, Test)
     const double x = kPad, w = kWidth - 2 * kPad;
     drawCard(pen, x, kCardY, w, kCardH, 20, kCard, kCard, 0);
     pen.text(x + kCardPad, kCardY + 42, text.cardAlerts, 24, kText, true);
@@ -1337,13 +1342,16 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
          SettingsAction::AlertTestWeak, config.alertWeakCharger},
         {text.alertThermal, text.alertThermalDesc, SettingsAction::AlertThermalOn, SettingsAction::AlertThermalOff,
          SettingsAction::AlertTestThermal, config.alertThermal},
+        // Not spoken, so no Test: its test action is the sentinel `on`
+        {text.alertPcHelper, text.alertPcHelperDesc, SettingsAction::AlertPcHelperOn,
+         SettingsAction::AlertPcHelperOff, SettingsAction::AlertPcHelperOn, config.pcHelperWarning},
     };
     const double testW = 160, segW = 300;
     const double testX = x + w - kCardPad - testW, segX = testX - kGap - 10 - segW;
     const double nameX = x + kCardPad, nameW = 330, descX = nameX + nameW;
-    // Six rows in the height the other pages give five: 56 px buttons
-    constexpr int kAlertRows = 6;
-    constexpr double kAlertH = 56;
+    // Seven rows in the height the other pages give five: 52 px buttons
+    constexpr int kAlertRows = 7;
+    constexpr double kAlertH = 52;
     constexpr double kAlertGap = (kRows * kButtonH + (kRows - 1) * kGap - kAlertRows * kAlertH) / (kAlertRows - 1);
     for (int i = 0; i < kAlertRows; ++i) {
         const Row& r = rows[i];
@@ -1360,6 +1368,7 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
         placeFooterButton(r.on, segX, y, segW / 2, kAlertH);
         placeFooterButton(r.off, segX + segW / 2, y, segW / 2, kAlertH);
         drawSegmented(pen, text, {r.on, r.off}, r.value ? 0 : 1, true);
+        if (r.test == r.on) continue;
         placeFooterButton(r.test, testX, y, testW, kAlertH);
         drawButton(pen, text, r.test, false, 22, 0, false);
     }

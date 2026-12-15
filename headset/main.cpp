@@ -100,6 +100,7 @@ struct Options {
     bool fakeWarnings = false;
     double fakeFps = 0.0;
     std::string fakeHelperVersion;  ///< --fake-helper-version V (none: sends no version)
+    bool fakeNoHelper = false;  ///< --fake-no-helper: streaming with no PC helper
     std::string fakeWifi;  ///< non-empty: fake the wireless link (dBm, "home:dBm" or "none")
     std::string layoutPath;  ///< --dump-png: draw this layout (a JSON file: a layout object or a whole config)
     int benchCount = 20;     ///< --dump-png: renders to time at the end
@@ -278,6 +279,8 @@ bool parseOptions(int argc, char** argv, Options& options) {
             options.secondsGiven = true;
         } else if (arg == "--fake-frames") {
             options.fakeFrames = true;
+        } else if (arg == "--fake-no-helper") {
+            options.fakeNoHelper = true;
         } else if (arg == "--fake-pc") {
             options.fakePc = true;
         } else if (arg == "--fake-helper-version" && hasNext) {
@@ -732,6 +735,7 @@ int runDumpPng(const Options& options) {
                 options.fakeThrottle ? 100 : 199, verField.c_str());
             applyPcPacket(packet, store, t);
         }
+        if (options.fakeNoHelper) store.setEnum(frame_perf_overlay::metric::kPcHelperMissing, 1, t);
         if (!options.fakeWifi.empty()) storeFakeWifi(store, options.fakeWifi, t);
         const double r0 = nowSeconds();
         renderer.render(widgetContext(config, store, t, bridge));
@@ -1593,6 +1597,7 @@ int runOverlay(const Options& options) {
         }
 
         // ---- Voice alerts (redux) ----
+        bridge.setPcHelperWarning(config.pcHelperWarning);
         const bool anyAlert = config.alertHeadsetBattery || config.alertControllerBattery || config.alertCharger ||
                               config.alertThermal || config.alertWeakCharger ||
                               config.alertUnstableCharger;
