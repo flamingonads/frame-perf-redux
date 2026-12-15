@@ -758,6 +758,12 @@ bool VrOverlay::readSessionCounts(SessionCounts& counts) const {
     // SteamVR keeps the last session's totals (and its pid) after the game quits, and a stream from a PC counts
     // as one long fully reprojected session. Only a game running here now counts: otherwise no session ("--")
     if (vr::VRApplications() == nullptr || vr::VRApplications()->GetCurrentSceneProcessId() != s.m_nPid) counts.pid = 0;
+    // The Steam Link client is the scene app for as long as the Frame streams: not a game either
+    char key[vr::k_unMaxApplicationKeyLength] = {};
+    if (counts.pid != 0 &&
+        vr::VRApplications()->GetApplicationKeyByProcessId(s.m_nPid, key, sizeof(key)) == vr::VRApplicationError_None &&
+        std::strncmp(key, "vrlink.", 7) == 0)
+        counts.pid = 0;
     counts.presents = minus(s.m_nNumFramePresents, s.m_nNumFramePresentsOnStartup, s.m_nNumFramePresentsLoading);
     counts.reprojected =
         minus(s.m_nNumReprojectedFrames, s.m_nNumReprojectedFramesOnStartup, s.m_nNumReprojectedFramesLoading);
