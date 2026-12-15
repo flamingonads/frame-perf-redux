@@ -2,6 +2,8 @@
 // and stores its metrics in the MetricStore; the widgets read the store.
 #pragma once
 
+#include <string>
+
 #include "history.h"
 #include "layout.h"
 #include "metric_store.h"
@@ -57,6 +59,9 @@ private:
     uint32_t sessionPid_ = 0;
     double sessionStart_ = 0.0;
     uint64_t lastDropped_ = 0;
+    std::string pcGame_;       ///< the streamed game being timed
+    double pcGameStart_ = 0.0;
+    double pcGameSeen_ = -1e9;
     void readControllers(double now);
     void readProcesses(double now, bool resumed);
     PcLink pcLink_;

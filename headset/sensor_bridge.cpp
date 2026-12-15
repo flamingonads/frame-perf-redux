@@ -181,6 +181,18 @@ void SensorBridge::readSession(double now) {
     if (c.pid == 0) {
         sessionPid_ = 0;
         for (uint16_t id : kIds) store_.setNa(id, Reason::NotConnected, now);
+        // Streaming: the game runs on the PC, so time it from the helper's game name instead
+        const auto* game = store_.get(metric::kPcGameName);
+        if (game != nullptr && game->ok && !game->text.empty()) {
+            if (game->text != pcGame_) {  // a new game on the PC: its own clock
+                pcGame_ = game->text;
+                pcGameStart_ = now;
+            }
+            pcGameSeen_ = now;
+            store_.setI32(metric::kSessionSeconds, static_cast<int32_t>(now - pcGameStart_), now);
+        } else if (now - pcGameSeen_ > 60.0) {
+            pcGame_.clear();  // gone for a minute: the next game starts from zero, short helper gaps don't
+        }
         return;
     }
     if (c.pid != sessionPid_) {  // a new game: its own clock and totals
