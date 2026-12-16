@@ -14,8 +14,30 @@
 
 <img width="1920" height="1080" alt="20261209185138_1" src="https://github.com/user-attachments/assets/13d4d0a6-ebab-489e-a942-52ae653bb835" />
 
-  
+<br><br>
+
+**Standalone panel:**
+
+https://github.com/user-attachments/assets/98da871a-c817-45ae-9d2a-7d461a0337bf
+
+<br><br>
+
+**Streaming panel with Windows helper app:**
+
+https://github.com/user-attachments/assets/2ec6eb87-1a88-45a6-91b5-7bc8b3bc0548
+
+<br><br>
+
+**Voice warnings (sound on):**
+
+https://github.com/user-attachments/assets/771bd8d5-a019-4460-b628-06ede77b4cd8
+
+<br><br>
+
+**Playspace marker:**
+
 <img width="1920" height="1080" alt="The playspace center marker on the floor" src="docs/images/redux/in-headset-center-ring.jpg" />  
+
 <br>
 
 **Credits:**  
