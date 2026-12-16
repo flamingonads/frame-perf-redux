@@ -24,6 +24,28 @@ FPR is based on [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-
 **Obligatory AI disclaimer:**  
 This is a personal project to meet my own overlay needs. I am not a dev. This project was entirely created with AI and tested on one single system. 
 
+## Changes in this release (1.1.2)
+
+- Warning when you stream without the PC helper
+- Volume control for each voice alert
+- Fixed reprojection and play time while streaming
+- PC helper copes better with short gaps in the stream data
+
+All earlier changes: [CHANGELOG-redux.md](CHANGELOG-redux.md).
+
+## All features
+
+- Frame rate, reprojection and frame times
+- CPU, GPU, temperatures and fans
+- Memory use
+- Stream latency and bitrate
+- Wi-Fi signal and audio devices
+- Battery and charger status, visual and voice
+- Thermal throttling warnings, visual and voice
+- PC helper application for streaming
+- Playspace center marker
+- Updates from this fork's releases
+
 ## Install FPR
 
 Open Konsole on the Steam Frame and run:
@@ -55,65 +77,27 @@ Remove it in Windows Settings > Apps > Installed apps (close SteamVR first). The
 
 What changed in each version of the fork: [CHANGELOG-redux.md](CHANGELOG-redux.md).
 
-## The panel in different states
+## The panel
 
-These images are written out by the app itself (`--dump-png`), with sample values in the range measured while playing. Left: a game running on the Frame. Right: the same situation while streaming from a PC with the [PC helper](#pc-helper-for-streaming-from-a-pc), which adds the PC lanes, the PC's memory and the Streaming card.
+Written out by the app itself (`--dump-png`) with sample values.
 
-### Playing on battery
-
-| On the Frame | Streaming from a PC |
+| Playing on the Frame | Streaming from a PC |
 |---|---|
-| ![Playing on battery, on the Frame](docs/images/redux/panel-normal-standalone.png) | ![Playing on battery, streaming from a PC](docs/images/redux/panel-normal-streamed.png) |
+| ![Playing on the Frame](docs/images/redux/panel-frame.png) | ![Streaming from a PC with the PC helper](docs/images/redux/panel-streaming.png) |
 
-### Frame rate dropping
-
-| On the Frame | Streaming from a PC |
+| Half rate, thermal limit, weak signal, low batteries | Charger too weak |
 |---|---|
-| ![Frame rate dropping, on the Frame](docs/images/redux/panel-fps-drop-standalone.png) | ![Frame rate dropping, streaming from a PC](docs/images/redux/panel-fps-drop-streamed.png) |
+| ![Warnings](docs/images/redux/panel-warnings.png) | ![Charger too weak](docs/images/redux/panel-weak-charger.png) |
 
-### Throttled to half rate, thermal limit, weak signal and low batteries
-
-| On the Frame | Streaming from a PC |
-|---|---|
-| ![Warnings, on the Frame](docs/images/redux/panel-warnings-standalone.png) | ![Warnings, streaming from a PC](docs/images/redux/panel-warnings-streamed.png) |
-
-### Charging
-
-| On the Frame | Streaming from a PC |
-|---|---|
-| ![Charging, on the Frame](docs/images/redux/panel-charging-standalone.png) | ![Charging, streaming from a PC](docs/images/redux/panel-charging-streamed.png) |
-
-### Charger too weak (less power going in than the headset draws)
-
-A 5 V phone charger can't keep up while playing: the battery still runs down, so the charger pill turns yellow.
-
-| On the Frame | Streaming from a PC |
-|---|---|
-| ![Weak charger, on the Frame](docs/images/redux/panel-weak-charger-standalone.png) | ![Weak charger, streaming from a PC](docs/images/redux/panel-weak-charger-streamed.png) |
-
-### Home Wi-Fi instead of the dongle
-
-| On the Frame | Streaming from a PC |
-|---|---|
-| ![Home Wi-Fi, on the Frame](docs/images/redux/panel-wifi-home-standalone.png) | ![Home Wi-Fi, streaming from a PC](docs/images/redux/panel-wifi-home-streamed.png) |
-
-### Wi-Fi not connected
-
-On the Frame only: streaming needs the connection.
-
-| On the Frame |
+| Streaming without the PC helper |
 |---|
-| ![Wi-Fi not connected, on the Frame](docs/images/redux/panel-wifi-none-standalone.png) |
+| ![PC helper not connected](docs/images/redux/panel-no-helper.png) |
 
 ## Settings
 
-The settings tab in the SteamVR dashboard has four pages. The footer holds the language, autostart and center marker toggles.
-
-![Placement page](docs/images/redux/settings-placement.png)
+The settings tab in the SteamVR dashboard has four pages: Placement, Layout, Profiles and Alerts. The footer holds the language, autostart and center marker toggles.
 
 ![Layout page](docs/images/redux/settings-layout.png)
-
-![Profiles page](docs/images/redux/settings-profiles.png)
 
 ![Alerts page](docs/images/redux/settings-alerts.png)
 
