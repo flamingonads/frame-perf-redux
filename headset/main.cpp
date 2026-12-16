@@ -100,6 +100,7 @@ struct Options {
     bool fakeWarnings = false;
     double fakeFps = 0.0;
     std::string fakeHelperVersion;  ///< --fake-helper-version V (none: sends no version)
+    double fakeGapFrom = -1, fakeGapTo = -1;  ///< --fake-latency-gap A B: no latency between these seconds
     bool fakeNoHelper = false;  ///< --fake-no-helper: streaming with no PC helper
     std::string fakeWifi;  ///< non-empty: fake the wireless link (dBm, "home:dBm" or "none")
     std::string layoutPath;  ///< --dump-png: draw this layout (a JSON file: a layout object or a whole config)
@@ -281,6 +282,9 @@ bool parseOptions(int argc, char** argv, Options& options) {
             options.fakeFrames = true;
         } else if (arg == "--fake-no-helper") {
             options.fakeNoHelper = true;
+        } else if (arg == "--fake-latency-gap" && i + 2 < argc) {
+            options.fakeGapFrom = std::atof(argv[++i]);
+            options.fakeGapTo = std::atof(argv[++i]);
         } else if (arg == "--fake-pc") {
             options.fakePc = true;
         } else if (arg == "--fake-helper-version" && hasNext) {
@@ -734,6 +738,11 @@ int runDumpPng(const Options& options) {
                 59 + 5 * std::sin(k * 0.5) + (std::fmod(k, 20.0) > 14 && std::fmod(k, 20.0) < 16 ? 14.0 : 0.0),
                 options.fakeThrottle ? 100 : 199, verField.c_str());
             applyPcPacket(packet, store, t);
+            if (k >= options.fakeGapFrom && k < options.fakeGapTo) {
+                using namespace frame_perf_overlay::metric;
+                for (int id = kStreamTotalMs; id <= kStreamMbps; ++id)
+                    store.setNa(static_cast<uint16_t>(id), frame_perf_overlay::Reason::ReadFailed, t);
+            }
         }
         if (options.fakeNoHelper) store.setEnum(frame_perf_overlay::metric::kPcHelperMissing, 1, t);
         if (!options.fakeWifi.empty()) storeFakeWifi(store, options.fakeWifi, t);

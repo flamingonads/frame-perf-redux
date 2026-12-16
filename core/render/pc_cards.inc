@@ -16,7 +16,23 @@ constexpr double kPcCpuTempWarnC = 85, kPcCpuTempCritC = 95;
 constexpr double kPcGpuTempWarnC = 80, kPcGpuTempCritC = 87;
 
 bool pcActive(const WidgetContext& ctx) { return pcStreaming(ctx); }
-bool streamActive(const WidgetContext& ctx) { return ok(ctx, kStreamTotalMs); }
+// The latency can drop out for a while although the stream is fine (SteamVR's numbers fail a check on the PC).
+// While the PC helper keeps sending, the card stays for this long and shows the gap instead of vanishing.
+constexpr double kStreamGapHoldSec = 60;
+double gStreamSeenAt = -1e9;
+
+bool streamActive(const WidgetContext& ctx) {
+    if (ok(ctx, kStreamTotalMs)) {
+        gStreamSeenAt = ctx.now;
+        return true;
+    }
+    if (!pcStreaming(ctx)) {
+        gStreamSeenAt = -1e9;  // the stream is over: a new one starts without the card until it has a latency
+        return false;
+    }
+    const double age = ctx.now - gStreamSeenAt;
+    return age >= 0 && age < kStreamGapHoldSec;
+}
 
 void drawLoadStrip(const Pen& pen, double x, double y, double w, const char* label, Color c, double load,
                    Level loadLevel, double temp, Level tempLevel, const History& history, double budgetMs,
@@ -153,7 +169,14 @@ void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx,
                  {val(kStreamDecodeMs) + val(kStreamWaitMs), hexColor(0x39c5bb), 2}};
     double sum = 0;
     for (const Part& p : parts) sum += p.ms;
-    if (sum <= 0) return;
+    if (sum <= 0 || !ok(ctx, kStreamTotalMs)) {
+        pen.color(kBg);
+        pen.roundedRect(gx, ty, gw, kStBarH, 6);
+        cairo_fill(pen.cr);
+        const char* none = "no latency reading";
+        pen.text(gx + (gw - pen.measure(none, 13)) / 2, ty + kStBarH / 2 + 4.5, none, 13, kTextMuted);
+        return;
+    }
     const double gap = 2, avail = gw - 2 * gap;
     double widths[3], minW[3], extra = 0;
     for (int k = 0; k < 3; ++k) {

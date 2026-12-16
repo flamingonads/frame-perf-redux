@@ -525,6 +525,29 @@ void testBackgroundHistorySkipsOtherGraphs() {
     CHECK(s.a.points().size() == 1);
 }
 
+// The Streaming card rides out a latency dropout while the PC helper still sends, for a minute at most
+void testStreamingCardHoldsThroughGap() {
+    MetricStore store;
+    WidgetContext ctx;
+    ctx.store = &store;
+    const auto height = [&](double now) {
+        ctx.now = now;
+        return widgetHeight(inst(W::Streaming, false), &ctx);
+    };
+    store.setF32(metric::kPcFps, 80, 1.0);
+    CHECK(height(kNow) == 0);  // no latency yet
+    store.setF32(metric::kStreamTotalMs, 60, 1.0);
+    CHECK(height(kNow + 1) > 0);
+    store.setNa(metric::kStreamTotalMs, Reason::ReadFailed, 2.0);
+    CHECK(height(kNow + 30) > 0);
+    CHECK(height(kNow + 62) == 0);
+    store.setF32(metric::kStreamTotalMs, 60, 3.0);
+    CHECK(height(kNow + 70) > 0);
+    store.setNa(metric::kStreamTotalMs, Reason::ReadFailed, 4.0);
+    store.setNa(metric::kPcFps, Reason::ReadFailed, 4.0);
+    CHECK(height(kNow + 71) == 0);  // the PC went quiet: the stream is over
+}
+
 // ---- Network: the interface being down is "Not connected", not an N/A ----
 
 void testNetworkInterfaceDown() {
@@ -1031,6 +1054,7 @@ int main() {
     testSegmentedPillColours();
     testBackgroundHistoryMatchesDrawn();
     testBackgroundHistorySkipsOtherGraphs();
+    testStreamingCardHoldsThroughGap();
     if (failures == 0) std::printf("render-grid-test: all passed\n");
     return failures == 0 ? 0 : 1;
 }
