@@ -2,6 +2,23 @@
 
 Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay). The original's own history is in [CHANGELOG.md](CHANGELOG.md) (Japanese).
 
+## 1.1.2 (2026-12-16)
+
+### Voice alerts
+
+- Each alert has its own volume slider, 20 to 100 % in steps of 20, beside its On / Off switch. The slider greys out while the alert is off, and Test plays at the chosen level.
+
+### Panel
+
+- While streaming, a yellow "PC helper not connected" notice shows in the PC box when a stream has run for 30 seconds with nothing from the PC helper. Turn it off with **PC helper warning** on the Alerts page.
+- Streaming without the PC helper, the pill after the fps reads PC instead of Frame.
+- Fixed: while streaming, Steam Link's own stream client was counted as the game, so reprojected read 100 %.
+- While streaming, the play time follows the PC game by its name. It starts again when the game changes, or after a minute without one.
+
+### PC helper
+
+- Keeps sending the PC's stats for 30 seconds when SteamVR's stream data drops out for a moment, so the PC lanes no longer blank for about 10 seconds at a time. Only the latency waits.
+
 ## 1.1.1 (2026-12-12)
 
 ### Voice alerts

@@ -375,7 +375,7 @@ void addNum(std::string& out, const char* key, double v, int decimals = 1) {
 }
 
 // The helper's version, the same as the release it ships in (the panel compares major.minor)
-constexpr const char* kHelperVersion = "1.1.0";
+constexpr const char* kHelperVersion = "1.1.2";
 
 void addText(std::string& out, const char* key, std::string v) {
     if (v.empty()) return;
@@ -493,7 +493,8 @@ void samplerLoop() {
     const std::string cpuModel = cpuName();
     sockaddr_in dest{};
     std::wstring resolvedHost;
-    double resolvedAt = -1e9, lastSend = 0;
+    double resolvedAt = -1e9, lastSend = 0, streamSeen = -1e9;
+    constexpr double kStreamHoldSec = 30;
 
     while (!gStop) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -524,7 +525,10 @@ void samplerLoop() {
         bool linkUp = false;
         for (uint16_t id : {kPcStreamLink0Ping, kPcStreamLink1Ping, kPcStreamLink2Ping, kPcStreamLink3Ping})
             linkUp = linkUp || std::isfinite(sv(id));
-        const bool sendOn = streamOn || (vrUp && linkUp);
+        // The reader's 10 s cross-checks can drop latency and link pings together for 10-20 s while the stream is
+        // fine, so hold on for a while after the last good reading before calling the stream over.
+        if (streamOn || (vrUp && linkUp)) streamSeen = now;
+        const bool sendOn = vrUp && now - streamSeen < kStreamHoldSec;
 
         Snapshot s;
         s.cpu = cpu.read();
