@@ -139,7 +139,8 @@ const UiText kJapanese = {
     "▶ 試す",
     "オプション", "オプション", "コントローラーの電池",
     "NiMH の電圧は充電のほとんどの間ほぼ変わらないので、％は当て推量になります。\n"
-    "NiMH は 4 段階、アルカリは％で表示します。",
+    "NiMH は 4 段階、アルカリは％で表示します。\n"
+    "FPR は独自の NiMH カーブを使うため、SteamOS の表示とは一致しません。",
     "アルカリ", "プレイスペース中心の床に出る輪", "SteamVR と一緒に起動します。次回の SteamVR 起動から効きます",
     "黄色と赤になったとき（どちらの手でも）",
 };
@@ -203,7 +204,8 @@ const UiText kEnglish = {
     // The Options page
     "Options", "Options", "Controller batteries",
     "NiMH voltage barely changes for most of a charge, so a percentage\n"
-    "would be a guess. NiMH shows four levels, Alkaline a percentage.",
+    "would be a guess. NiMH shows four levels, Alkaline a percentage.\n"
+    "FPR uses its own NiMH curve, so it will not match SteamOS.",
     "Alkaline", "Ring on the floor at the center of your playspace",
     "Starts with SteamVR. Applies from the next SteamVR start",
     "When it turns yellow, then red, either controller",
