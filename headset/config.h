@@ -48,6 +48,7 @@ struct WristPose {
 struct Config {
     bool visible = true;            ///< false でパネルを隠す（読み取りと描画も止める）
     bool floorRing = true;          ///< white ring on the floor at the playspace center (redux)
+    bool controllerNimh = false;    ///< "controller_battery": "nimh" (four levels) or "alkaline" (%)
     // Voice alerts (redux), the Alerts page
     bool alertHeadsetBattery = true;     ///< 50 / 20 / 10 / 5 % while it runs down
     bool alertControllerBattery = true;  ///< 20 / 10 / 5 %, either controller

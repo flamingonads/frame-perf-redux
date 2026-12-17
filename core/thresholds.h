@@ -26,3 +26,14 @@ struct Thresholds {
     double controllerWarnPct = 20.0;  ///< コントローラーの電池（%）。これ以下で色が変わる
     double controllerCritPct = 10.0;
 };
+
+/**
+ * NiMH cells (redux): the controller % as four levels. SteamVR reads 1100-1500 mV as 0-100 %, and NiMH stays
+ * near 1.28 V for most of a charge, so a percentage would be a guess. These are about 1.32, 1.25 and 1.17 V.
+ */
+constexpr double kNimhFullPct = 55.0;
+constexpr double kNimhGoodPct = 38.0;
+constexpr double kNimhLowPct = 18.0;
+inline int nimhBars(double pct) {
+    return pct >= kNimhFullPct ? 4 : pct >= kNimhGoodPct ? 3 : pct >= kNimhLowPct ? 2 : 1;
+}

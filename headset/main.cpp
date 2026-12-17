@@ -613,6 +613,7 @@ frame_perf_overlay::WidgetContext widgetContext(const Config& config, const fram
     ctx.store = &store;
     ctx.processes = &bridge.processLists();
     ctx.thresholds = config.thresholds;
+    ctx.controllerNimh = config.controllerNimh;
     ctx.now = now;
     ctx.graphSeconds = config.graphSeconds;
     ctx.clockFormat = config.clockFormat;
@@ -808,6 +809,7 @@ int runDumpSettingsPng(const Options& options) {
     if (options.previewPage == "placement") panel.showPage(SettingsPage::Placement);
     if (options.previewPage == "layout") panel.showPage(SettingsPage::Layout);
     if (options.previewPage == "alerts") panel.showPage(SettingsPage::Alerts);
+    if (options.previewPage == "options") panel.showPage(SettingsPage::Options);
     ProfilesUiState profilesView;  // --preview-page profiles shows made-up profiles
     if (options.previewPage == "profiles") {
         panel.showPage(SettingsPage::Profiles);
@@ -1657,6 +1659,7 @@ int runOverlay(const Options& options) {
                     reading.batteryPct = sawSteamVrBattery ? steamVr : powerInput.kernelBatteryPct();
                     if (controllers.left.present) reading.leftPct = controllers.left.pct;
                     if (controllers.right.present) reading.rightPct = controllers.right.pct;
+                    reading.controllerNimh = config.controllerNimh;
                     reading.throttled = powerInput.throttled();
                     reading.chargeNowMah = powerInput.chargeNowMah();
                 }

@@ -1,6 +1,8 @@
 // Voice alerts (redux). See power_alerts.h.
 #include "power_alerts.h"
 
+#include "../core/thresholds.h"
+
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -107,21 +109,33 @@ std::vector<std::pair<double, AlertSound>> controllerLevels() {
     return {{20, AlertSound::ControllerBattery20}, {10, AlertSound::ControllerBattery10},
             {5, AlertSound::ControllerBattery5}};
 }
+/** NiMH: once as the battery turns yellow, once as it turns red (the levels of the panel's segments). */
+std::vector<std::pair<double, AlertSound>> nimhLevels() {
+    return {{kNimhGoodPct - 1, AlertSound::ControllerBattery20}, {kNimhLowPct - 1, AlertSound::ControllerBattery10}};
+}
 }  // namespace
 
 PowerAlerts::PowerAlerts()
     : headset_({{50, AlertSound::FrameBattery50}, {20, AlertSound::FrameBattery20}, {10, AlertSound::FrameBattery10},
                 {5, AlertSound::FrameBattery5}}),
       left_(controllerLevels(), 6.0, 5.0),
-      right_(controllerLevels(), 6.0, 5.0) {}
+      right_(controllerLevels(), 6.0, 5.0),
+      leftNimh_(nimhLevels(), 6.0, 5.0),
+      rightNimh_(nimhLevels(), 6.0, 5.0) {}
 
 std::vector<AlertSound> PowerAlerts::update(const PowerReading& r, double now) {
     std::vector<AlertSound> out;
     headset_.update(r.batteryPct, now, out);
     // Controllers: each on its own, so both running low gives one alert each. One that sleeps or is switched off
     // keeps its state (NaN changes nothing); fresh batteries read well above the margin and re-arm by themselves
-    left_.update(r.leftPct, now, out);
-    right_.update(r.rightPct, now, out);
+    // Both sets follow the readings and only the chosen one is heard, so switching never speaks an old change
+    std::vector<AlertSound> percent, nimh;
+    left_.update(r.leftPct, now, percent);
+    right_.update(r.rightPct, now, percent);
+    leftNimh_.update(r.leftPct, now, nimh);
+    rightNimh_.update(r.rightPct, now, nimh);
+    const std::vector<AlertSound>& chosen = r.controllerNimh ? nimh : percent;
+    out.insert(out.end(), chosen.begin(), chosen.end());
     trackCharger(r.chargerId);
     if (r.inputPowered == 0 || r.inputPowered == 1) {
         trackInput(r.inputPowered, now);

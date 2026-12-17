@@ -174,6 +174,15 @@ struct UiText {
     const char* alertPcHelper;
     const char* alertPcHelperDesc;
     const char* alertTest;
+    // ---- The Options page (redux) ----
+    const char* pageOptions;
+    const char* cardOptions;
+    const char* rowControllerBattery;
+    const char* controllerBatteryDesc;  ///< lines split at '\n'
+    const char* batteryAlkaline;
+    const char* floorRingDesc;
+    const char* autostartDesc;
+    const char* alertControllersNimhDesc;
 };
 
 /**

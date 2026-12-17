@@ -113,6 +113,29 @@ std::vector<AlertSound> ctrl(PowerAlerts& a, double& t, double left, double righ
     return all;
 }
 
+void nimhSpeaksAtYellowAndRed() {
+    PowerAlerts a;
+    double t = 0;
+    const auto run2 = [&](double pct) {
+        std::vector<AlertSound> all;
+        for (double end = t + 10; t < end; t += 2) {
+            PowerReading r;
+            r.leftPct = pct;
+            r.controllerNimh = true;
+            for (AlertSound s : a.update(r, t)) all.push_back(s);
+        }
+        return all;
+    };
+    run2(60);
+    check(run2(40).empty(), "green says nothing");
+    auto said = run2(37);
+    check(said.size() == 1 && said[0] == AlertSound::ControllerBattery20, "yellow");
+    check(run2(20).empty(), "no % steps on NiMH");
+    said = run2(17);
+    check(said.size() == 1 && said[0] == AlertSound::ControllerBattery10, "red");
+    check(run2(4).empty(), "nothing after red");
+}
+
 void controllersEachSpeak() {
     PowerAlerts a;
     double t = 0;
@@ -368,6 +391,7 @@ int main() {
     rechargeRearms();
     jumpSpeaksOnlyLowest();
     controllersEachSpeak();
+    nimhSpeaksAtYellowAndRed();
     controllerSleepKeepsState();
     restartJustAboveIsSilent();
     chargerStartsSilent();

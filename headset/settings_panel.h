@@ -104,10 +104,13 @@ enum class SettingsAction {
     AlertUnstableOn, AlertUnstableOff,
     AlertPcHelperOn, AlertPcHelperOff,
     AlertTestHeadset, AlertTestControllers, AlertTestCharger, AlertTestThermal, AlertTestWeak, AlertTestUnstable,
+    // The Options page (redux)
+    PageOptions,
+    BatteryNimh, BatteryAlkaline,
 };
 
 /** Which page the dashboard tab shows. */
-enum class SettingsPage { Layout, Placement, Profiles, Alerts };
+enum class SettingsPage { Layout, Placement, Profiles, Alerts, Options };
 
 /**
  * 操作を設定に反映する（Quit と None は何もしない）。位置と向きのボタンは、今の固定先（頭・左手・右手）の値を動かす。
@@ -283,7 +286,7 @@ private:
     std::vector<uint8_t> rgba_;
     std::vector<Button> buttons_;
     /** Which set of card buttons is laid out (was wristLayout_, a bool). */
-    enum class ButtonMode { Layout, Head, Wrist, Profiles, Alerts };
+    enum class ButtonMode { Layout, Head, Wrist, Profiles, Alerts, Options };
     ButtonMode mode_ = ButtonMode::Head;  ///< 今のボタンの配置（固定先・ページが変わったら render() で置き直す）
     SettingsPage page_ = SettingsPage::Placement;  ///< The tab opens on Placement, the first page
     LayoutEditor editor_;                       ///< the Layout page
@@ -388,6 +391,9 @@ private:
     void drawProfilesPage(const Pen& pen, const UiText& text, const ProfilesUiState& profiles);
     /** The Alerts page (redux): one row per voice alert with On / Off and Test. Places its buttons. */
     void drawAlertsPage(const Pen& pen, const UiText& text, const Config& config);
+
+    /** The Options page (redux): controller batteries, center marker, autostart and language. Places its buttons. */
+    void drawOptionsPage(const Pen& pen, const UiText& text, const Config& config, const AutostartStatus& autostart);
     /** A Profiles page button; a disabled one is drawn faded and isn't hittable */
     void drawProfileButton(const Pen& pen, const UiText& text, SettingsAction action, double x, double y, double w,
                            bool enabled, bool primary);

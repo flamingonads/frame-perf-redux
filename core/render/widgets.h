@@ -40,6 +40,7 @@ struct WidgetContext {
     const MetricStore* store = nullptr;
     const ProcessListsView* processes = nullptr;  ///< nullptr = no lists (drawn as N/A)
     Thresholds thresholds;
+    bool controllerNimh = false;  ///< NiMH cells: four levels instead of a %
     double now = 0.0;        ///< monotonic seconds (graph right edge)
     int graphSeconds = 30;   ///< graph window
     int clockFormat = 24;    ///< 12 or 24; 0 = the dashboard's clock "Off": General hides its Time row

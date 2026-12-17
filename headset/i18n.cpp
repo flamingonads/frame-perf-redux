@@ -137,6 +137,11 @@ const UiText kJapanese = {
     "充電器が不安定", "充電器が切れたりつながったりする（1 分ごと）",
     "PC ヘルパーの警告", "ストリーミング中にパネルに表示（音声なし）",
     "▶ 試す",
+    "オプション", "オプション", "コントローラーの電池",
+    "NiMH の電圧は充電のほとんどの間ほぼ変わらないので、％は当て推量になります。\n"
+    "NiMH は 4 段階、アルカリは％で表示します。",
+    "アルカリ", "プレイスペース中心の床に出る輪", "SteamVR と一緒に起動します。次回の SteamVR 起動から効きます",
+    "黄色と赤になったとき（どちらの手でも）",
 };
 
 const UiText kEnglish = {
@@ -195,6 +200,13 @@ const UiText kEnglish = {
     "Charger unstable", "Keeps cutting out (once a minute)",
     "PC helper warning", "On the panel while streaming (not spoken)",
     "▶ Test",
+    // The Options page
+    "Options", "Options", "Controller batteries",
+    "NiMH voltage barely changes for most of a charge, so a percentage\n"
+    "would be a guess. NiMH shows four levels, Alkaline a percentage.",
+    "Alkaline", "Ring on the floor at the center of your playspace",
+    "Starts with SteamVR. Applies from the next SteamVR start",
+    "When it turns yellow, then red, either controller",
 };
 
 }  // namespace

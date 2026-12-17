@@ -62,7 +62,7 @@ constexpr double kQuitW = 230;
 // The Layout page: the lanes on the left, the palette on the right (same height as the placement cards)
 constexpr double kEditorCardW = 1000;
 constexpr double kPaletteCardX = kPad + kEditorCardW + kCardGap;
-constexpr double kPageSwitchW = 560;  // four pages
+constexpr double kPageSwitchW = 700;  // five pages
 // The Profiles page: the list (left), the selected profile's actions (right)
 constexpr double kProfListW = 640;
 constexpr double kProfRowH = 44;
@@ -283,7 +283,7 @@ bool isFacingForward(const Config& config) {
  * @return 同じなら true
  */
 bool sameDisplaySettings(const Config& a, const Config& b) {
-    return a.visible == b.visible && a.floorRing == b.floorRing && a.language == b.language && a.attachment == b.attachment && a.posX == b.posX &&
+    return a.visible == b.visible && a.floorRing == b.floorRing && a.controllerNimh == b.controllerNimh && a.language == b.language && a.attachment == b.attachment && a.posX == b.posX &&
            a.posY == b.posY && a.posZ == b.posZ && a.yawDeg == b.yawDeg && a.pitchDeg == b.pitchDeg &&
            a.rollDeg == b.rollDeg && !(a.leftWrist != b.leftWrist) && !(a.rightWrist != b.rightWrist) &&
            a.wristFade == b.wristFade && a.wristFadeEndDeg == b.wristFadeEndDeg && a.clockFormat == b.clockFormat &&
@@ -458,6 +458,9 @@ bool applySettingsAction(SettingsAction action, Config& config, double angleStep
         case SettingsAction::Clock12: config.clockFormat = 12; break;
         case SettingsAction::Clock24: config.clockFormat = 24; break;
         case SettingsAction::Reset: resetDisplaySettings(config); break;
+        case SettingsAction::BatteryNimh: config.controllerNimh = true; break;
+        case SettingsAction::BatteryAlkaline: config.controllerNimh = false; break;
+        case SettingsAction::PageOptions: break;  // the page is the panel's own state
         case SettingsAction::RingOn: config.floorRing = true; break;
         case SettingsAction::RingOff: config.floorRing = false; break;
         case SettingsAction::AlertHeadsetOn: config.alertHeadsetBattery = true; break;
@@ -480,7 +483,7 @@ bool applySettingsAction(SettingsAction action, Config& config, double angleStep
         case SettingsAction::AlertTestCharger:
         case SettingsAction::AlertTestThermal:
         case SettingsAction::AlertTestWeak:
-        case SettingsAction::AlertTestUnstable:
+        case SettingsAction::AlertTestUnstable: break;
         case SettingsAction::LanguageJa: config.language = Language::Ja; break;
         case SettingsAction::LanguageEn: config.language = Language::En; break;
         case SettingsAction::AutostartOn:   // 自動起動は設定ファイルではなく systemd なので呼び出し側で扱う
@@ -558,6 +561,7 @@ void SettingsPanel::layoutButtons() {
     if (mode_ == ButtonMode::Layout) return;
     if (mode_ == ButtonMode::Profiles) return;  // its rows and buttons are placed as they're drawn
     if (mode_ == ButtonMode::Alerts) return;    // so are the Alerts page's
+    if (mode_ == ButtonMode::Options) return;   // and the Options page's
     const bool wristLayout = mode_ == ButtonMode::Wrist;
 
     // 左のカード「パネル」: 表示・大きさ・透明度・時計・既定に戻す
@@ -654,6 +658,9 @@ std::string SettingsPanel::labelOf(SettingsAction action, const UiText& text) co
         case SettingsAction::AlertTestWeak:
         case SettingsAction::AlertTestUnstable: return text.alertTest;
         case SettingsAction::PageAlerts: return text.pageAlerts;
+        case SettingsAction::PageOptions: return text.pageOptions;
+        case SettingsAction::BatteryNimh: return "NiMH";
+        case SettingsAction::BatteryAlkaline: return text.batteryAlkaline;
         case SettingsAction::LanguageJa: return "日本語";
         case SettingsAction::LanguageEn: return "English";
         case SettingsAction::AttachHead: return text.attachHead;
@@ -770,10 +777,12 @@ SettingsAction SettingsPanel::pointerDown(double x, double y, double now) {
     }
     pressed_ = hover_;
     if (pressed_ == SettingsAction::PageLayout || pressed_ == SettingsAction::PagePlacement ||
-        pressed_ == SettingsAction::PageProfiles || pressed_ == SettingsAction::PageAlerts) {
+        pressed_ == SettingsAction::PageProfiles || pressed_ == SettingsAction::PageAlerts ||
+        pressed_ == SettingsAction::PageOptions) {
         page_ = pressed_ == SettingsAction::PageLayout      ? SettingsPage::Layout
                 : pressed_ == SettingsAction::PagePlacement ? SettingsPage::Placement
                 : pressed_ == SettingsAction::PageAlerts    ? SettingsPage::Alerts
+                : pressed_ == SettingsAction::PageOptions   ? SettingsPage::Options
                                                             : SettingsPage::Profiles;
         editor_.pointerLeave();
         quitArmed_ = false;
@@ -1078,36 +1087,10 @@ void SettingsPanel::drawFacingCard(const Pen& pen, const UiText& text, const Con
     }
 }
 
-void SettingsPanel::drawFooter(const Pen& pen, const UiText& text, const Config& config,
+void SettingsPanel::drawFooter(const Pen& pen, const UiText& text, const Config&,
                                const AutostartStatus& autostart) {
     const double y = kFooterY;
-    const double labelSize = 20;
-    double x = kPad;
-    // 言語
-    x += pen.text(x, centerBaseline(y, kButtonH, labelSize), text.rowLanguage, labelSize, kTextMuted) + 14;
-    placeFooterButton(SettingsAction::LanguageJa, x, y, kFooterSegmentW / 2, kButtonH);
-    placeFooterButton(SettingsAction::LanguageEn, x + kFooterSegmentW / 2, y, kFooterSegmentW / 2, kButtonH);
-    drawSegmented(pen, text, {SettingsAction::LanguageJa, SettingsAction::LanguageEn},
-                  config.language == Language::Ja ? 0 : 1, true);
-    x += kFooterSegmentW + 40;
-    // 自動起動（ユニットが無いときはグレーで押せない。切り替え中も薄く）
     const bool installed = autostart.state != AutostartStatus::State::NotInstalled;
-    autostartInstalled_ = installed;
-    x += pen.text(x, centerBaseline(y, kButtonH, labelSize), text.rowAutostart, labelSize, kTextMuted) + 14;
-    placeFooterButton(SettingsAction::AutostartOn, x, y, kFooterSegmentW / 2, kButtonH);
-    placeFooterButton(SettingsAction::AutostartOff, x + kFooterSegmentW / 2, y, kFooterSegmentW / 2, kButtonH);
-    const int selected = autostart.state == AutostartStatus::State::Enabled
-                             ? 0
-                             : (autostart.state == AutostartStatus::State::Disabled ? 1 : -1);
-    drawSegmented(pen, text, {SettingsAction::AutostartOn, SettingsAction::AutostartOff}, selected,
-                  installed && !autostart.busy);
-
-    x += kFooterSegmentW + 40;
-    // Floor center ring (config.floorRing)
-    x += pen.text(x, centerBaseline(y, kButtonH, labelSize), text.rowFloorRing, labelSize, kTextMuted) + 14;
-    placeFooterButton(SettingsAction::RingOn, x, y, kFooterSegmentW / 2, kButtonH);
-    placeFooterButton(SettingsAction::RingOff, x + kFooterSegmentW / 2, y, kFooterSegmentW / 2, kButtonH);
-    drawSegmented(pen, text, {SettingsAction::RingOn, SettingsAction::RingOff}, config.floorRing ? 0 : 1, true);
 
     // 終了（赤い枠の控えめなボタン。確認中は赤い塗り）
     const double quitX = kWidth - kPad - kQuitW;
@@ -1123,8 +1106,8 @@ void SettingsPanel::drawFooter(const Pen& pen, const UiText& text, const Config&
                  quitArmed_ ? kOnAccent : kText, true);
 
     // 最下行（1 行だけ）: 失敗（赤）> 切り替え中 > ユニットが無い > ふだんの説明
-    const double lineY = kHeight - 24;
-    const double maxW = kWidth - kPad * 2;
+    const double lineY = centerBaseline(y, kButtonH, 17);
+    const double maxW = quitX - kPad - 20;
     std::string note;
     Color noteColor = kTextMuted;
     bool bold = false;
@@ -1138,7 +1121,7 @@ void SettingsPanel::drawFooter(const Pen& pen, const UiText& text, const Config&
     } else if (!installed) {
         note = text.autostartNotInstalled;
     } else {
-        note = std::string(text.footer) + text.sentenceBreak + text.autostartNextLaunch;
+        note = text.footer;
     }
     pen.text(kPad, lineY, note, fitSize(pen, note, 17, 12, maxW, bold), noteColor, bold);
 }
@@ -1326,20 +1309,22 @@ void SettingsPanel::drawUpdateBar(const Pen& pen, const UiText& text, const Conf
 }
 
 double SettingsPanel::drawPageSwitch(const Pen& pen, const UiText& text, double left) {
-    // Placement | Layout | Profiles | Alerts
+    // Placement | Layout | Profiles | Alerts | Options
     const double y = kHeaderY + (kHeaderH - kButtonH) / 2;
-    const double part = kPageSwitchW / 4;
+    const double part = kPageSwitchW / 5;
     placeFooterButton(SettingsAction::PagePlacement, left, y, part, kButtonH);
     placeFooterButton(SettingsAction::PageLayout, left + part, y, part, kButtonH);
     placeFooterButton(SettingsAction::PageProfiles, left + 2 * part, y, part, kButtonH);
     placeFooterButton(SettingsAction::PageAlerts, left + 3 * part, y, part, kButtonH);
+    placeFooterButton(SettingsAction::PageOptions, left + 4 * part, y, part, kButtonH);
     const int selected = page_ == SettingsPage::Placement ? 0
                          : page_ == SettingsPage::Layout  ? 1
                          : page_ == SettingsPage::Profiles ? 2
-                                                          : 3;
+                         : page_ == SettingsPage::Alerts   ? 3
+                                                           : 4;
     drawSegmented(pen, text,
                   {SettingsAction::PagePlacement, SettingsAction::PageLayout, SettingsAction::PageProfiles,
-                   SettingsAction::PageAlerts},
+                   SettingsAction::PageAlerts, SettingsAction::PageOptions},
                   selected, true);
     return left + kPageSwitchW;
 }
@@ -1363,7 +1348,7 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
         {text.alertHeadset, text.alertHeadsetDesc, SettingsAction::AlertHeadsetOn, SettingsAction::AlertHeadsetOff,
          SettingsAction::AlertTestHeadset, config.alertHeadsetBattery,
          0, config.alertHeadsetBatteryVolume},
-        {text.alertControllers, text.alertControllersDesc, SettingsAction::AlertControllersOn, SettingsAction::AlertControllersOff, SettingsAction::AlertTestControllers, config.alertControllerBattery,
+        {text.alertControllers, config.controllerNimh ? text.alertControllersNimhDesc : text.alertControllersDesc, SettingsAction::AlertControllersOn, SettingsAction::AlertControllersOff, SettingsAction::AlertTestControllers, config.alertControllerBattery,
          1, config.alertControllerBatteryVolume},
         {text.alertCharger, text.alertChargerDesc, SettingsAction::AlertChargerOn, SettingsAction::AlertChargerOff,
          SettingsAction::AlertTestCharger, config.alertCharger,
@@ -1436,6 +1421,65 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
         if (r.test == r.on) continue;
         placeFooterButton(r.test, testX, y, testW, kAlertH);
         drawButton(pen, text, r.test, false, 22, 0, false);
+    }
+}
+
+void SettingsPanel::drawOptionsPage(const Pen& pen, const UiText& text, const Config& config,
+                                    const AutostartStatus& autostart) {
+    const double x = kPad, w = kWidth - 2 * kPad;
+    drawCard(pen, x, kCardY, w, kCardH, 20, kCard, kCard, 0);
+    pen.text(x + kCardPad, kCardY + 42, text.cardOptions, 24, kText, true);
+    const bool installed = autostart.state != AutostartStatus::State::NotInstalled;
+    autostartInstalled_ = installed;
+    const int started = autostart.state == AutostartStatus::State::Enabled
+                            ? 0
+                            : (autostart.state == AutostartStatus::State::Disabled ? 1 : -1);
+    struct Row {
+        const char* name;
+        const char* desc;  ///< lines split at '\n'
+        SettingsAction first, second;
+        int selected;
+        bool enabled;
+        double height;
+    };
+    const Row rows[] = {
+        {text.rowControllerBattery, text.controllerBatteryDesc, SettingsAction::BatteryNimh,
+         SettingsAction::BatteryAlkaline, config.controllerNimh ? 0 : 1, true, 130},
+        {text.rowFloorRing, text.floorRingDesc, SettingsAction::RingOn, SettingsAction::RingOff,
+         config.floorRing ? 0 : 1, true, 88},
+        {text.rowAutostart, text.autostartDesc, SettingsAction::AutostartOn, SettingsAction::AutostartOff, started,
+         installed && !autostart.busy, 88},
+        {text.rowLanguage, "", SettingsAction::LanguageJa, SettingsAction::LanguageEn,
+         config.language == Language::Ja ? 0 : 1, true, 88},
+    };
+    const double segW = 296, segX = x + w - kCardPad - segW;
+    const double nameX = x + kCardPad, descX = nameX + 330;
+    double top = kRowY0;
+    for (const Row& r : rows) {
+        pen.color(kControl);
+        cairo_rectangle(pen.cr, x + kCardPad, top, w - 2 * kCardPad, 1);
+        cairo_fill(pen.cr);
+        const double y = top + (r.height - kButtonH) / 2;
+        const double nameSize = fitSize(pen, r.name, 24, 16, descX - nameX - 16, false);
+        pen.text(nameX, centerBaseline(y, kButtonH, nameSize), r.name, nameSize, kText);
+        std::vector<std::string> lines;
+        const std::string desc = r.desc;
+        for (size_t at = 0; at < desc.size();) {
+            const size_t end = std::min(desc.find('\n', at), desc.size());
+            lines.push_back(desc.substr(at, end - at));
+            at = end + 1;
+        }
+        const double lineH = 29;
+        double lineTop = top + (r.height - lines.size() * lineH) / 2;
+        for (const std::string& line : lines) {
+            const double size = fitSize(pen, line, 19, 13, segX - descX - 20, false);
+            pen.text(descX, centerBaseline(lineTop, lineH, size), line, size, kTextMuted);
+            lineTop += lineH;
+        }
+        placeFooterButton(r.first, segX, y, segW / 2, kButtonH);
+        placeFooterButton(r.second, segX + segW / 2, y, segW / 2, kButtonH);
+        drawSegmented(pen, text, {r.first, r.second}, r.selected, r.enabled);
+        top += r.height;
     }
 }
 
@@ -1572,6 +1616,7 @@ void SettingsPanel::render(const Config& config, const AutostartStatus& autostar
     const ButtonMode mode = page_ == SettingsPage::Layout            ? ButtonMode::Layout
                             : page_ == SettingsPage::Profiles       ? ButtonMode::Profiles
                             : page_ == SettingsPage::Alerts         ? ButtonMode::Alerts
+                            : page_ == SettingsPage::Options        ? ButtonMode::Options
                             : config.attachment == Attachment::Head ? ButtonMode::Head
                                                                     : ButtonMode::Wrist;
     if (mode != mode_) {
@@ -1603,6 +1648,7 @@ void SettingsPanel::render(const Config& config, const AutostartStatus& autostar
         drawFacingCard(pen, t, config);
     }
     if (page_ == SettingsPage::Alerts) drawAlertsPage(pen, t, config);
+    if (page_ == SettingsPage::Options) drawOptionsPage(pen, t, config, autostart);
     if (page_ == SettingsPage::Profiles) {
         drawProfilesPage(pen, t, profiles);
     } else {

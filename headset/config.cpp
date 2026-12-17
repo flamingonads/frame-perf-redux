@@ -226,13 +226,17 @@ bool loadConfig(const std::string& path, Config& out, std::vector<std::string>& 
 
     Config config;  // 書かれていない項目は既定値
     warnUnknownKeys(root,
-                    {"visible", "floor_ring", "voice_alerts", "alert_headset_battery", "alert_controller_battery", "alert_charger", "alert_thermal", "alert_weak_charger", "alert_unstable_charger", "pc_helper_warning", "alert_headset_battery_volume", "alert_controller_battery_volume", "alert_charger_volume", "alert_thermal_volume", "alert_weak_charger_volume", "alert_unstable_charger_volume", "background_graphs", "update_check", "language", "attachment", "position", "rotation", "left_wrist",
+                    {"visible", "floor_ring", "controller_battery", "voice_alerts", "alert_headset_battery", "alert_controller_battery", "alert_charger", "alert_thermal", "alert_weak_charger", "alert_unstable_charger", "pc_helper_warning", "alert_headset_battery_volume", "alert_controller_battery_volume", "alert_charger_volume", "alert_thermal_volume", "alert_weak_charger_volume", "alert_unstable_charger_volume", "background_graphs", "update_check", "language", "attachment", "position", "rotation", "left_wrist",
                      "right_wrist", "wrist_fade", "wrist_fade_end_deg", "clock_format", "width_m", "alpha",
                      "update_interval_ms", "graph_seconds", "font", "font_bold", "thresholds", "layout",
                      "active_profile"},
                     "", warnings);
     readBool(root, "visible", config.visible, warnings);
     readBool(root, "floor_ring", config.floorRing, warnings);
+    std::string battery = "alkaline";
+    readString(root, "controller_battery", battery, warnings);
+    config.controllerNimh = battery == "nimh";
+    if (!config.controllerNimh && battery != "alkaline") warnings.push_back("controller_battery: use \"nimh\" or \"alkaline\"");
     readBool(root, "alert_headset_battery", config.alertHeadsetBattery, warnings);
     readBool(root, "alert_controller_battery", config.alertControllerBattery, warnings);
     readBool(root, "alert_charger", config.alertCharger, warnings);
@@ -383,6 +387,7 @@ bool saveConfig(const std::string& path, const Config& config, std::string& erro
         "  \"rotation\": { \"yaw\": %.4g, \"pitch\": %.4g, \"roll\": %.4g },\n",
         boolean(config.visible), boolean(config.floorRing), boolean(config.alertHeadsetBattery), boolean(config.alertControllerBattery), boolean(config.alertCharger), boolean(config.alertThermal), boolean(config.alertWeakCharger), boolean(config.alertUnstableCharger), boolean(config.pcHelperWarning), config.alertHeadsetBatteryVolume, config.alertControllerBatteryVolume, config.alertChargerVolume, config.alertThermalVolume, config.alertWeakChargerVolume, config.alertUnstableChargerVolume, boolean(config.backgroundGraphs), boolean(config.updateCheck), languageCode(config.language), attachmentName(config.attachment),
         config.posX, config.posY, config.posZ, config.yawDeg, config.pitchDeg, config.rollDeg);
+    std::fprintf(file, "  \"controller_battery\": \"%s\",\n", config.controllerNimh ? "nimh" : "alkaline");
     for (const char* key : {"left_wrist", "right_wrist"}) {
         const WristPose& p = key[0] == 'l' ? config.leftWrist : config.rightWrist;
         std::fprintf(file, "  \"%s\": { \"x\": %.4g, \"y\": %.4g, \"z\": %.4g, \"pitch\": %.4g, \"yaw\": %.4g, \"roll\": %.4g },\n",

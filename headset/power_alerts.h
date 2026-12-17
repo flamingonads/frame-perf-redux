@@ -48,6 +48,7 @@ struct PowerReading {
     int inputPowered = -1;
     double leftPct = kNoReading;     ///< left controller battery %
     double rightPct = kNoReading;    ///< right controller battery %
+    bool controllerNimh = false;     ///< NiMH cells: speak at yellow and red instead of 20 / 10 / 5 %
     int throttled = -1;              ///< 1 while a CPU or GPU cooling device limits clocks (the "Thermal limit" pill)
     double chargeNowMah = kNoReading;  ///< the fuel gauge's stored charge (mAh), the "charger too weak" trend
     /** The charger's USB-C PD identity (maker and product), empty when it gives none or the Frame isn't taking
@@ -154,6 +155,8 @@ private:
     LevelWatcher headset_;
     LevelWatcher left_;
     LevelWatcher right_;
+    LevelWatcher leftNimh_;
+    LevelWatcher rightNimh_;
 
     int candidate_ = -1;        ///< latest raw input state
     double candidateSince_ = 0;
