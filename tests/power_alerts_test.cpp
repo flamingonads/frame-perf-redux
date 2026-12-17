@@ -129,10 +129,10 @@ void nimhSpeaksAtYellowAndRed() {
     run2(60);
     check(run2(40).empty(), "green says nothing");
     auto said = run2(37);
-    check(said.size() == 1 && said[0] == AlertSound::ControllerBattery20, "yellow");
+    check(said.size() == 1 && said[0] == AlertSound::ControllerBatteryMedium, "yellow");
     check(run2(20).empty(), "no % steps on NiMH");
     said = run2(17);
-    check(said.size() == 1 && said[0] == AlertSound::ControllerBattery10, "red");
+    check(said.size() == 1 && said[0] == AlertSound::ControllerBatteryLow, "red");
     check(run2(4).empty(), "nothing after red");
 }
 

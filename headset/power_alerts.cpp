@@ -27,6 +27,8 @@ const char* alertFileName(AlertSound sound) {
         case AlertSound::ControllerBattery20: return "ControllerBattery20.mp3";
         case AlertSound::ControllerBattery10: return "ControllerBattery10.mp3";
         case AlertSound::ControllerBattery5: return "ControllerBattery5.mp3";
+        case AlertSound::ControllerBatteryMedium: return "ControllerBatteryMedium.mp3";
+        case AlertSound::ControllerBatteryLow: return "ControllerBatteryLow.mp3";
         case AlertSound::ChargerConnected: return "ChargerConnected.mp3";
         case AlertSound::ChargerDisconnected: return "ChargerDisconnected.mp3";
         case AlertSound::ThermalLimit: return "ThermalLimit.mp3";
@@ -44,7 +46,9 @@ AlertKind alertKind(AlertSound sound) {
         case AlertSound::FrameBattery5: return AlertKind::HeadsetBattery;
         case AlertSound::ControllerBattery20:
         case AlertSound::ControllerBattery10:
-        case AlertSound::ControllerBattery5: return AlertKind::ControllerBattery;
+        case AlertSound::ControllerBattery5:
+        case AlertSound::ControllerBatteryMedium:
+        case AlertSound::ControllerBatteryLow: return AlertKind::ControllerBattery;
         case AlertSound::ChargerConnected:
         case AlertSound::ChargerDisconnected: return AlertKind::Charger;
         case AlertSound::ThermalLimit: return AlertKind::Thermal;
@@ -111,7 +115,7 @@ std::vector<std::pair<double, AlertSound>> controllerLevels() {
 }
 /** NiMH: once as the battery turns yellow, once as it turns red (the levels of the panel's segments). */
 std::vector<std::pair<double, AlertSound>> nimhLevels() {
-    return {{kNimhGoodPct - 1, AlertSound::ControllerBattery20}, {kNimhLowPct - 1, AlertSound::ControllerBattery10}};
+    return {{kNimhGoodPct - 1, AlertSound::ControllerBatteryMedium}, {kNimhLowPct - 1, AlertSound::ControllerBatteryLow}};
 }
 }  // namespace
 

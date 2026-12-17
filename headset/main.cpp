@@ -1459,7 +1459,8 @@ int runOverlay(const Options& options) {
                         static const AlertSound kTest[] = {AlertSound::FrameBattery20, AlertSound::ControllerBattery20,
                                                            AlertSound::ChargerDisconnected, AlertSound::ThermalLimit,
                                                            AlertSound::WeakCharger, AlertSound::ChargerUnstable};
-                        const AlertSound test = kTest[static_cast<int>(action) - static_cast<int>(SettingsAction::AlertTestHeadset)];
+                        AlertSound test = kTest[static_cast<int>(action) - static_cast<int>(SettingsAction::AlertTestHeadset)];
+                        if (test == AlertSound::ControllerBattery20 && config.controllerNimh) test = AlertSound::ControllerBatteryMedium;
                         alertPlayer.play(test, alertVolume(config, frame_perf_overlay::alertKind(test)));
                     } else if (action == SettingsAction::UpdateCheckNow) {
                         updater.checkNow();  // works even with update_check off

@@ -23,6 +23,8 @@ enum class AlertSound {
     ControllerBattery20,
     ControllerBattery10,
     ControllerBattery5,
+    ControllerBatteryMedium,  ///< NiMH: the battery turned yellow
+    ControllerBatteryLow,     ///< NiMH: it turned red
     ChargerConnected,
     ChargerDisconnected,
     ThermalLimit,
