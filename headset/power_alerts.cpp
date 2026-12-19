@@ -201,6 +201,15 @@ void PowerAlerts::updatePower(int powered, double now, std::vector<AlertSound>& 
     if (cycling_) return;
     // Just woke: the input can blip; wait, then only a real change is spoken (announced_ is still the old state)
     if (now < wakeUntil_) return;
+    if (wakePending_) {
+        wakePending_ = false;
+        if (accepted_ == 1 && now - lastPowerAlert_ >= kPowerQuietSec) {
+            announced_ = 1;
+            lastPowerAlert_ = now;
+            out.push_back(AlertSound::ChargerConnected);
+            return;
+        }
+    }
     if (accepted_ != announced_ && now - lastPowerAlert_ >= kPowerQuietSec) {
         announced_ = accepted_;
         lastPowerAlert_ = now;

@@ -158,9 +158,13 @@ public:
     /** Forget the charger state and the charge trend (after standby): the next state is learned silently. */
     void resetPower();
     /** The headset just woke from standby: its USB-C input can drop and come back for a moment, so charger
-     *  connected / disconnected wait kWakeHoldSec, then speak only if the state really changed, and the blip
-     *  doesn't count towards "unstable". */
-    void wake(double now) { wakeUntil_ = now + kWakeHoldSec; }
+     *  connected / disconnected wait kWakeHoldSec and the blip doesn't count towards "unstable". Then "charger
+     *  connected" is said if power is in (on every wake), or "disconnected" if it was
+     *  unplugged meanwhile and that wasn't said yet. */
+    void wake(double now) {
+        wakeUntil_ = now + kWakeHoldSec;
+        wakePending_ = true;
+    }
     /** @return the last charger identity seen (empty if none yet) */
     const std::string& chargerId() const { return chargerId_; }
 
@@ -194,6 +198,7 @@ private:
     int announced_ = -1;        ///< last state spoken (or learned silently)
     double lastPowerAlert_ = -1e9;
     double wakeUntil_ = -1e9;   ///< charger alerts held until then (after waking)
+    bool wakePending_ = false;  ///< say "connected" once the wake hold ends, if power is in
 
     double throttledSince_ = -1;  ///< since when the limit has held (-1: not now)
     double clearSince_ = -1;      ///< since when it has been off (-1: on, or never seen)

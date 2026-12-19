@@ -231,11 +231,11 @@ void wakeBlipIsQuiet() {
     double t = 0;
     power(a, t, 1, 20);
     a.wake(t);
-    // The input drops for 2 s and comes back as the headset wakes: nothing said
+    // The input drops for 2 s and comes back as the headset wakes: no "disconnected", one "connected" after the hold
     auto said = power(a, t, 0, 2);
     auto more = power(a, t, 1, 30);
     said.insert(said.end(), more.begin(), more.end());
-    check(said.empty(), "wake blip: silent");
+    check(said.size() == 1 && said[0] == AlertSound::ChargerConnected, "wake with power in: connected once");
     // Unplugged during wake for real: said once the hold ends
     a.wake(t);
     const auto off = power(a, t, 0, 10);
@@ -252,7 +252,15 @@ void wakeBlipIsQuiet() {
         all.insert(all.end(), x.begin(), x.end());
         all.insert(all.end(), y.begin(), y.end());
     }
-    check(all.empty() && !b.cycling(), "repeated wake blips: no alerts, not cycling");
+    check(all.size() == 3 && !b.cycling(), "repeated wakes: connected each time, never unstable");
+    for (AlertSound s : all) check(s == AlertSound::ChargerConnected, "only connected");
+    // Waking unplugged (and already said): silent
+    PowerAlerts c;
+    double v = 0;
+    power(c, v, 1, 20);
+    power(c, v, 0, 10);
+    c.wake(v);
+    check(power(c, v, 0, 20).empty(), "wake unplugged: silent");
 }
 
 void resetLearnsAgain() {
