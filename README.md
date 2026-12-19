@@ -48,7 +48,7 @@ This is a personal project to meet my own overlay needs. I am not a dev. This pr
 
 ## Changes in this release (1.1.3)
 
-- Rechargeable (NiMH) controller batteries, on a new Options page
+- Rechargeable (NiMH) controller batteries with a custom voltage curve, on a new Options page
 - PC helper tells you when an update is out
 - PC helper GPU load on AMD and Intel cards (untested)
 - Install command works from Desktop Mode
