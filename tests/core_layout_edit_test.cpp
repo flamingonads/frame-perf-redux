@@ -69,6 +69,7 @@ void testPaletteRules() {
     }
     CHECK(!isOfferedInPalette(W::None));
     CHECK(!isOfferedInPalette(static_cast<W>(10)));
+    CHECK(!isOfferedInPalette(W::PcStats));  // redundant with the Overview's PC lanes
 
     const Layout layout = make({{W::Frame, W::Network}, {W::Network, W::Cpu}});
     CHECK(countType(layout, W::Network) == 2);  // a hand-written layout may repeat; edits won't add more

@@ -10,6 +10,9 @@ bool isRepeatable(WidgetType /*type*/) {
 }
 
 bool isOfferedInPalette(WidgetType type) {
+    // The redux PC card repeats what the Overview's PC lanes show while streaming, so it is no longer offered.
+    // A layout that already has it keeps it.
+    if (type == WidgetType::PcStats) return false;
     return widgetKey(type) != nullptr;  // not None, not a reserved number
 }
 
