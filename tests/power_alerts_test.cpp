@@ -195,6 +195,35 @@ void lossAndReturnSpoken() {
     check(back.size() == 1 && back[0] == AlertSound::ChargerConnected, "back within 1-2 s");
 }
 
+void wakeBlipIsQuiet() {
+    PowerAlerts a;
+    double t = 0;
+    power(a, t, 1, 20);
+    a.wake(t);
+    // The input drops for 2 s and comes back as the headset wakes: nothing said
+    auto said = power(a, t, 0, 2);
+    auto more = power(a, t, 1, 30);
+    said.insert(said.end(), more.begin(), more.end());
+    check(said.empty(), "wake blip: silent");
+    // Unplugged during wake for real: said once the hold ends
+    a.wake(t);
+    const auto off = power(a, t, 0, 10);
+    check(off.size() == 1 && off[0] == AlertSound::ChargerDisconnected, "real change after wake: said once");
+    // And the blips never add up to "unstable"
+    PowerAlerts b;
+    double u = 0;
+    power(b, u, 1, 20);
+    std::vector<AlertSound> all;
+    for (int k = 0; k < 3; ++k) {
+        b.wake(u);
+        auto x = power(b, u, 0, 1);
+        auto y = power(b, u, 1, 9);
+        all.insert(all.end(), x.begin(), x.end());
+        all.insert(all.end(), y.begin(), y.end());
+    }
+    check(all.empty() && !b.cycling(), "repeated wake blips: no alerts, not cycling");
+}
+
 void resetLearnsAgain() {
     PowerAlerts a;
     double t = 0;
@@ -397,6 +426,7 @@ int main() {
     chargerStartsSilent();
     lossAndReturnSpoken();
     resetLearnsAgain();
+    wakeBlipIsQuiet();
     unknownIgnored();
     thermalAfterHold();
     cyclingChargerThatKeepsUpIsQuiet();

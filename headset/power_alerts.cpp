@@ -152,7 +152,7 @@ std::vector<AlertSound> PowerAlerts::update(const PowerReading& r, double now) {
 
 void PowerAlerts::trackInput(int powered, double now) {
     if (powered == 1) lastPowerSeen_ = now;
-    if (lastRaw_ != -1 && powered != lastRaw_) {
+    if (lastRaw_ != -1 && powered != lastRaw_ && now >= wakeUntil_) {
         changes_.push_back(now);
         lastRawChange_ = now;
     }
@@ -181,6 +181,8 @@ void PowerAlerts::updatePower(int powered, double now, std::vector<AlertSound>& 
     // While it cycles, nothing is spoken here and the last spoken state is kept, so once it settles only a real
     // difference (it ended unplugged, or charging properly) is spoken
     if (cycling_) return;
+    // Just woke: the input can blip; wait, then only a real change is spoken (announced_ is still the old state)
+    if (now < wakeUntil_) return;
     if (accepted_ != announced_ && now - lastPowerAlert_ >= kPowerQuietSec) {
         announced_ = accepted_;
         lastPowerAlert_ = now;

@@ -1346,6 +1346,7 @@ int runOverlay(const Options& options) {
     frame_perf_overlay::AlertPlayer alertPlayer(paths::dataHome() + "/" + paths::kAppName + "/sounds");
     double nextAlertTick = 0.0;
     bool alertsAwake = false;
+    bool wasWorn = true;  // so starting the app is not taken as a wake
     bool sawSteamVrBattery = false;
     while (!gStopRequested && !userQuit) {
         ++loopCount;
@@ -1639,6 +1640,9 @@ int runOverlay(const Options& options) {
         // In standby only the charger is still watched, so plugging, unplugging and a connection that keeps
         // dropping are heard with the headset off. Battery, controller and heat alerts wait until it's worn
         const bool worn = hmdInUse(activityLevel);
+        // Waking from standby: the charger input can drop and return for a moment, so charger alerts wait
+        if (worn && !wasWorn) powerAlerts.wake(nowSeconds());
+        wasWorn = worn;
         const bool alertsOn = anyAlert && (worn || config.alertCharger || config.alertUnstableCharger);
         if (alertsOn) {
             // Nobody watched the charger until now, so it may have changed: its state is learned again silently
