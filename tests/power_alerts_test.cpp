@@ -238,7 +238,7 @@ void wakeBlipIsQuiet() {
     check(said.size() == 1 && said[0] == AlertSound::ChargerConnected, "wake with power in: connected once");
     // Unplugged during wake for real: said once the hold ends
     a.wake(t);
-    const auto off = power(a, t, 0, 10);
+    const auto off = power(a, t, 0, 20);
     check(off.size() == 1 && off[0] == AlertSound::ChargerDisconnected, "real change after wake: said once");
     // And the blips never add up to "unstable"
     PowerAlerts b;
@@ -248,7 +248,7 @@ void wakeBlipIsQuiet() {
     for (int k = 0; k < 3; ++k) {
         b.wake(u);
         auto x = power(b, u, 0, 1);
-        auto y = power(b, u, 1, 9);
+        auto y = power(b, u, 1, 19);
         all.insert(all.end(), x.begin(), x.end());
         all.insert(all.end(), y.begin(), y.end());
     }
@@ -261,6 +261,28 @@ void wakeBlipIsQuiet() {
     power(c, v, 0, 10);
     c.wake(v);
     check(power(c, v, 0, 20).empty(), "wake unplugged: silent");
+}
+
+void resumeDropIsQuiet() {
+    // 19 Dec 2026: the input drops as the Frame sleeps; back from sleep it reads "no power" for a moment
+    PowerAlerts a;
+    double t = 0;
+    power(a, t, 1, 20);
+    a.resumed(t);
+    auto said = power(a, t, 0, 3);
+    check(said.empty(), "resume: no disconnected");
+    a.wake(t);  // picked up a second later
+    auto more = power(a, t, 1, 20);
+    said.insert(said.end(), more.begin(), more.end());
+    check(said.size() == 1 && said[0] == AlertSound::ChargerConnected, "then connected once, after the hold");
+    // Resumed but left in standby with power in: nothing
+    PowerAlerts b;
+    double u = 0;
+    power(b, u, 1, 20);
+    b.resumed(u);
+    auto x = power(b, u, 0, 2);
+    auto y = power(b, u, 1, 30);
+    check(x.empty() && y.empty(), "resume in standby: silent");
 }
 
 void resetLearnsAgain() {
@@ -467,6 +489,7 @@ int main() {
     lossAndReturnSpoken();
     resetLearnsAgain();
     wakeBlipIsQuiet();
+    resumeDropIsQuiet();
     unknownIgnored();
     thermalAfterHold();
     cyclingChargerThatKeepsUpIsQuiet();

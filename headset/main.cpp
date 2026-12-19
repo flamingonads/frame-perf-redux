@@ -1352,6 +1352,7 @@ int runOverlay(const Options& options) {
     double nextAlertTick = 0.0;
     bool alertsAwake = false;
     bool wasWorn = true;  // so starting the app is not taken as a wake
+    double lastSlept = -1;  // CLOCK_BOOTTIME - CLOCK_MONOTONIC: grows by the time spent in system sleep
     bool sawSteamVrBattery = false;
     while (!gStopRequested && !userQuit) {
         ++loopCount;
@@ -1647,6 +1648,19 @@ int runOverlay(const Options& options) {
         const bool worn = hmdInUse(activityLevel);
         // Waking from standby: the charger input can drop and return for a moment, so charger alerts wait
         if (worn && !wasWorn) powerAlerts.wake(nowSeconds());
+        {
+            // Back from system sleep: the boot clock ran on while the monotonic one stood still. The charger
+            // input dropped while it slept, so hold the charger alerts (before this second's reading)
+            timespec mono{}, boot{};
+            clock_gettime(CLOCK_MONOTONIC, &mono);
+            clock_gettime(CLOCK_BOOTTIME, &boot);
+            const double slept = (boot.tv_sec - mono.tv_sec) + (boot.tv_nsec - mono.tv_nsec) / 1e9;
+            if (lastSlept >= 0 && slept - lastSlept > 1.0) {
+                std::fprintf(stderr, "[alerts] Back from sleep (%.0f s): charger alerts wait\n", slept - lastSlept);
+                powerAlerts.resumed(nowSeconds());
+            }
+            lastSlept = slept;
+        }
         wasWorn = worn;
         const bool alertsOn = anyAlert && (worn || config.alertCharger || config.alertUnstableCharger);
         if (alertsOn) {

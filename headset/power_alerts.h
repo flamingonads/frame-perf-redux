@@ -3,6 +3,7 @@
 // PowerAlerts is the pure decision logic (tested); PowerInputReader and AlertPlayer are the thin I/O around it.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <deque>
 #include <utility>
@@ -144,7 +145,9 @@ public:
     static constexpr double kSteadySec = 10.0;
     static constexpr double kPresentSec = 10.0;
     static constexpr double kUnpluggedSec = 10.0;
-    static constexpr double kWakeHoldSec = 5.0;  ///< charger alerts wait this long after the headset wakes
+    /** Charger alerts wait this long after the headset wakes (wireless earbuds: the INZONE Buds' dongle
+     *  comes back about 2 s after a wake and the buds later still, so a "connected" at 5 s went unheard) */
+    static constexpr double kWakeHoldSec = 15.0;
 
     PowerAlerts();
 
@@ -165,6 +168,10 @@ public:
         wakeUntil_ = now + kWakeHoldSec;
         wakePending_ = true;
     }
+    /** The system just came back from sleep (suspend): the USB-C input dropped while it slept and is still
+     *  renegotiating, so charger alerts wait kWakeHoldSec, then speak only a real change. No announcement: the
+     *  headset may stay in standby. */
+    void resumed(double now) { wakeUntil_ = std::max(wakeUntil_, now + kWakeHoldSec); }
     /** @return the last charger identity seen (empty if none yet) */
     const std::string& chargerId() const { return chargerId_; }
 
