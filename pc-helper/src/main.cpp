@@ -27,6 +27,7 @@
 #include <dwmapi.h>
 #include <commctrl.h>
 #include <pdh.h>
+#include <winhttp.h>
 #include <pdhmsg.h>
 
 #include <algorithm>
@@ -430,6 +431,63 @@ void addNum(std::string& out, const char* key, double v, int decimals = 1) {
 // The helper's version, the same as the release it ships in (the panel compares major.minor)
 constexpr const char* kHelperVersion = "1.1.2";
 
+// ---------- Update check ----------
+// The latest release's tag, from where github.com/<repo>/releases/latest redirects to (no API, no rate limit),
+// the same way install-redux.sh finds it. Checked at start and once a day; nothing is downloaded here.
+constexpr const wchar_t* kReleasesLatest = L"https://github.com/flamingonads/frame-perf-redux/releases/latest";
+
+/** @return the latest release's version ("1.1.3"), empty if GitHub can't be reached or says something odd */
+std::wstring latestReleaseVersion() {
+    std::wstring version;
+    HINTERNET s = WinHttpOpen(L"fpr-helper", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+                              WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!s) return version;
+    WinHttpSetTimeouts(s, 10000, 10000, 10000, 10000);
+    if (HINTERNET c = WinHttpConnect(s, L"github.com", INTERNET_DEFAULT_HTTPS_PORT, 0)) {
+        if (HINTERNET r = WinHttpOpenRequest(c, L"HEAD", L"/flamingonads/frame-perf-redux/releases/latest", nullptr,
+                                             WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)) {
+            DWORD noRedirect = WINHTTP_DISABLE_REDIRECTS;
+            WinHttpSetOption(r, WINHTTP_OPTION_DISABLE_FEATURE, &noRedirect, sizeof(noRedirect));
+            if (WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+                WinHttpReceiveResponse(r, nullptr)) {
+                wchar_t loc[512] = {};
+                DWORD size = sizeof(loc);
+                if (WinHttpQueryHeaders(r, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, loc, &size,
+                                        WINHTTP_NO_HEADER_INDEX)) {
+                    const std::wstring l = loc, tagAt = L"/releases/tag/v";
+                    const auto at = l.find(tagAt);
+                    if (at != std::wstring::npos) {
+                        version = l.substr(at + tagAt.size());
+                        if (version.empty() || version.find_first_not_of(L"0123456789.") != std::wstring::npos)
+                            version.clear();
+                    }
+                }
+            }
+            WinHttpCloseHandle(r);
+        }
+        WinHttpCloseHandle(c);
+    }
+    WinHttpCloseHandle(s);
+    return version;
+}
+
+/** @return true if version a ("1.2.0") is newer than b, comparing the numbers part by part */
+bool isNewer(const std::wstring& a, const std::wstring& b) {
+    const auto parts = [](const std::wstring& v) {
+        std::vector<int> out;
+        size_t k = 0;
+        while (k < v.size()) {
+            size_t end = v.find(L'.', k);
+            if (end == std::wstring::npos) end = v.size();
+            out.push_back(_wtoi(v.substr(k, end - k).c_str()));
+            k = end + 1;
+        }
+        out.resize(3, 0);
+        return out;
+    };
+    return parts(a) > parts(b);
+}
+
 void addText(std::string& out, const char* key, std::string v) {
     if (v.empty()) return;
     std::string esc;
@@ -706,7 +764,19 @@ void samplerLoop() {
 // ---------- window and tray ----------
 
 constexpr wchar_t kClass[] = L"FramePerfReduxPcHelper";
-constexpr UINT WM_TRAY = WM_APP + 1, WM_SHOWME = WM_APP + 2;
+constexpr UINT WM_TRAY = WM_APP + 1, WM_SHOWME = WM_APP + 2, WM_UPDATEFOUND = WM_APP + 3;
+std::mutex gUpdateM;
+std::wstring gUpdateVersion;  ///< newer release's version, empty while none (guarded by gUpdateM)
+std::wstring gFakeUpdate;     ///< --fake-update <version>: show the banner without asking GitHub (testing)
+
+std::wstring updateVersion() {
+    std::lock_guard<std::mutex> lock(gUpdateM);
+    return gUpdateVersion;
+}
+std::wstring helperVersion() {
+    const std::string v = kHelperVersion;
+    return std::wstring(v.begin(), v.end());
+}
 constexpr UINT kTimer = 1, kHostEdit = 100;
 View gView;
 Settings gSettings;
@@ -720,7 +790,8 @@ double gStartedAt = 0;
 float dipScale(HWND hwnd) { return static_cast<float>(GetDpiForWindow(hwnd)) / 96.0f; }
 
 void sizeWindow(HWND hwnd, UINT dpi) {
-    RECT rc{0, 0, static_cast<LONG>(std::lround(View::kW * dpi / 96.0)), static_cast<LONG>(std::lround(View::kH * dpi / 96.0))};
+    const double h = View::kH + (updateVersion().empty() ? 0 : View::kBannerH);
+    RECT rc{0, 0, static_cast<LONG>(std::lround(View::kW * dpi / 96.0)), static_cast<LONG>(std::lround(h * dpi / 96.0))};
     const DWORD style = static_cast<DWORD>(GetWindowLongPtrW(hwnd, GWL_STYLE));
     AdjustWindowRectExForDpi(&rc, style, FALSE, 0, dpi);
     SetWindowPos(hwnd, nullptr, 0, 0, rc.right - rc.left, rc.bottom - rc.top, SWP_NOMOVE | SWP_NOZORDER);
@@ -824,7 +895,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 gpuMs = gShared.gpuMs;
             }
             gView.paint(s, lat, cpuMs, gpuMs, nowSec(), gSettings.host, gSettings.autostart, gAutostartPending,
-                        gEdit != nullptr);
+                        gEdit != nullptr, updateVersion(), helperVersion());
             EndPaint(hwnd, &ps);
             return 0;
         }
@@ -842,6 +913,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_LBUTTONDOWN: {
             const float k = dipScale(hwnd);
             const float x = GET_X_LPARAM(lp) / k, y = GET_Y_LPARAM(lp) / k;
+            if (inside(gView.hit.download, x, y)) {
+                ShellExecuteW(hwnd, L"open", kReleasesLatest, nullptr, nullptr, SW_SHOWNORMAL);
+                return 0;
+            }
             if (inside(gView.hit.autoOn, x, y)) setAutostart(hwnd, true);
             else if (inside(gView.hit.autoOff, x, y)) setAutostart(hwnd, false);
             else if (inside(gView.hit.host, x, y)) beginHostEdit(hwnd);
@@ -855,7 +930,8 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 ScreenToClient(hwnd, &p);
                 const float k = dipScale(hwnd);
                 const float x = p.x / k, y = p.y / k;
-                const bool hand = inside(gView.hit.autoOn, x, y) || inside(gView.hit.autoOff, x, y) ||
+                const bool hand = inside(gView.hit.download, x, y) || inside(gView.hit.autoOn, x, y) ||
+                                  inside(gView.hit.autoOff, x, y) ||
                                   (!gEdit && inside(gView.hit.host, x, y));
                 SetCursor(LoadCursorW(nullptr, hand ? IDC_HAND : IDC_ARROW));
                 return TRUE;
@@ -889,6 +965,10 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (cmd == 2) PostMessageW(hwnd, WM_CLOSE, 1, 0);
             }
             return 0;
+        case WM_UPDATEFOUND:
+            sizeWindow(hwnd, GetDpiForWindow(hwnd));
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
         case WM_SHOWME:
             showWindow(hwnd);
             return 0;
@@ -915,6 +995,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         if (a == L"--steamvr") gLaunchedBySteamVR = true;
         else if (a == L"--tray") startInTray = true;
         else if (a == L"--to" && k + 1 < __argc) hostOverride = __wargv[++k];
+        else if (a == L"--fake-update" && k + 1 < __argc) gFakeUpdate = __wargv[++k];
     }
     if (gLaunchedBySteamVR) startInTray = true;
 
@@ -967,6 +1048,26 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     Shell_NotifyIconW(NIM_ADD, &gTray);
 
     std::thread sampler(samplerLoop);
+    // Update check: at start and once a day, on its own thread so a slow network never holds up the window.
+    // Detached: it only sleeps or waits on GitHub, and the process ends without it.
+    std::thread([hwnd] {
+        for (;;) {
+            const std::wstring latest = gFakeUpdate.empty() ? latestReleaseVersion() : gFakeUpdate;
+            // A failed check (no network) keeps what was known
+            if (!latest.empty()) {
+                const std::wstring newer = isNewer(latest, helperVersion()) ? latest : std::wstring();
+                bool changed;
+                {
+                    std::lock_guard<std::mutex> lock(gUpdateM);
+                    changed = newer != gUpdateVersion;
+                    gUpdateVersion = newer;
+                }
+                if (changed) PostMessageW(hwnd, WM_UPDATEFOUND, 0, 0);
+            }
+            for (int k = 0; k < 24 * 60 && !gStop; ++k) std::this_thread::sleep_for(std::chrono::minutes(1));
+            if (gStop) return;
+        }
+    }).detach();
     if (!startInTray) showWindow(hwnd);
 
     MSG msg;

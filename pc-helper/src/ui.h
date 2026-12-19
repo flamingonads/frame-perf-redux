@@ -36,18 +36,20 @@ struct Snapshot {
 
 /** Clickable places, in DIPs. */
 struct HitRects {
-    D2D1_RECT_F autoOn{}, autoOff{}, host{};
+    D2D1_RECT_F autoOn{}, autoOff{}, host{}, download{};
 };
 
 class View {
 public:
     static constexpr float kW = 980, kH = 534;  // client size in DIPs
+    static constexpr float kBannerH = 52 + 14;  // the update banner and its gap, added to kH while it shows
 
     bool init(HWND hwnd);
     void resize(UINT w, UINT h);
     void setDpi(float dpi);
     void paint(const Snapshot& s, const Series& lat, const Series& cpuMs, const Series& gpuMs, double now,
-               const std::wstring& host, bool autostart, bool autostartPending, bool editingHost);
+               const std::wstring& host, bool autostart, bool autostartPending, bool editingHost,
+               const std::wstring& updateVersion, const std::wstring& haveVersion);
     HitRects hit;
     ~View();
 
@@ -94,6 +96,7 @@ private:
     void drawStreaming(float x, float y, float w, float h, const Snapshot& s, const Series& lat, double now);
     void drawPc(float x, float y, float w, float h, const Snapshot& s, const Series& cpuMs, const Series& gpuMs,
                 double now);
+    void drawUpdate(float x, float y, float w, float h, const std::wstring& newVersion, const std::wstring& have);
     void drawSettings(float x, float y, float w, float h, const std::wstring& host, bool autostart, bool pending,
                       bool editingHost);
 };

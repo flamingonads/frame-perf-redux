@@ -367,7 +367,8 @@ void View::button(float x, float y, float w, float h, const std::wstring& label,
 }
 
 void View::paint(const Snapshot& s, const Series& lat, const Series& cpuMs, const Series& gpuMs, double now,
-                 const std::wstring& host, bool autostart, bool autostartPending, bool editingHost) {
+                 const std::wstring& host, bool autostart, bool autostartPending, bool editingHost,
+                 const std::wstring& updateVersion, const std::wstring& haveVersion) {
     if (!ensureTarget()) return;
     rt_->BeginDraw();
     rt_->SetTransform(D2D1::Matrix3x2F::Identity());
@@ -377,6 +378,11 @@ void View::paint(const Snapshot& s, const Series& lat, const Series& cpuMs, cons
     float y = kPad;
     drawStatus(kPad, y, kW - 2 * kPad, 52, s, host);
     y += 52 + kGap;
+    hit.download = D2D1::RectF(0, 0, 0, 0);
+    if (!updateVersion.empty()) {
+        drawUpdate(kPad, y, kW - 2 * kPad, 52, updateVersion, haveVersion);
+        y += 52 + kGap;
+    }
     const float midH = 292;
     drawStreaming(kPad, y, colW, midH, s, lat, now);
     drawPc(kPad + colW + kGap, y, colW, midH, s, cpuMs, gpuMs, now);
@@ -560,6 +566,22 @@ void View::drawPc(float x, float y, float w, float h, const Snapshot& s, const S
             rt_->PopAxisAlignedClip();
         }
     }
+}
+
+// Only while a newer release is out: "Update  PC helper 1.1.3 is available. You have 1.1.2.  [Download]"
+void View::drawUpdate(float x, float y, float w, float h, const std::wstring& newVersion, const std::wstring& have) {
+    fillRound(x, y, w, h, 14, kCard);
+    const float cy = y + h / 2, base = cy + 6;
+    const std::wstring pill = L"Update";
+    const float pw = measure(pill, 14, true) + 28;
+    fillRound(x + 20, cy - 13, pw, 26, 13, kPink);
+    text(x + 20 + 14, cy + 5, pill, 14, kBg, true);
+    float tx = x + 20 + pw + 16;
+    tx += text(tx, base, L"PC helper " + newVersion + L" is available. ", 16, kText);
+    text(tx, base, L"You have " + have + L".", 16, kMuted);
+    const float bw = 116, bh = 32, bx = x + w - 20 - bw;
+    button(bx, cy - bh / 2, bw, bh, L"Download", true);
+    hit.download = D2D1::RectF(bx, cy - bh / 2, bx + bw, cy + bh / 2);
 }
 
 void View::drawSettings(float x, float y, float w, float h, const std::wstring& host, bool autostart, bool pending,
