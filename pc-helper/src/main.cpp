@@ -26,6 +26,8 @@
 #include <shlobj.h>
 #include <dwmapi.h>
 #include <commctrl.h>
+#include <pdh.h>
+#include <pdhmsg.h>
 
 #include <algorithm>
 #include <atomic>
@@ -232,6 +234,57 @@ struct CpuLoad {
         idle = idleNow;
         total = totalNow;
         return pct;
+    }
+};
+
+// GPU load from Windows' own "GPU Engine" counters, for cards NVML can't read (AMD, Intel). Same idea as
+// Task Manager: add up every process's use of each engine, then take the busiest engine of the busiest card.
+struct GpuEngineLoad {
+    PDH_HQUERY query = nullptr;
+    PDH_HCOUNTER counter = nullptr;
+    bool failed = false;
+    std::vector<unsigned char> buf;
+    ~GpuEngineLoad() {
+        if (query) PdhCloseQuery(query);
+    }
+    double read() {
+        if (failed) return NAN;
+        if (!query) {
+            if (PdhOpenQueryW(nullptr, 0, &query) != ERROR_SUCCESS ||
+                PdhAddEnglishCounterW(query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &counter) != ERROR_SUCCESS) {
+                failed = true;
+                return NAN;
+            }
+            PdhCollectQueryData(query);  // a rate counter needs two samples; the first read gives nothing
+            return NAN;
+        }
+        if (PdhCollectQueryData(query) != ERROR_SUCCESS) return NAN;
+        DWORD size = 0, count = 0;
+        PDH_STATUS st = PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &size, &count, nullptr);
+        if (st != static_cast<PDH_STATUS>(PDH_MORE_DATA) || size == 0) return NAN;
+        buf.resize(size);
+        auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buf.data());
+        if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &size, &count, items) != ERROR_SUCCESS)
+            return NAN;
+        // Instance names look like pid_1234_luid_0x0_0x1A2B_phys_0_eng_3_engtype_3D: the part from "luid_" on
+        // names one engine of one card
+        std::vector<std::pair<std::wstring, double>> engines;
+        for (DWORD n = 0; n < count; ++n) {
+            if (items[n].FmtValue.CStatus != PDH_CSTATUS_VALID_DATA && items[n].FmtValue.CStatus != PDH_CSTATUS_NEW_DATA)
+                continue;
+            const std::wstring inst = items[n].szName ? items[n].szName : L"";
+            const auto at = inst.find(L"luid_");
+            const std::wstring key = at == std::wstring::npos ? inst : inst.substr(at);
+            auto it = std::find_if(engines.begin(), engines.end(), [&](const auto& e) { return e.first == key; });
+            if (it == engines.end())
+                engines.emplace_back(key, items[n].FmtValue.doubleValue);
+            else
+                it->second += items[n].FmtValue.doubleValue;
+        }
+        if (engines.empty()) return NAN;
+        double busiest = 0;
+        for (const auto& e : engines) busiest = std::max(busiest, e.second);
+        return std::clamp(busiest, 0.0, 100.0);
     }
 };
 
@@ -490,6 +543,7 @@ void samplerLoop() {
     fph::pc::streaming::Service streaming;
     CpuLoad cpu;
     Nvml nvml;
+    GpuEngineLoad gpuEngines;
     const std::string cpuModel = cpuName();
     sockaddr_in dest{};
     std::wstring resolvedHost;
@@ -544,6 +598,8 @@ void samplerLoop() {
                 s.vramTotal = m[0] / 1073741824.0;
             }
         }
+        // No NVIDIA card (or NVML gave no load): Windows' GPU counters work on any card
+        if (!std::isfinite(s.gpu)) s.gpu = gpuEngines.read();
         MEMORYSTATUSEX ms{};
         ms.dwLength = sizeof(ms);
         if (GlobalMemoryStatusEx(&ms)) {

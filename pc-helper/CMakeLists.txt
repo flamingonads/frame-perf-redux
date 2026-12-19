@@ -18,4 +18,4 @@ target_link_libraries(fph-stream PUBLIC ws2_32 advapi32 shell32 ole32)
 
 # The redux PC helper
 add_executable(fpr-helper WIN32 src/main.cpp src/ui.cpp src/installer.cpp res/helper.rc)
-target_link_libraries(fpr-helper PRIVATE fph-stream d2d1 dwrite dwmapi comctl32 user32 gdi32 shell32 ole32 uuid)
+target_link_libraries(fpr-helper PRIVATE fph-stream d2d1 dwrite dwmapi comctl32 user32 gdi32 shell32 ole32 uuid pdh)

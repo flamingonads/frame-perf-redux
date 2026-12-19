@@ -36,6 +36,22 @@ done
 [ "$(id -u)" -ne 0 ] || die "run it as your normal user, not with sudo"
 [ -n "${HOME:-}" ] && [ -d "$HOME" ] || die "no home folder"
 
+# The Frame's Desktop Mode runs a nested desktop with XDG_RUNTIME_DIR moved to .../nested_plasma and its own
+# D-Bus, so `systemctl --user` there can't reach the user's systemd ("Failed to connect to user scope bus") and
+# install.sh stopped halfway. Point both back at the real session, as sasaken1102r's installer does.
+real_run="/run/user/$(id -u)"
+if [ ! -S "${XDG_RUNTIME_DIR:-}/systemd/private" ] && [ -S "$real_run/systemd/private" ]; then
+    XDG_RUNTIME_DIR=$real_run
+    export XDG_RUNTIME_DIR
+    if [ -S "$real_run/bus" ]; then
+        DBUS_SESSION_BUS_ADDRESS="unix:path=$real_run/bus"
+        export DBUS_SESSION_BUS_ADDRESS
+    fi
+fi
+# Check before anything is copied, so a failure can't leave a half-installed panel behind
+systemctl --user show-environment >/dev/null 2>&1 ||
+    die "can't reach your user's systemd (systemctl --user). Run this in Konsole as the normal user (steamos), or over SSH"
+
 action=install
 if [ "${1:-}" = "uninstall" ]; then
     action=uninstall
