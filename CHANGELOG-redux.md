@@ -2,6 +2,28 @@
 
 Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay). The original's own history is in [CHANGELOG.md](CHANGELOG.md) (Japanese).
 
+## 1.1.3 (2026-12-19)
+
+### New
+
+- **Options page** in the settings, with the controller battery type, center marker, autostart and language. The bottom bar keeps only Quit app.
+- **Rechargeable (NiMH) controller batteries:** pick NiMH on the Options page. The battery icon then shows four segments instead of a %, and the voice says "battery medium" and "battery low" as it turns yellow and red. NiMH voltage barely changes for most of a charge, so FPR uses its own curve and won't match SteamOS, which assumes regular batteries.
+- **PC helper update banner:** the helper checks GitHub at start and once a day, and shows an Update banner with a Download button when a newer version is out.
+- **PC helper GPU load on AMD and Intel cards,** read from Windows' own GPU counters when the NVIDIA driver isn't there. Untested on real AMD and Intel cards. GPU temperature, fan and VRAM stay NVIDIA only.
+
+### Fixed
+
+- The install command works from the Frame's Desktop Mode. Before, it stopped halfway with "Failed to connect to user scope bus", and it now checks that before copying anything.
+- Charger alerts and standby:
+  - Taking the headset off and putting it back on says nothing.
+  - Waking it with the power button says "charger connected" after 15 seconds if it's plugged in, and no longer says "charger disconnected" first.
+- The Streaming card keeps its place through a short latency dropout and shows the gap, instead of vanishing.
+- The PC helper gets the latency reading back sooner after a dropout (retries after 2 seconds instead of 10).
+
+### Changed
+
+- The separate PC card is gone from the Layout page, because the Overview already shows the same numbers. A layout that already has it keeps it.
+
 ## 1.1.2 (2026-12-16)
 
 ### Voice alerts

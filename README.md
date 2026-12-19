@@ -46,12 +46,14 @@ FPR is based on [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-
 **Obligatory AI disclaimer:**  
 This is a personal project to meet my own overlay needs. I am not a dev. This project was entirely created with AI and tested on one single system. 
 
-## Changes in this release (1.1.2)
+## Changes in this release (1.1.3)
 
-- Warning when you stream without the PC helper
-- Volume control for each voice alert
-- Fixed reprojection and play time while streaming
-- PC helper copes better with short gaps in the stream data
+- Rechargeable (NiMH) controller batteries, on a new Options page
+- PC helper tells you when an update is out
+- PC helper GPU load on AMD and Intel cards (untested)
+- Install command works from Desktop Mode
+- Better charger alerts around standby
+- Streaming card stays through short latency dropouts
 
 All earlier changes: [CHANGELOG-redux.md](CHANGELOG-redux.md).
 
@@ -63,6 +65,7 @@ All earlier changes: [CHANGELOG-redux.md](CHANGELOG-redux.md).
 - Stream latency and bitrate
 - Wi-Fi signal and audio devices
 - Battery and charger status, visual and voice
+- Rechargeable controller battery mode
 - Thermal throttling warnings, visual and voice
 - PC helper application for streaming
 - Playspace center marker
@@ -117,21 +120,23 @@ Written out by the app itself (`--dump-png`) with sample values.
 
 ## Settings
 
-The settings tab in the SteamVR dashboard has four pages: Placement, Layout, Profiles and Alerts. The footer holds the language, autostart and center marker toggles.
+The settings tab in the SteamVR dashboard has five pages: Placement, Layout, Profiles, Alerts and Options. Options holds the controller battery type, center marker, autostart and language.
 
 ![Layout page](docs/images/redux/settings-layout.png)
 
 ![Alerts page](docs/images/redux/settings-alerts.png)
+
+![Options page](docs/images/redux/settings-options.png)
 
 ## Voice alerts
 
 Short spoken warnings through the headset's audio output, each with its own switch and a Test button on the Alerts page:
 
 - **Headset battery** at 50, 20, 10 and 5 %, only while it runs down (never while charging).
-- **Controller batteries** at 20, 10 and 5 %, either controller.
+- **Controller batteries** at 20, 10 and 5 %, either controller. With NiMH chosen on the Options page: "battery medium" and "battery low" as the icon turns yellow and red.
 - **Charger** connected and disconnected, based on whether power reaches the USB-C port at all, so a full battery that stops taking charge doesn't count as unplugged.
 - **Charger unstable**: the charger keeps cutting out and reconnecting. Said at once, then once a minute while it goes on; connected and disconnected stay quiet meanwhile.
-- All three charger alerts above (connected, disconnected, unstable) are also spoken while the headset is in standby. The others wait until you wear it.
+- All three charger alerts above (connected, disconnected, unstable) are also spoken while the headset is in standby. The others wait until you wear it. Taking the headset off and putting it back on says nothing. Waking it with the power button says "charger connected" after 15 seconds if it's plugged in.
 - **Charger too weak**: the charger stays connected, but the battery still drops (checked over a minute once the charger has settled, below 90 %). Said every 5 minutes while it goes on.
 - **Thermal limit**: heat has been holding the Frame's CPU or GPU back for 15 seconds.
 

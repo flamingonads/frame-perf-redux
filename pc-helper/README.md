@@ -10,6 +10,7 @@ To install it, use `fpr-helper-installer.exe` from the [releases](https://github
 - `src/ui.cpp`, `src/ui.h`: the window, drawn with Direct2D in the panel's colors and icons.
 - `src/installer.cpp`, `src/installer.h`: install and uninstall, in the same exe. Run under a name containing "installer" (as released), the exe installs itself to `%LOCALAPPDATA%\Programs\Frame Perf Redux`, adds a Start menu shortcut and an entry in Windows' Installed apps, and can register it to start with SteamVR. `--uninstall` removes all of that.
 - `src/redux_hook.*`, `patched/service.cpp`: a one-line hook into frame-perf-hud's streaming service, so the helper reads SteamVR inside that service's OpenVR session.
+- `patched/reader.cpp`: frame-perf-hud's streaming reader with one change: a failed cross-check is retried after 2 s instead of 10 s, so the latency comes back sooner after a dropout. Failed checks are written to `reader-fails.log` next to the helper (kept under 1 MB).
 - `third_party/frame-perf-hud`: the files used, unchanged, from [frame-perf-hud](https://github.com/finaea/frame-perf-hud) by finaea (MIT, see its `LICENSE`), at commit `f1fc14a` (0.4.5): its read-only reader of SteamVR's streaming statistics and the helpers it needs. It finds that data by known offsets in SteamVR's process, so a SteamVR update can stop the latency numbers until the reader is updated.
 - `res`: the icon (`make-icon.ps1` draws it) and `licenses.txt`, built into the exe and written next to it on install.
 

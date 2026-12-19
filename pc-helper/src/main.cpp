@@ -429,7 +429,7 @@ void addNum(std::string& out, const char* key, double v, int decimals = 1) {
 }
 
 // The helper's version, the same as the release it ships in (the panel compares major.minor)
-constexpr const char* kHelperVersion = "1.1.2";
+constexpr const char* kHelperVersion = "1.1.3";
 
 // ---------- Update check ----------
 // The latest release's tag, from where github.com/<repo>/releases/latest redirects to (no API, no rate limit),
