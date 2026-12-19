@@ -41,6 +41,8 @@ struct WidgetContext {
     const ProcessListsView* processes = nullptr;  ///< nullptr = no lists (drawn as N/A)
     Thresholds thresholds;
     bool controllerNimh = false;  ///< NiMH cells: four levels instead of a %
+    int nimhBarsLeft = -1;   ///< NiMH segments as the voice alerts decided them (-1: from the % instead)
+    int nimhBarsRight = -1;
     double now = 0.0;        ///< monotonic seconds (graph right edge)
     int graphSeconds = 30;   ///< graph window
     int clockFormat = 24;    ///< 12 or 24; 0 = the dashboard's clock "Off": General hides its Time row

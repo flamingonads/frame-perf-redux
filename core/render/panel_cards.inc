@@ -343,7 +343,7 @@ double drawToneBattery(const Pen& pen, double x, double cy, double pct, Level le
 }
 
 /** A controller battery on NiMH cells: four segments, green at 4 and 3, yellow at 2, red at 1. */
-void drawSegmentBattery(const Pen& pen, double x, double cy, double pct, double w) {
+void drawSegmentBattery(const Pen& pen, double x, double cy, double pct, double w, int decided = -1) {
     if (std::isnan(pct)) {
         drawToneBattery(pen, x, cy, pct, levelOf(pct, 0, 0, true), false, w);  // the empty "--" battery
         return;
@@ -356,7 +356,7 @@ void drawSegmentBattery(const Pen& pen, double x, double cy, double pct, double 
     cairo_stroke(pen.cr);
     pen.roundedRect(x + w + 0.5, cy - 4, 3, 8, 1);
     cairo_fill(pen.cr);
-    const int bars = nimhBars(pct);
+    const int bars = decided >= 1 && decided <= 4 ? decided : nimhBars(pct);
     const double gap = 2, sw = (w - 6 - 3 * gap) / 4;
     for (int k = 0; k < 4; ++k) {
         pen.color(k < bars ? toneOf(levelOf(bars, 2, 1, true)) : kControl);
@@ -982,8 +982,8 @@ void drawPowerBattery(const Pen& pen, double x, double y, const WidgetContext& c
     const double lp = f(ctx, kCtrlLeftPct), rp = f(ctx, kCtrlRightPct);
     iconController(pen, bx0 + 10, c2, kTextMuted);
     if (ctx.controllerNimh) {
-        drawSegmentBattery(pen, bx0 + 38, c2, lp, bw);
-        drawSegmentBattery(pen, right - 4 - bw, c2, rp, bw);
+        drawSegmentBattery(pen, bx0 + 38, c2, lp, bw, ctx.nimhBarsLeft);
+        drawSegmentBattery(pen, right - 4 - bw, c2, rp, bw, ctx.nimhBarsRight);
     } else {
         drawToneBattery(pen, bx0 + 38, c2, lp, levelOf(lp, th.controllerWarnPct, th.controllerCritPct, true), false, bw);
         drawToneBattery(pen, right - 4 - bw, c2, rp, levelOf(rp, th.controllerWarnPct, th.controllerCritPct, true), false, bw);

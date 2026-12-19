@@ -83,6 +83,26 @@ private:
 };
 
 /**
+ * NiMH controller batteries as the panel's four segments, decided once for both the icon and the voice, so the
+ * "medium" and "low" alerts are heard exactly when the icon turns yellow and red. A drop counts once the reading
+ * has stayed below the boundary for holdSec; it goes back up only rearmPoints above the boundary, so a reading
+ * that sits on a boundary (37 / 38 %) doesn't flicker. The first reading is taken silently.
+ */
+class NimhLevel {
+public:
+    explicit NimhLevel(double holdSec = 6.0, double rearmPoints = 5.0) : hold_(holdSec), rearm_(rearmPoints) {}
+    /** @return the segment count it dropped to (2 or 1) when it just dropped, else 0. NaN changes nothing. */
+    int update(double pct, double now);
+    /** @return 1-4 segments, or -1 before the first reading */
+    int bars() const { return shown_; }
+
+private:
+    double hold_, rearm_;
+    int shown_ = -1;
+    double lowSince_ = -1;
+};
+
+/**
  * Decides when to speak. Call update() about once a second: while the headset is worn with every reading, in
  * standby with the charger input and identity only. Every alert is decided
  * even when its switch is off (the caller filters), so switching one on never speaks a stale change.
@@ -146,6 +166,9 @@ public:
 
     /** @return the charger state accepted so far: 1 powered, 0 not, -1 not learned yet */
     int acceptedPower() const { return accepted_; }
+    /** @return the NiMH segments the panel shows for each controller (-1 unknown) */
+    int leftNimhBars() const { return leftNimh_.bars(); }
+    int rightNimhBars() const { return rightNimh_.bars(); }
     /** @return true while the input keeps coming and going */
     bool cycling() const { return cycling_; }
     /** @return the charger can't keep up right now: cutting out, or the charge clearly dropping over the window
@@ -162,8 +185,8 @@ private:
     LevelWatcher headset_;
     LevelWatcher left_;
     LevelWatcher right_;
-    LevelWatcher leftNimh_;
-    LevelWatcher rightNimh_;
+    NimhLevel leftNimh_;
+    NimhLevel rightNimh_;
 
     int candidate_ = -1;        ///< latest raw input state
     double candidateSince_ = 0;

@@ -134,6 +134,37 @@ void nimhSpeaksAtYellowAndRed() {
     said = run2(17);
     check(said.size() == 1 && said[0] == AlertSound::ControllerBatteryLow, "red");
     check(run2(4).empty(), "nothing after red");
+    check(a.leftNimhBars() == 1, "icon red too");
+}
+
+void nimhBoundaryMatchesIcon() {
+    // A reading sitting on the yellow boundary (37 / 38 %, seen 19 Dec 2026): voice and icon change together
+    PowerAlerts a;
+    double t = 0;
+    std::vector<AlertSound> said;
+    const auto feed = [&](double pct, double secs) {
+        for (double end = t + secs; t < end; t += 1) {
+            PowerReading r;
+            r.leftPct = pct;
+            r.controllerNimh = true;
+            for (AlertSound s : a.update(r, t)) said.push_back(s);
+        }
+    };
+    feed(45, 5);
+    check(a.leftNimhBars() == 3, "three green");
+    for (int k = 0; k < 10; ++k) {
+        feed(37, 2);
+        feed(38, 2);
+    }
+    check(said.empty() && a.leftNimhBars() == 3, "short dips: still green, silent");
+    feed(37.5, 7);
+    check(said.size() == 1 && said[0] == AlertSound::ControllerBatteryMedium && a.leftNimhBars() == 2,
+          "medium spoken exactly when it turns yellow");
+    feed(38, 30);
+    feed(37, 30);
+    check(said.size() == 1 && a.leftNimhBars() == 2, "stays yellow on the boundary, said once");
+    feed(44, 5);
+    check(a.leftNimhBars() == 3, "clearly above: green again");
 }
 
 void controllersEachSpeak() {
@@ -421,6 +452,7 @@ int main() {
     jumpSpeaksOnlyLowest();
     controllersEachSpeak();
     nimhSpeaksAtYellowAndRed();
+    nimhBoundaryMatchesIcon();
     controllerSleepKeepsState();
     restartJustAboveIsSilent();
     chargerStartsSilent();

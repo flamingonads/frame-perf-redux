@@ -1062,7 +1062,9 @@ double drawController(const Pen& pen, double x, double y, const char* label, uin
     const double pct = f(ctx, pctId);
     const Thresholds& th = ctx.thresholds;
     if (ctx.controllerNimh) {
-        x += pen.text(x, y, num(nimhBars(pct), 0) + "/4", 16, colorOf(levelOf(nimhBars(pct), 2, 1, true)), true);
+        const int decided = pctId == metric::kCtrlLeftPct ? ctx.nimhBarsLeft : ctx.nimhBarsRight;
+        const int bars = decided >= 1 && decided <= 4 ? decided : nimhBars(pct);
+        x += pen.text(x, y, num(bars, 0) + "/4", 16, colorOf(levelOf(bars, 2, 1, true)), true);
     } else {
         x += pen.text(x, y, num(pct, 0) + "%", 16, colorOf(levelOf(pct, th.controllerWarnPct, th.controllerCritPct, true)), true);
     }
@@ -1170,6 +1172,8 @@ uint64_t widgetSignature(const WidgetInstance& w, const WidgetContext& ctx) {
     }
     mix(&ctx.thresholds, sizeof(ctx.thresholds));
     mix(&ctx.controllerNimh, sizeof(ctx.controllerNimh));
+    mix(&ctx.nimhBarsLeft, sizeof(ctx.nimhBarsLeft));
+    mix(&ctx.nimhBarsRight, sizeof(ctx.nimhBarsRight));
     mix(&ctx.graphSeconds, sizeof(ctx.graphSeconds));
     mix(&ctx.clockFormat, sizeof(ctx.clockFormat));
     mix(&ctx.language, sizeof(ctx.language));

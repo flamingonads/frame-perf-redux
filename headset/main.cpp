@@ -606,6 +606,9 @@ frame_updater::UpdateStatus fakeUpdateStatus(const std::string& name) {
     return s;
 }
 
+/** NiMH segments per controller as the voice alerts decided them (-1 until known), so icon and voice agree */
+int gNimhBars[2] = {-1, -1};
+
 /** What the widgets draw with. */
 frame_perf_overlay::WidgetContext widgetContext(const Config& config, const frame_perf_overlay::MetricStore& store,
                                                 double now, const SensorBridge& bridge) {
@@ -614,6 +617,8 @@ frame_perf_overlay::WidgetContext widgetContext(const Config& config, const fram
     ctx.processes = &bridge.processLists();
     ctx.thresholds = config.thresholds;
     ctx.controllerNimh = config.controllerNimh;
+    ctx.nimhBarsLeft = gNimhBars[0];
+    ctx.nimhBarsRight = gNimhBars[1];
     ctx.now = now;
     ctx.graphSeconds = config.graphSeconds;
     ctx.clockFormat = config.clockFormat;
@@ -1675,6 +1680,8 @@ int runOverlay(const Options& options) {
                 for (frame_perf_overlay::AlertSound s : powerAlerts.update(reading, t)) {
                     if (alertEnabled(config, frame_perf_overlay::alertKind(s))) alertPlayer.play(s, alertVolume(config, frame_perf_overlay::alertKind(s)));
                 }
+                gNimhBars[0] = powerAlerts.leftNimhBars();
+                gNimhBars[1] = powerAlerts.rightNimhBars();
                 // The charger tile's yellow: decided here every second, looked at or not
                 store.setEnum(frame_perf_overlay::metric::kBatteryChargerShort, powerAlerts.chargerShort() ? 1 : 0, t);
             }

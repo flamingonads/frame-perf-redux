@@ -113,19 +113,35 @@ std::vector<std::pair<double, AlertSound>> controllerLevels() {
     return {{20, AlertSound::ControllerBattery20}, {10, AlertSound::ControllerBattery10},
             {5, AlertSound::ControllerBattery5}};
 }
-/** NiMH: once as the battery turns yellow, once as it turns red (the levels of the panel's segments). */
-std::vector<std::pair<double, AlertSound>> nimhLevels() {
-    return {{kNimhGoodPct - 1, AlertSound::ControllerBatteryMedium}, {kNimhLowPct - 1, AlertSound::ControllerBatteryLow}};
-}
 }  // namespace
+
+int NimhLevel::update(double pct, double now) {
+    if (std::isnan(pct)) return 0;
+    const int target = nimhBars(pct);
+    if (shown_ < 0) {
+        shown_ = target;
+        return 0;
+    }
+    if (target < shown_) {
+        if (lowSince_ < 0) lowSince_ = now;
+        if (now - lowSince_ < hold_) return 0;
+        shown_ = target;
+        lowSince_ = -1;
+        return shown_ <= 2 ? shown_ : 0;
+    }
+    lowSince_ = -1;
+    const int up = nimhBars(pct - rearm_);
+    if (up > shown_) shown_ = up;
+    return 0;
+}
 
 PowerAlerts::PowerAlerts()
     : headset_({{50, AlertSound::FrameBattery50}, {20, AlertSound::FrameBattery20}, {10, AlertSound::FrameBattery10},
                 {5, AlertSound::FrameBattery5}}),
       left_(controllerLevels(), 6.0, 5.0),
       right_(controllerLevels(), 6.0, 5.0),
-      leftNimh_(nimhLevels(), 6.0, 5.0),
-      rightNimh_(nimhLevels(), 6.0, 5.0) {}
+      leftNimh_(6.0, 5.0),
+      rightNimh_(6.0, 5.0) {}
 
 std::vector<AlertSound> PowerAlerts::update(const PowerReading& r, double now) {
     std::vector<AlertSound> out;
@@ -136,8 +152,10 @@ std::vector<AlertSound> PowerAlerts::update(const PowerReading& r, double now) {
     std::vector<AlertSound> percent, nimh;
     left_.update(r.leftPct, now, percent);
     right_.update(r.rightPct, now, percent);
-    leftNimh_.update(r.leftPct, now, nimh);
-    rightNimh_.update(r.rightPct, now, nimh);
+    for (const int dropped : {leftNimh_.update(r.leftPct, now), rightNimh_.update(r.rightPct, now)}) {
+        if (dropped == 2) nimh.push_back(AlertSound::ControllerBatteryMedium);
+        if (dropped == 1) nimh.push_back(AlertSound::ControllerBatteryLow);
+    }
     const std::vector<AlertSound>& chosen = r.controllerNimh ? nimh : percent;
     out.insert(out.end(), chosen.begin(), chosen.end());
     trackCharger(r.chargerId);
