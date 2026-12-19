@@ -166,12 +166,18 @@ public:
      *  unplugged meanwhile and that wasn't said yet. */
     void wake(double now) {
         wakeUntil_ = now + kWakeHoldSec;
-        wakePending_ = true;
+        // Only after real sleep: a few seconds of standby (headset taken off and put back on) says nothing
+        wakePending_ = now - lastResume_ <= kResumeWakeSec;
     }
     /** The system just came back from sleep (suspend): the USB-C input dropped while it slept and is still
      *  renegotiating, so charger alerts wait kWakeHoldSec, then speak only a real change. No announcement: the
      *  headset may stay in standby. */
-    void resumed(double now) { wakeUntil_ = std::max(wakeUntil_, now + kWakeHoldSec); }
+    void resumed(double now) {
+        wakeUntil_ = std::max(wakeUntil_, now + kWakeHoldSec);
+        lastResume_ = now;
+    }
+    /** A wake this soon after coming back from sleep counts as waking from sleep (the announcement) */
+    static constexpr double kResumeWakeSec = 30.0;
     /** @return the last charger identity seen (empty if none yet) */
     const std::string& chargerId() const { return chargerId_; }
 
@@ -206,6 +212,7 @@ private:
     double lastPowerAlert_ = -1e9;
     double wakeUntil_ = -1e9;   ///< charger alerts held until then (after waking)
     bool wakePending_ = false;  ///< say "connected" once the wake hold ends, if power is in
+    double lastResume_ = -1e9;  ///< when the system last came back from sleep
 
     double throttledSince_ = -1;  ///< since when the limit has held (-1: not now)
     double clearSince_ = -1;      ///< since when it has been off (-1: on, or never seen)

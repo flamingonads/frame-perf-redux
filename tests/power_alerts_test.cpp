@@ -230,6 +230,7 @@ void wakeBlipIsQuiet() {
     PowerAlerts a;
     double t = 0;
     power(a, t, 1, 20);
+    a.resumed(t);
     a.wake(t);
     // The input drops for 2 s and comes back as the headset wakes: no "disconnected", one "connected" after the hold
     auto said = power(a, t, 0, 2);
@@ -237,6 +238,7 @@ void wakeBlipIsQuiet() {
     said.insert(said.end(), more.begin(), more.end());
     check(said.size() == 1 && said[0] == AlertSound::ChargerConnected, "wake with power in: connected once");
     // Unplugged during wake for real: said once the hold ends
+    a.resumed(t);
     a.wake(t);
     const auto off = power(a, t, 0, 20);
     check(off.size() == 1 && off[0] == AlertSound::ChargerDisconnected, "real change after wake: said once");
@@ -246,6 +248,7 @@ void wakeBlipIsQuiet() {
     power(b, u, 1, 20);
     std::vector<AlertSound> all;
     for (int k = 0; k < 3; ++k) {
+        b.resumed(u);
         b.wake(u);
         auto x = power(b, u, 0, 1);
         auto y = power(b, u, 1, 19);
@@ -259,6 +262,7 @@ void wakeBlipIsQuiet() {
     double v = 0;
     power(c, v, 1, 20);
     power(c, v, 0, 10);
+    c.resumed(v);
     c.wake(v);
     check(power(c, v, 0, 20).empty(), "wake unplugged: silent");
 }
@@ -283,6 +287,15 @@ void resumeDropIsQuiet() {
     auto x = power(b, u, 0, 2);
     auto y = power(b, u, 1, 30);
     check(x.empty() && y.empty(), "resume in standby: silent");
+}
+
+void shortStandbyIsQuiet() {
+    // 19 Dec 2026, 22:55: 4 s of standby without sleep (taken off, put back on) said "connected"
+    PowerAlerts a;
+    double t = 0;
+    power(a, t, 1, 20);
+    a.wake(t);
+    check(power(a, t, 1, 30).empty(), "wake without sleep: silent");
 }
 
 void resetLearnsAgain() {
@@ -490,6 +503,7 @@ int main() {
     resetLearnsAgain();
     wakeBlipIsQuiet();
     resumeDropIsQuiet();
+    shortStandbyIsQuiet();
     unknownIgnored();
     thermalAfterHold();
     cyclingChargerThatKeepsUpIsQuiet();
