@@ -184,7 +184,10 @@ void SensorBridge::readSession(double now) {
         // Streaming: the game runs on the PC, so time it from the helper's game name instead
         const auto* game = store_.get(metric::kPcGameName);
         if (game != nullptr && game->ok && !game->text.empty()) {
-            if (game->text != pcGame_) {  // a new game on the PC: its own clock
+            // A new game, or the same one after the readings were gone for a minute (PC rebooted,
+            // headset slept): its own clock. Checked here too because this code may not run while
+            // nobody looks, so the "gone" branch below can miss the gap.
+            if (game->text != pcGame_ || now - pcGameSeen_ > 60.0) {
                 pcGame_ = game->text;
                 pcGameStart_ = now;
             }
