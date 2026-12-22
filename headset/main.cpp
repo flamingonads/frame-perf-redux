@@ -96,6 +96,7 @@ struct Options {
     int previewSelectColumn = -1;        ///< --dump-settings-png --preview-page layout: tap this card first
     int previewSelectIndex = -1;
     bool fakeFrames = false;
+    bool fakeFlat = false;  ///< --fake-flat: with --fake-frames, a flat game instead of a VR one
     bool fakePc = false;  ///< --fake-pc: the redux PC column with made-up numbers
     bool fakeWarnings = false;
     double fakeFps = 0.0;
@@ -208,6 +209,7 @@ void printUsage() {
         "      --bench N        then time N more renders and print the average and max (default 20)\n"
         "      --seconds S      collect readings for S seconds first (default 4) so the graphs have data\n"
         "      --fake-frames    fill in fake frame timings and controllers (to check the look)\n"
+        "      --fake-flat      with --fake-frames: a flat game on the virtual screen\n"
         "      --fake-pc        fill in a fake PC and stream (the redux PC column)\n"
         "      --fake-warnings  fake bad values (thermal limit, weak signal, low battery) to check warning colours\n"
         "      --fake-fps N     fake the app's fps around N, to see what a drop looks like\n"
@@ -285,6 +287,8 @@ bool parseOptions(int argc, char** argv, Options& options) {
         } else if (arg == "--fake-latency-gap" && i + 2 < argc) {
             options.fakeGapFrom = std::atof(argv[++i]);
             options.fakeGapTo = std::atof(argv[++i]);
+        } else if (arg == "--fake-flat") {
+            options.fakeFlat = true;
         } else if (arg == "--fake-pc") {
             options.fakePc = true;
         } else if (arg == "--fake-helper-version" && hasNext) {
@@ -716,6 +720,11 @@ int runDumpPng(const Options& options) {
             store.setF32(kRenderVrPct, -1, t);  // Auto, as on the Frame
             store.setF32(kRenderGamePct, options.fakeThrottle ? 100 : 156, t);
             store.setText(kSceneAppName, options.fakeThrottle ? "The Elder Scrolls V: Skyrim VR" : "Half-Life: Alyx", t);
+            if (options.fakeFlat) {
+                for (uint16_t id : {kSceneAppName, kSceneAppKey, kSessionReprojPct, kSessionDropped})
+                    store.setNa(id, frame_perf_overlay::Reason::NotConnected, t);
+                store.setText(kFlatGameName, "GRIS", t);
+            }
         }
         if (!options.fakePower.empty()) storeFakePower(store, options.fakePower, t);
         if (options.fakeWarnings) storeFakeWarnings(store, t);

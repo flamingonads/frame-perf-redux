@@ -4,6 +4,7 @@
 
 #include <string>
 
+#include "flat_game.h"
 #include "history.h"
 #include "layout.h"
 #include "metric_store.h"
@@ -62,6 +63,7 @@ private:
     std::string pcGame_;       ///< the streamed game being timed
     double pcGameStart_ = 0.0;
     double pcGameSeen_ = -1e9;
+    FlatGameFinder flatGame_;
     void readControllers(double now);
     void readProcesses(double now, bool resumed);
     PcLink pcLink_;

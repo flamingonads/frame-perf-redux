@@ -258,6 +258,7 @@ constexpr uint16_t kRenderW = 2004;             ///< render resolution per eye, 
 constexpr uint16_t kRenderH = 2005;
 constexpr uint16_t kRenderVrPct = 2006;         ///< SteamVR's render resolution setting, %
 constexpr uint16_t kRenderGamePct = 2007;       ///< the game's own setting as a %, 100 = none
+constexpr uint16_t kFlatGameName = 2008;         ///< short string: a flat (non-VR) Steam game while no scene app runs
 // Memory (widget 21)
 constexpr uint16_t kGpuMemGib = 2100;           ///< GEM objects resident (part of RAM used)
 // LinkAudio (widget 22)

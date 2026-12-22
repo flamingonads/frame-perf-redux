@@ -52,6 +52,7 @@ add_executable(fp-redux
   headset/system_metrics.cpp
   headset/sensor_bridge.cpp
   headset/extra_sources.cpp
+  headset/flat_game.cpp
   headset/pc_link.cpp
   headset/power_alerts.cpp
   headset/process_scan.cpp
@@ -151,6 +152,11 @@ if(BUILD_TESTING)
   target_include_directories(power-alerts-test PRIVATE headset)
   target_compile_options(power-alerts-test PRIVATE -Wall -Wextra)
   add_test(NAME power-alerts COMMAND power-alerts-test)
+
+  add_executable(flat-game-test tests/flat_game_test.cpp headset/flat_game.cpp)
+  target_include_directories(flat-game-test PRIVATE headset)
+  target_compile_options(flat-game-test PRIVATE -Wall -Wextra)
+  add_test(NAME flat-game COMMAND flat-game-test)
 
   # core/: platform-free
   foreach(name core-registry core-scheduler core-json core-layout core-layout-edit)

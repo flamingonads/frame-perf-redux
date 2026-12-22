@@ -176,8 +176,17 @@ void SensorBridge::readSession(double now) {
                                         metric::kSessionDropRecent, metric::kSessionSeconds};
     if (vr_ == nullptr || !vr_->readSessionCounts(c)) {
         for (uint16_t id : kIds) store_.setNa(id, Reason::NoSteamVr, now);
+        store_.setNa(metric::kFlatGameName, Reason::NoSteamVr, now);
         return;
     }
+    // A flat game on the virtual screen has no scene app: name and time it from Steam instead
+    FlatGame flat;
+    const auto* pcName = store_.get(metric::kPcGameName);
+    const auto* vrKey = store_.get(metric::kSceneAppKey);
+    const bool isFlat = c.pid == 0 && !(pcName != nullptr && pcName->ok && !pcName->text.empty()) &&
+                        !(vrKey != nullptr && vrKey->ok) && flatGame_.find(now, flat);
+    if (isFlat) store_.setText(metric::kFlatGameName, flat.name, now);
+    else store_.setNa(metric::kFlatGameName, Reason::NotConnected, now);
     if (c.pid == 0) {
         sessionPid_ = 0;
         for (uint16_t id : kIds) store_.setNa(id, Reason::NotConnected, now);
@@ -196,6 +205,7 @@ void SensorBridge::readSession(double now) {
         } else if (now - pcGameSeen_ > 60.0) {
             pcGame_.clear();  // gone for a minute: the next game starts from zero, short helper gaps don't
         }
+        if (isFlat) store_.setI32(metric::kSessionSeconds, static_cast<int32_t>(flat.seconds), now);
         return;
     }
     if (c.pid != sessionPid_) {  // a new game: its own clock and totals

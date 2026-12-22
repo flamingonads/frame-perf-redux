@@ -212,6 +212,7 @@ const std::vector<MetricDef> kRegistry = {
     {metric::kRenderH, "render.height_px", "px", W::Overview, S::SessionStats, kSessionMs, T::F32},
     {metric::kRenderVrPct, "render.steamvr_pct", "%", W::Overview, S::SessionStats, kSessionMs, T::F32},
     {metric::kRenderGamePct, "render.game_pct", "%", W::Overview, S::SessionStats, kSessionMs, T::F32},
+    {metric::kFlatGameName, "session.flat_game", "", W::Overview, S::SessionStats, kSessionMs, T::ShortString},
     // Memory
     {metric::kGpuMemGib, "memory.gpu_gib", "GiB", W::Memory, S::GpuMem, kGpuMemMs, T::F32},
     // LinkAudio

@@ -676,14 +676,17 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
     }
     pen.text(rx + rightW - 10, ty + 42, hhmm, 34, kText, true, true);
     const double titleSize = 14, lineH = 18, lastBase = ty + topH - 14, right = rx + rightW - 10;
-    if (app) {
-        const std::string game = ok(ctx, kPcGameName)    ? text(ctx, kPcGameName)
+    // A flat game gets its title and play time only: the boxes are VR numbers
+    const bool flat = !app && ok(ctx, kFlatGameName);
+    if (app || flat) {
+        const std::string game = flat                    ? text(ctx, kFlatGameName)
+                                 : ok(ctx, kPcGameName)  ? text(ctx, kPcGameName)
                                  : ok(ctx, kSceneAppName) ? text(ctx, kSceneAppName)
                                                           : text(ctx, kSceneAppKey);
         const std::string tail = ok(ctx, kSessionSeconds)
                                      ? " - " + shortDuration(static_cast<double>(i(ctx, kSessionSeconds)))
                                      : "";
-        const std::vector<TitleLine> lines = wrapTitle(pen, game, tail, titleSize, rightW - 20, 3);
+        const std::vector<TitleLine> lines = wrapTitle(pen, game, tail, titleSize, rightW - 20, flat ? 2 : 3);
         for (size_t k = 0; k < lines.size(); ++k) {
             const double base = lastBase - static_cast<double>(lines.size() - 1 - k) * lineH;
             const TitleLine& line = lines[k];
