@@ -40,14 +40,14 @@ https://github.com/user-attachments/assets/771bd8d5-a019-4460-b628-06ede77b4cd8
 
 <br>
 
-**Credits:**  
+## Credits
 FPR is based on [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay) by sasaken1102r and its fork [frame-perf-hud](https://github.com/finaea/frame-perf-hud) by finaea. This fork is not affiliated with the original project.
 
 ## Reporting issues
 
 Please report issues with FPR [here in frame-perf-redux](https://github.com/flamingonads/frame-perf-redux/issues), not in the original frame-perf-overlay (FPO) project. FPO's author doesn't maintain this fork.
 
-**Obligatory AI disclaimer:**  
+## Obligatory AI disclaimer:
 This is a personal project to meet my own overlay needs. I am not a dev. This project was entirely created with AI and tested on one single system. 
 
 ## Changes in this release (1.1.3)
