@@ -43,6 +43,10 @@ https://github.com/user-attachments/assets/771bd8d5-a019-4460-b628-06ede77b4cd8
 **Credits:**  
 FPR is based on [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay) by sasaken1102r and its fork [frame-perf-hud](https://github.com/finaea/frame-perf-hud) by finaea. This fork is not affiliated with the original project.
 
+## Reporting issues
+
+Please report issues with FPR [here in frame-perf-redux](https://github.com/flamingonads/frame-perf-redux/issues), not in the original frame-perf-overlay (FPO) project. FPO's author doesn't maintain this fork.
+
 **Obligatory AI disclaimer:**  
 This is a personal project to meet my own overlay needs. I am not a dev. This project was entirely created with AI and tested on one single system. 
 
@@ -148,6 +152,3 @@ Plugging in a different USB-C PD charger starts its warnings fresh. Basic charge
 - While hidden it uses almost nothing. The graphs that keep recording in the background add no measurable load.
 - These come from single short test runs, so treat them as approximate.
 
-## Reporting issues
-
-Please report issues with FPR [here in frame-perf-redux](https://github.com/flamingonads/frame-perf-redux/issues), not in the original frame-perf-overlay (FPO) project. FPO's author doesn't maintain this fork.
