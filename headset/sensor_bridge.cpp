@@ -45,7 +45,12 @@ void SensorBridge::registerSources(frame_perf_overlay::Scheduler& scheduler) {
     scheduler.addSource(SourceId::Controllers, [this](double now, bool) { readControllers(now); });
     scheduler.addSource(SourceId::Processes, [this](double now, bool resumed) { readProcesses(now, resumed); });
     scheduler.addSource(SourceId::SceneApp, [this](double now, bool) { refreshSceneApp(now); });
-    scheduler.addSource(SourceId::SessionStats, [this](double now, bool) { readSession(now); });
+    scheduler.addSource(SourceId::SessionStats, [this](double now, bool resumed) {
+        // Reads stop while nobody looks (panel hidden), so a long gap between reads is not the game being gone:
+        // keep the streamed game running unless the PC readings really vanish (checked below after the resume)
+        if (resumed && pcGameSeen_ > 0.0 && now - pcGameSeen_ < 1800.0) pcGameSeen_ = now;
+        readSession(now);
+    });
     scheduler.addSource(SourceId::PcLink, [this](double now, bool) { pcLink_.poll(store_, now); });
     scheduler.addSource(SourceId::GpuMem, [this](double now, bool) {
         const double gib = readGpuMemGib();
