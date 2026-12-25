@@ -22,6 +22,9 @@
 
 set -eu
 
+# Everything is in main(), started by the last line, so a download that is cut off runs nothing.
+main() {
+
 repo="flamingonads/frame-perf-redux"
 github="https://github.com"
 app="frame-perf-overlay"
@@ -148,3 +151,8 @@ if [ "${FRAME_REDUX_DRY_RUN:-}" = "1" ]; then
 fi
 chmod u+x "$dir/install.sh"
 (cd "$dir" && ./install.sh "$@") </dev/null
+
+}
+
+# In braces, so a cut inside this line runs nothing either
+{ main "$@"; exit; }

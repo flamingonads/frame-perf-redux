@@ -1220,7 +1220,7 @@ int widgetHeight(const WidgetInstance& w, const WidgetContext* ctx) {
         case WidgetType::Memory: return ctx != nullptr && pcStreaming(*ctx) ? kMemoryPcH : kMemoryH;
         case WidgetType::LinkAudio: return kLinkAudioH;
         case WidgetType::PowerBattery: return kPowerBatteryH;
-        // No height while the PC helper is silent: their column disappears
+        // No height while the PC helper is silent: the cards disappear
         case WidgetType::PcStats: return ctx != nullptr && !pcActive(*ctx) ? 0 : kPcStatsH;
         case WidgetType::Streaming: return ctx != nullptr && !streamActive(*ctx) ? 0 : kStreamingH;
         case WidgetType::None: break;

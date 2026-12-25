@@ -225,7 +225,7 @@ void VrOverlay::createFloorRing() {
     vr::VROverlayHandle_t handle = vr::k_ulOverlayHandleInvalid;
     if (!checkOverlay("CreateOverlay(ring)", overlay->CreateOverlay(kFloorRingKey, kFloorRingName, &handle))) return;
 
-    // white ring, soft one-pixel edges, plain (non-premultiplied) RGBA; the 50 % comes from the overlay alpha
+    // white ring, soft one-pixel edges, plain (non-premultiplied) RGBA; the transparency comes from the overlay alpha
     const int n = kFloorRingPx;
     std::vector<uint8_t> px(static_cast<size_t>(n) * n * 4, 0);
     const float c = (n - 1) / 2.0f;

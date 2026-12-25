@@ -69,7 +69,7 @@ struct Layout {
 };
 
 /**
- * The first-run layout, also used for a config.json from before the grid (no "layout" key): two columns that
+ * The original's first-run layout (this fork starts with reduxLayout()): two columns that
  * show what the fixed panel showed (Frame, Power, compact Temp, CPU | GPU & RAM, Network, compact Battery,
  * General), so an updated install keeps its readings in a wide, low panel like the fixed one. It is twice as wide
  * as the fixed panel at the same width_m (width_m is one column), so the text keeps its size.
@@ -118,7 +118,7 @@ std::string layoutToJson(const Layout& layout, int indent = 0);
  * warning (a newer version may know more types); settings out of range are clamped with a warning. A missing
  * "compact" is compactWhenMissing(). A second copy of a widget that can't repeat is skipped too
  * (isRepeatable). A column left with no widgets is dropped. A layout that listed widgets but kept none
- * gets defaultLayout(); one that listed none (every card removed in the editor) stays empty.
+ * gets reduxLayout(); one that listed none (every card removed in the editor) stays empty.
  * @param value the object
  * @param out the layout (unchanged on failure)
  * @param warnings things noticed but tolerated

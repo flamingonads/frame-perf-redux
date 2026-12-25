@@ -57,7 +57,6 @@ constexpr double kFacingArrowW = (kFacingInnerW - 2 * kGap) / 3;  // 十字の 1
 // 下の段
 constexpr double kFooterY = kCardY + kCardH + kCardGap;
 constexpr int kHeight = static_cast<int>(kFooterY + kButtonH + 54);  // 下に 1 行の説明
-constexpr double kFooterSegmentW = 240;
 constexpr double kQuitW = 230;
 // The Layout page: the lanes on the left, the palette on the right (same height as the placement cards)
 constexpr double kEditorCardW = 1000;

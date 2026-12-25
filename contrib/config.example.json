@@ -1,10 +1,28 @@
 {
   "visible": true,
+  "floor_ring": true,
+  "alert_headset_battery": true,
+  "alert_controller_battery": true,
+  "alert_headset_battery_low_only": false,
+  "alert_controller_battery_low_only": false,
+  "alert_charger": true,
+  "alert_thermal": true,
+  "alert_weak_charger": true,
+  "alert_unstable_charger": true,
+  "pc_helper_warning": true,
+  "alert_headset_battery_volume": 100,
+  "alert_controller_battery_volume": 100,
+  "alert_charger_volume": 100,
+  "alert_thermal_volume": 100,
+  "alert_weak_charger_volume": 100,
+  "alert_unstable_charger_volume": 100,
+  "background_graphs": true,
   "update_check": true,
-  "language": "ja",
+  "language": "en",
   "attachment": "head",
   "position": { "x": -0.15, "y": -0.12, "z": -0.5 },
   "rotation": { "yaw": 0, "pitch": 0, "roll": 0 },
+  "controller_battery": "alkaline",
   "left_wrist": { "x": 0, "y": 0.05, "z": 0.08, "pitch": -90, "yaw": 0, "roll": 0 },
   "right_wrist": { "x": 0, "y": 0.05, "z": 0.08, "pitch": -90, "yaw": 0, "roll": 0 },
   "wrist_fade": true,
@@ -20,7 +38,7 @@
     "fps_warn_ratio": 0.95,
     "fps_crit_ratio": 0.75,
     "frame_warn_ratio": 0.9,
-    "frame_crit_ratio": 1.0,
+    "frame_crit_ratio": 1,
     "reproj_warn_pct": 5,
     "reproj_crit_pct": 20,
     "temp_warn_c": 70,
@@ -42,8 +60,7 @@
   "layout": {
     "version": 1,
     "columns": [
-      [ { "type": "frame" }, { "type": "power" }, { "type": "temp", "compact": true }, { "type": "cpu" } ],
-      [ { "type": "gpu_ram" }, { "type": "network" }, { "type": "battery", "compact": true }, { "type": "general" } ]
+      [ { "type": "overview" }, { "type": "memory" }, { "type": "pc_stream" }, { "type": "link_audio" }, { "type": "power_battery" } ]
     ]
   }
 }

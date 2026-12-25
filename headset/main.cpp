@@ -92,7 +92,7 @@ struct Options {
     bool forceSettingsVisible = false;   ///< diagnostics: run as if the dashboard tab were visible
     std::string previewAutostart;        ///< --dump-settings-png: draw autostart in this state
     std::string previewUpdate;           ///< --dump-settings-png: draw the update check in this state
-    std::string previewPage;             ///< --dump-settings-png: placement (default), layout or profiles
+    std::string previewPage;             ///< --dump-settings-png: placement (default), layout, profiles, alerts or options
     int previewSelectColumn = -1;        ///< --dump-settings-png --preview-page layout: tap this card first
     int previewSelectIndex = -1;
     bool fakeFrames = false;
@@ -214,6 +214,8 @@ void printUsage() {
         "      --fake-warnings  fake bad values (thermal limit, weak signal, low battery) to check warning colours\n"
         "      --fake-fps N     fake the app's fps around N, to see what a drop looks like\n"
         "      --fake-helper-version V  with --fake-pc: the helper's version (none: an old helper that sends none)\n"
+        "      --fake-no-helper  streaming with no PC helper: the notice on the Overview card\n"
+        "      --fake-latency-gap A B  with --fake-pc: no latency between second A and second B\n"
         "      --fake-wifi D    fake the dongle link (D = signal in dBm, none = not connected, home:D = home Wi-Fi)\n"
         "      --fake-throttle  fake SteamVR throttling the app to half rate (36 fps at 72 Hz, 50%% reprojection)\n"
         "      --fake-power P   fake in-game power: battery (on battery), charging (USB-C PD charger) or weak (a charger giving less than the draw)\n"
@@ -224,7 +226,7 @@ void printUsage() {
         "      --preview-autostart S  draw autostart in this state (enabled / disabled / notinstalled / busy / failed)\n"
         "      --preview-update S     draw the update check in this state (uptodate / checking / available / manual /\n"
         "                             confirm / installing / installed / checkfailed / installfailed; default uptodate)\n"
-        "      --preview-page P       placement (default), layout or profiles\n"
+        "      --preview-page P       placement (default), layout, profiles, alerts or options\n"
         "      --preview-select C,I   with --preview-page layout: select the card at column C, index I (from 0)\n"
         "  --language ja|en     for the PNGs: draw in this language instead of the config's\n"
         "  --config PATH        config file (default ~/.config/frame-perf-overlay/config.json)\n"

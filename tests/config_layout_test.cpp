@@ -455,9 +455,27 @@ void testUpdateIntervalFromLegacyConfig() {
     }
 }
 
+std::string readAll(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+/** contrib/config.example.json ships as "every key at its default": exactly what the app writes for a new config. */
+void testExampleIsTheDefaults(const std::string& example) {
+    Config defaults;
+    defaults.language = Language::En;
+    std::string error;
+    const std::string path = tempDir + "/example.json";
+    CHECK(saveConfig(path, defaults, error));
+    CHECK(!readAll(example).empty() && readAll(example) == readAll(path));
+    Config loaded;
+    std::vector<std::string> warnings;
+    CHECK(loadConfig(example, loaded, warnings, error) && warnings.empty());
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     char pattern[] = "/tmp/frame-perf-overlay-config-tests/cfg-XXXXXX";
     makeDirectories("/tmp/frame-perf-overlay-config-tests");
     const char* dir = mkdtemp(pattern);
@@ -474,6 +492,7 @@ int main() {
     testFontPathEscaping();
     testOldConfigUpgrade();
     testUpdateIntervalFromLegacyConfig();
+    if (argc > 1) testExampleIsTheDefaults(argv[1]);
     const std::string cleanup = "rm -rf '" + tempDir + "'";
     if (std::system(cleanup.c_str()) != 0) std::printf("(could not remove %s)\n", tempDir.c_str());
     if (failures == 0) std::printf("config-layout-test: all passed\n");

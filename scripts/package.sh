@@ -36,7 +36,7 @@ mkdir -p "$root/contrib/icons" "$root/vendor/frame-updater"
 install -m755 "$build_dir/$bin" "$root/$bin"
 strip "$root/$bin"
 install -m755 install.sh "$root/"
-install -m644 LICENSE THIRD_PARTY_LICENSES.md README.md README.ja.md CHANGELOG.md "$root/"
+install -m644 LICENSE THIRD_PARTY_LICENSES.md README.md README.ja.md CHANGELOG-redux.md CHANGELOG.md "$root/"
 install -m644 "contrib/$bin.service" "contrib/$bin.desktop" contrib/config.example.json "$root/contrib/"
 install -m644 contrib/icons/*.png "$root/contrib/icons/"
 install -Dm644 -t "$root/contrib/sounds" contrib/sounds/*.mp3

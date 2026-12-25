@@ -213,7 +213,7 @@ if(BUILD_TESTING)
   target_include_directories(config-layout-test PRIVATE headset core/render)
   target_compile_options(config-layout-test PRIVATE -Wall -Wextra)
   target_link_libraries(config-layout-test PRIVATE frame-perf-core)
-  add_test(NAME config-layout COMMAND config-layout-test)
+  add_test(NAME config-layout COMMAND config-layout-test ${CMAKE_CURRENT_SOURCE_DIR}/contrib/config.example.json)
 
   add_executable(profile-store-test tests/profile_store_test.cpp headset/profile_store.cpp
                  headset/layout_authority.cpp headset/config.cpp headset/i18n.cpp)

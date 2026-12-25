@@ -33,7 +33,7 @@ enum class AlertSound {
     ChargerUnstable,  ///< the input keeps coming and going
 };
 
-/** The five switches on the Alerts page. */
+/** The six switches on the Alerts page. */
 enum class AlertKind { HeadsetBattery, ControllerBattery, Charger, Thermal, WeakCharger, UnstableCharger };
 
 /** @return the sound's file name (in the sounds folder), e.g. "FrameBattery50.mp3" */
@@ -161,7 +161,6 @@ public:
     static constexpr int kCycleChanges = 3;
     static constexpr double kCycleWindowSec = 30.0;
     static constexpr double kSteadySec = 10.0;
-    static constexpr double kPresentSec = 10.0;
     static constexpr double kUnpluggedSec = 10.0;
     /** Charger alerts wait this long after the headset wakes (wireless earbuds: the INZONE Buds' dongle
      *  comes back about 2 s after a wake and the buds later still, so a "connected" at 5 s went unheard) */

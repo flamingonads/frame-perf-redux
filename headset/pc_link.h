@@ -1,5 +1,5 @@
 // Redux PC link: the numbers the redux PC helper sends over UDP while SteamVR on the PC streams to the Frame.
-// One JSON datagram about twice a second. Values go N/A a few seconds after the last one, which hides the PC column.
+// One JSON datagram about twice a second. Values go N/A a few seconds after the last one, which hides the PC parts.
 #pragma once
 
 #include "metric_store.h"

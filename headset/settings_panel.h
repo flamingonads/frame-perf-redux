@@ -93,7 +93,7 @@ enum class SettingsAction {
     ProfileRename,    ///< SteamVR's keyboard for the selected profile's name
     ProfileDelete,    ///< delete the selected profile
     ProfileReset,     ///< live layout -> the built-in default (profiles untouched)
-    // The Alerts page (redux): five switches, and Test buttons the caller plays
+    // The Alerts page (redux): one switch per kind of alert, and Test buttons the caller plays
     PageAlerts,
     AlertLevel0, AlertLevelLast = AlertLevel0 + 29,  ///< voice alert sliders: row * 5 + notch (0 = 20 %)
     AlertHeadsetOn, AlertHeadsetLow, AlertHeadsetOff,

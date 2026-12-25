@@ -11,7 +11,7 @@ constexpr double kPad = 8;                         // card edge to tile
 constexpr double kTileGap = 8;
 constexpr double kEdge = kPad + 10;  // content edge of every redux card: where text in a tile starts
 
-/** Card title (Memory, Streaming, Power), on the content edge */
+/** Card title (Memory, Streaming), on the content edge */
 void reduxTitle(const Pen& pen, double x, double y, const std::string& title) {
     pen.text(x + kEdge, y + 25, title, 17, kTextMuted);
 }
@@ -368,9 +368,9 @@ void drawSegmentBattery(const Pen& pen, double x, double cy, double pct, double 
 
 // ---- Overview ----
 
-/** While the PC helper sends: the Overview splits its strips into a PC lane and a Frame lane */
-constexpr double kHelperNoticeH = 30;
+constexpr double kHelperNoticeH = 30;  // the "no PC helper" line
 
+/** The PC helper sends: the Overview shows a PC box below the Frame box */
 bool pcStreaming(const WidgetContext& ctx) { return ok(ctx, kPcCpuPct) || ok(ctx, kPcGpuPct) || ok(ctx, kPcFps); }
 
 /** Streaming, but no PC helper: the Overview shows one slim PC line saying so */
@@ -379,33 +379,21 @@ bool pcHelperMissing(const WidgetContext& ctx) {
 }
 
 
-/** One lane of a two-lane strip: its graph, plus icon, load and temperature level with it on the left */
-/** Machine icon, load % and temperature on one line centred on cy; `scale` 1 in a lane, larger in the Frame-only strip */
-void drawLoadLine(const Pen& pen, double x, double cy, bool gpu, bool isPc, const WidgetContext& ctx, double scale,
-                  bool wordLead = false) {
+/** CPU or GPU, load % and temperature on one line centered on cy, left of a lane's graph */
+void drawLoadLine(const Pen& pen, double x, double cy, bool gpu, bool isPc, const WidgetContext& ctx) {
     const Thresholds& th = ctx.thresholds;
     const double load = f(ctx, isPc ? (gpu ? kPcGpuPct : kPcCpuPct) : (gpu ? kGpuBusyPct : kCpuUsagePct));
     const double temp = f(ctx, isPc ? (gpu ? kPcGpuTempC : kPcCpuTempC) : (gpu ? kTempGpuC : kTempCpuC));
     const Level loadLevel = gpu ? levelOf(load, th.gpuWarnPct, th.gpuCritPct) : levelOf(load, th.cpuWarnPct, th.cpuCritPct);
-    double lx = x + 10 + 30 * scale;
-    if (wordLead) {
-        pen.text(x + 10, cy + 5, gpu ? "GPU" : "CPU", 14, gpu ? kGpu : kAccent, true);
-        lx = x + 10 + 38;
-    } else {
-        cairo_save(pen.cr);
-        cairo_translate(pen.cr, x + 10, cy);
-        cairo_scale(pen.cr, scale, scale);
-        if (isPc) iconPc(pen, 0, 0, kTextMuted);
-        else iconHeadset(pen, 0, 0, kTextMuted);
-        cairo_restore(pen.cr);
-    }
-    const double base = cy + 9 * scale;
-    lx += pen.text(lx, base, std::isnan(load) ? "--" : num(load, 0), 25 * scale, colorOf(loadLevel), true);
-    lx += 3 * scale + pen.text(lx + 3 * scale, base, "%", 14 * scale, kTextMuted);
+    double lx = x + 10 + 38;
+    pen.text(x + 10, cy + 5, gpu ? "GPU" : "CPU", 14, gpu ? kGpu : kAccent, true);
+    const double base = cy + 9;
+    lx += pen.text(lx, base, std::isnan(load) ? "--" : num(load, 0), 25, colorOf(loadLevel), true);
+    lx += 3 + pen.text(lx + 3, base, "%", 14, kTextMuted);
     if (!std::isnan(temp)) {
         const double warn = !isPc ? th.tempWarnC : gpu ? kPcGpuTempWarnC : kPcCpuTempWarnC;
         const double crit = !isPc ? th.tempCritC : gpu ? kPcGpuTempCritC : kPcCpuTempCritC;
-        pen.text(lx + 8 * scale, base, num(temp, 0) + "°", 15 * scale, colorOf(levelOf(temp, warn, crit), kTextMuted));
+        pen.text(lx + 8, base, num(temp, 0) + "°", 15, colorOf(levelOf(temp, warn, crit), kTextMuted));
     }
 }
 
@@ -424,7 +412,7 @@ void drawGraphMs(const Pen& pen, const GraphArea& area, double budgetMs, const H
 void drawStripLane(const Pen& pen, double x, double gx, double gy, double gw, double gh, bool gpu, bool isPc,
                    const WidgetContext& ctx, const History& history, double budgetMs) {
     const Thresholds& th = ctx.thresholds;
-    drawLoadLine(pen, x, gy + gh / 2, gpu, isPc, ctx, 1.0, true);
+    drawLoadLine(pen, x, gy + gh / 2, gpu, isPc, ctx);
 
     pen.color(kBg);
     pen.roundedRect(gx, gy, gw, gh, 6);

@@ -1,6 +1,6 @@
-// Redux PC column: the PC's own numbers while it streams to the Frame (sent by the redux PC helper,
+// Redux PC cards (Streaming, and the older PC stats card): the PC's own numbers while it streams to the Frame (sent by the redux PC helper,
 // headset/pc_link.cpp). Included inside widgets.cpp's anonymous namespace after the redux panel cards, so it
-// uses their helpers. Both cards have no height while the PC is silent, which hides their column.
+// uses their helpers. Both cards have no height while the PC is silent, which hides them.
 
 constexpr double kPcTitleH = 28;
 constexpr double kPcMemH = 24;
@@ -130,7 +130,6 @@ void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx,
     reduxTitle(pen, x, y, "Streaming");
 
     // "56 ms latency" under the title, level with the bar, same size as the Overview's CPU and GPU lanes.
-    // (The "worst 5 %" line was dropped: it only covered the last second.)
     const std::string total = ok(ctx, kStreamTotalMs) ? num(f(ctx, kStreamTotalMs), 0) : "--";
     const double numEnd = x + kEdge + pen.measure(total, 25, true);
     const double b1 = ty + kStGraphH + 6 + kStBarH / 2 + 9 - 12;
