@@ -5,6 +5,7 @@
 #include <string>
 
 #include "flat_game.h"
+#include "game_clock.h"
 #include "history.h"
 #include "layout.h"
 #include "metric_store.h"
@@ -41,6 +42,8 @@ public:
     void setProcessOptions(const frame_perf_overlay::Layout& layout);
     /** The rules Hide system uses (nullptr = nothing is hidden). Not owned; must outlive the bridge. */
     void setHideRules(HideRules* rules) { processes_.setHideRules(rules); }
+    /** The system slept for `seconds` and woke just now: games on the headset stood still. */
+    void noteSleep(double now, double seconds) { sleepLog_.add(now, seconds); }
     void setPcHelperWarning(bool on) { pcLink_.setMissingWarning(on); }
     /** @return the process lists of the last scan, for WidgetContext::processes */
     const frame_perf_overlay::ProcessListsView& processLists() const { return processView_; }
@@ -60,10 +63,11 @@ private:
     uint32_t sessionPid_ = 0;
     double sessionStart_ = 0.0;
     uint64_t lastDropped_ = 0;
-    std::string pcGame_;       ///< the streamed game being timed
+    std::string pcGame_;       ///< the streamed game being timed, for PC helpers that don't send its time
     double pcGameStart_ = 0.0;
     double pcGameSeen_ = -1e9;
     FlatGameFinder flatGame_;
+    SleepLog sleepLog_;
     void readControllers(double now);
     void readProcesses(double now, bool resumed);
     PcLink pcLink_;

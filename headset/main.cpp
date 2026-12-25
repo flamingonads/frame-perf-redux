@@ -1667,6 +1667,7 @@ int runOverlay(const Options& options) {
             if (lastSlept >= 0 && slept - lastSlept > 1.0) {
                 std::fprintf(stderr, "[alerts] Back from sleep (%.0f s): charger alerts wait\n", slept - lastSlept);
                 powerAlerts.resumed(nowSeconds());
+                bridge.noteSleep(nowSeconds(), slept - lastSlept);
             }
             lastSlept = slept;
         }

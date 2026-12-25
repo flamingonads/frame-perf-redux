@@ -1,7 +1,7 @@
 #include "flat_game.h"
+#include "game_clock.h"
 
 #include <dirent.h>
-#include <unistd.h>
 
 #include <cstdlib>
 #include <fstream>
@@ -72,21 +72,6 @@ std::string FlatGameFinder::appName(const std::string& appId) const {
     return "";
 }
 
-double FlatGameFinder::processAge(int pid) const {
-    const std::string stat = readFile(procRoot_ + "/" + std::to_string(pid) + "/stat");
-    const size_t paren = stat.rfind(')');  // the command name may hold spaces
-    if (paren == std::string::npos) return -1.0;
-    std::istringstream fields(stat.substr(paren + 1));
-    std::string field;
-    for (int n = 3; n < 22; ++n) fields >> field;  // 22 = start time, clock ticks since boot
-    double ticks = -1.0, uptime = -1.0;
-    fields >> ticks;
-    std::istringstream(readFile(procRoot_ + "/uptime")) >> uptime;
-    if (ticks < 0 || uptime < 0) return -1.0;
-    const double age = uptime - ticks / static_cast<double>(sysconf(_SC_CLK_TCK));
-    return age > 0 ? age : 0.0;
-}
-
 bool FlatGameFinder::find(double now, FlatGame& game) {
     if (pid_ != 0 && launchedApp(pid_) != appId_) {
         pid_ = 0;
@@ -104,7 +89,7 @@ bool FlatGameFinder::find(double now, FlatGame& game) {
             const std::string appId = launchedApp(pid);
             if (appId.empty()) continue;
             const std::string name = appName(appId);
-            const double age = processAge(pid);
+            const double age = processAge(procRoot_, pid);
             if (name.empty() || age < 0 || (pid_ != 0 && age >= youngest)) continue;
             pid_ = pid;
             appId_ = appId;
@@ -114,7 +99,7 @@ bool FlatGameFinder::find(double now, FlatGame& game) {
         closedir(dir);
         if (pid_ == 0) return false;
     }
-    const double age = processAge(pid_);
+    const double age = processAge(procRoot_, pid_);
     if (age < 0) return false;
     game.name = name_;
     game.seconds = age;

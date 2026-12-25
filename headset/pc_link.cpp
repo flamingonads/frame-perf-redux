@@ -36,6 +36,7 @@ const NumKey kNumbers[] = {
     {"lat_wait", metric::kStreamWaitMs}, {"ping", metric::kStreamPingMs},     {"mbps", metric::kStreamMbps},
     {"gpu_fan", metric::kPcGpuFanRpm},   {"render_w", metric::kPcRenderW},    {"render_h", metric::kPcRenderH},
     {"vr_pct", metric::kPcRenderVrPct},  {"game_pct", metric::kPcRenderGamePct},
+    {"game_sec", metric::kPcGameSeconds},
 };
 
 const NumKey kTexts[] = {

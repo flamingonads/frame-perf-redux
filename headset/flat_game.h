@@ -7,7 +7,7 @@
 
 struct FlatGame {
     std::string name;
-    double seconds = 0.0;  ///< since Steam launched it
+    double seconds = 0.0;  ///< since Steam launched it, system sleep included
 };
 
 class FlatGameFinder {
@@ -32,8 +32,6 @@ private:
     std::string launchedApp(int pid) const;
     /** @return the game's name from any Steam library, "" when it has none (non-Steam shortcuts, SteamVR) */
     std::string appName(const std::string& appId) const;
-    /** @return seconds the process has been running, -1 when unreadable */
-    double processAge(int pid) const;
 
     std::string procRoot_, steamRoot_;
     int pid_ = 0;

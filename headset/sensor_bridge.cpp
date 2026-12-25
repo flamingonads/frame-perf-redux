@@ -195,9 +195,13 @@ void SensorBridge::readSession(double now) {
     if (c.pid == 0) {
         sessionPid_ = 0;
         for (uint16_t id : kIds) store_.setNa(id, Reason::NotConnected, now);
-        // Streaming: the game runs on the PC, so time it from the helper's game name instead
+        // Streaming: the game runs on the PC, and the helper says how long. A helper up to 1.1.3 doesn't: time it
+        // from the game's name instead, which only counts from the first look at the panel
         const auto* game = store_.get(metric::kPcGameName);
-        if (game != nullptr && game->ok && !game->text.empty()) {
+        const auto* ran = store_.get(metric::kPcGameSeconds);
+        if (ran != nullptr && ran->ok) {
+            store_.setI32(metric::kSessionSeconds, static_cast<int32_t>(ran->f32), now);
+        } else if (game != nullptr && game->ok && !game->text.empty()) {
             // A new game, or the same one after the readings were gone for a minute (PC rebooted,
             // headset slept): its own clock. Checked here too because this code may not run while
             // nobody looks, so the "gone" branch below can miss the gap.
@@ -210,7 +214,7 @@ void SensorBridge::readSession(double now) {
         } else if (now - pcGameSeen_ > 60.0) {
             pcGame_.clear();  // gone for a minute: the next game starts from zero, short helper gaps don't
         }
-        if (isFlat) store_.setI32(metric::kSessionSeconds, static_cast<int32_t>(flat.seconds), now);
+        if (isFlat) store_.setI32(metric::kSessionSeconds, static_cast<int32_t>(sleepLog_.awake(flat.seconds, now)), now);
         return;
     }
     if (c.pid != sessionPid_) {  // a new game: its own clock and totals
@@ -224,7 +228,10 @@ void SensorBridge::readSession(double now) {
     store_.setI32(metric::kSessionDropped, static_cast<int32_t>(std::min<uint64_t>(c.dropped, INT32_MAX)), now);
     store_.setEnum(metric::kSessionDropRecent, c.dropped > lastDropped_ ? 1 : 0, now);
     lastDropped_ = c.dropped;
-    store_.setI32(metric::kSessionSeconds, static_cast<int32_t>(now - sessionStart_), now);
+    // Since the game started, not since the first look at the panel (only when its process can't be read)
+    const double age = processAge("/proc", static_cast<int>(c.pid));
+    const double ran = age >= 0 ? sleepLog_.awake(age, now) : now - sessionStart_;
+    store_.setI32(metric::kSessionSeconds, static_cast<int32_t>(ran), now);
 }
 
 void SensorBridge::readFrameTiming(double now) {

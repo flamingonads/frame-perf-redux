@@ -253,7 +253,7 @@ constexpr uint16_t kSelfPowerW = 1114;  ///< estimate, shown with "≈": own sha
 constexpr uint16_t kSessionReprojPct = 2000;    ///< reprojected ÷ presents since the app started (startup and loading left out)
 constexpr uint16_t kSessionDropped = 2001;      ///< i32, dropped frames since the app started
 constexpr uint16_t kSessionDropRecent = 2002;   ///< enum 0 / 1: a frame was dropped since the previous read
-constexpr uint16_t kSessionSeconds = 2003;      ///< i32, since this scene app first showed up
+constexpr uint16_t kSessionSeconds = 2003;      ///< i32, how long the game has been running
 constexpr uint16_t kRenderW = 2004;             ///< render resolution per eye, px (SteamVR % and game setting applied)
 constexpr uint16_t kRenderH = 2005;
 constexpr uint16_t kRenderVrPct = 2006;         ///< SteamVR's render resolution setting, %
@@ -296,6 +296,7 @@ constexpr uint16_t kPcRenderGamePct = 2422;
 constexpr uint16_t kPcHelperVersion = 2423;  ///< short string, the helper's version ("ver"; 1.1.0 and later)
 constexpr uint16_t kPcHelperMismatch = 2424; ///< enum: 0 matches, 1 helper older or unknown, 2 helper newer (major.minor)
 constexpr uint16_t kPcHelperMissing = 2425;  ///< enum: 1 while the Frame streams and no helper has been heard
+constexpr uint16_t kPcGameSeconds = 2426;    ///< how long the streamed game has run (helpers after 1.1.3)
 // Streaming (widget 25): averages over the last second, ms
 constexpr uint16_t kStreamTotalMs = 2500;   ///< game frame submitted to shown in the headset
 constexpr uint16_t kStreamTotalP95Ms = 2501;
