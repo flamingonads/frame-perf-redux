@@ -41,6 +41,17 @@ const char* alertFileName(AlertSound sound);
 /** @return which switch the sound belongs to */
 AlertKind alertKind(AlertSound sound);
 
+/** @return whether a battery alert is still spoken with its switch on Low: the headset from 20 %, the controllers
+ *  from 10 %, NiMH only at red. Other alerts have no Low and are always true. */
+bool spokenOnLow(AlertSound sound);
+
+/** @return what the Test button of a battery row plays: the first warning that its switch position speaks */
+AlertSound controllerTestSound(bool nimh, bool lowOnly);
+
+/** @return whether the readings are followed now. Worn: always, also with every switch off, since the panel shows
+ *  what is decided here (the NiMH segments, the charger tile's yellow). In standby only for the charger alerts. */
+inline bool watchReadings(bool worn, bool chargerAlertsOn) { return worn || chargerAlertsOn; }
+
 constexpr double kNoReading = std::numeric_limits<double>::quiet_NaN();
 
 /** What PowerAlerts needs from one reading. NaN / -1 = unknown (that part is left as it was). */
@@ -62,8 +73,8 @@ struct PowerReading {
 /**
  * Speaks a battery level when the % goes down through it (at or below it for the hold time), never on the way
  * up. A level can be spoken again only after the % has climbed rearmPoints above it, so wobble never repeats it.
- * At the first reading (app start) only levels at least rearmPoints below the % are still to come, so a restart
- * while sitting just above a level doesn't speak it again. Several passed at once give only the lowest.
+ * At the first reading (app start) every level below the % is still to come, also one just below it (starting at
+ * 21 % still speaks 20 %). Several passed at once give only the lowest.
  */
 class LevelWatcher {
 public:

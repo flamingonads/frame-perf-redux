@@ -100,6 +100,43 @@ void jumpSpeaksOnlyLowest() {
     check(run(a, t, {7, 6}).empty(), "nothing more until 5");
 }
 
+void startJustAboveStillSpeaks() {
+    // The app starting (after a headset restart) at 21 or 22 %: the 20 % warning is still to come
+    for (double start : {21.0, 22.0}) {
+        PowerAlerts a;
+        double t = 0;
+        const auto said = run(a, t, {start, 21, 20, 19, 10});
+        check(said.size() == 2 && said[0] == AlertSound::FrameBattery20 && said[1] == AlertSound::FrameBattery10,
+              "start just above 20 %: 20 is spoken, once");
+    }
+    PowerAlerts b;
+    double t = 0;
+    check(run(b, t, {20, 19}).empty(), "start at 20 %: already there, silent");
+}
+
+void lowKeepsOnlyTheLateWarnings() {
+    using frame_perf_overlay::controllerTestSound;
+    using frame_perf_overlay::spokenOnLow;
+    check(!spokenOnLow(AlertSound::FrameBattery50) && spokenOnLow(AlertSound::FrameBattery20) &&
+              spokenOnLow(AlertSound::FrameBattery10) && spokenOnLow(AlertSound::FrameBattery5),
+          "headset on Low: 20, 10, 5");
+    check(!spokenOnLow(AlertSound::ControllerBattery20) && spokenOnLow(AlertSound::ControllerBattery10) &&
+              spokenOnLow(AlertSound::ControllerBattery5),
+          "controllers on Low: 10, 5");
+    check(!spokenOnLow(AlertSound::ControllerBatteryMedium) && spokenOnLow(AlertSound::ControllerBatteryLow),
+          "NiMH on Low: red only");
+    for (bool nimh : {false, true}) check(spokenOnLow(controllerTestSound(nimh, true)), "Test plays what Low speaks");
+    check(controllerTestSound(false, false) == AlertSound::ControllerBattery20 &&
+              controllerTestSound(true, false) == AlertSound::ControllerBatteryMedium,
+          "Test on On as before");
+}
+
+void readingsAreFollowedWithEverySwitchOff() {
+    using frame_perf_overlay::watchReadings;
+    check(watchReadings(true, false) && watchReadings(true, true), "worn: always, the panel's icons need it");
+    check(watchReadings(false, true) && !watchReadings(false, false), "standby: only for the charger alerts");
+}
+
 // ---- Controllers ----
 
 std::vector<AlertSound> ctrl(PowerAlerts& a, double& t, double left, double right, double seconds) {
@@ -190,10 +227,13 @@ void controllerSleepKeepsState() {
     check(ctrl(a, t, 24, 40, 10).empty() && ctrl(a, t, 20, 40, 10).empty(), "a 4-point recovery under less load: not repeated");
 }
 
-void restartJustAboveIsSilent() {
-    PowerAlerts a;  // the app starting while a controller sits at 21 %
+void controllerStartJustAboveStillSpeaks() {
+    PowerAlerts a;  // the app starting while a controller sits at 21 %: the 20 % warning is still to come
     double t = 0;
-    check(ctrl(a, t, 21, 40, 10).empty() && ctrl(a, t, 20, 40, 20).empty(), "restart at 21 %: 20 % not said again");
+    check(ctrl(a, t, 21, 40, 10).empty(), "nothing at 21 %");
+    const auto said = ctrl(a, t, 20, 40, 20);
+    check(said.size() == 1 && said[0] == AlertSound::ControllerBattery20, "20 % spoken once");
+    check(ctrl(a, t, 23, 40, 10).empty() && ctrl(a, t, 20, 40, 10).empty(), "a small recovery: not repeated");
 }
 
 // ---- Charger ----
@@ -489,6 +529,9 @@ int main() {
     dischargeSpeaksEachLevelOnce();
     chargingNeverSpeaks();
     startBelowLevelIsSilent();
+    startJustAboveStillSpeaks();
+    lowKeepsOnlyTheLateWarnings();
+    readingsAreFollowedWithEverySwitchOff();
     wobbleDoesNotRepeat();
     briefDipIsIgnored();
     rechargeRearms();
@@ -497,7 +540,7 @@ int main() {
     nimhSpeaksAtYellowAndRed();
     nimhBoundaryMatchesIcon();
     controllerSleepKeepsState();
-    restartJustAboveIsSilent();
+    controllerStartJustAboveStillSpeaks();
     chargerStartsSilent();
     lossAndReturnSpoken();
     resetLearnsAgain();

@@ -142,6 +142,7 @@ void configuration(const std::string& directory) {
         {"controller_crit_pct", &Thresholds::controllerCritPct, 23.45},
     };
     for (const auto& field : fields) config.thresholds.*field.member = field.value;
+    config.alertHeadsetBatteryLowOnly = config.alertControllerBatteryLowOnly = true;
     std::string error;
     CHECK(saveConfig(path, config, error));
     CHECK(!std::filesystem::exists(path + ".tmp"));
@@ -168,6 +169,7 @@ void configuration(const std::string& directory) {
     std::vector<std::string> warnings;
     CHECK(loadConfig(path, loaded, warnings, error) && warnings.empty());
     CHECK(loaded.visible == config.visible && loaded.updateCheck == config.updateCheck && loaded.wristFade == config.wristFade);
+    CHECK(loaded.alertHeadsetBatteryLowOnly && loaded.alertControllerBatteryLowOnly);
     CHECK(loaded.language == config.language && loaded.attachment == config.attachment);
     CHECK(loaded.posX == config.posX && loaded.posY == config.posY && loaded.posZ == config.posZ);
     CHECK(loaded.yawDeg == config.yawDeg && loaded.pitchDeg == config.pitchDeg && loaded.rollDeg == config.rollDeg);

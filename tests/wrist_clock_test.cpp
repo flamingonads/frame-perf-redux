@@ -549,6 +549,18 @@ void configuration(const std::string& file) {
     CHECK(applySettingsAction(SettingsAction::Clock12, c) && c.clockFormat == 12);
     CHECK(applySettingsAction(SettingsAction::ClockOff, c) && c.clockFormat == 0);
 
+    // The battery alerts: On, Low, Off, each switch on its own
+    CHECK(!applySettingsAction(SettingsAction::AlertHeadsetOn, c));  // already On
+    CHECK(applySettingsAction(SettingsAction::AlertHeadsetLow, c));
+    CHECK(c.alertHeadsetBattery && c.alertHeadsetBatteryLowOnly && !c.alertControllerBatteryLowOnly);
+    CHECK(!applySettingsAction(SettingsAction::AlertHeadsetLow, c));
+    CHECK(applySettingsAction(SettingsAction::AlertHeadsetOff, c));
+    CHECK(!c.alertHeadsetBattery && !c.alertHeadsetBatteryLowOnly);
+    CHECK(applySettingsAction(SettingsAction::AlertControllersLow, c));
+    CHECK(c.alertControllerBattery && c.alertControllerBatteryLowOnly);
+    CHECK(applySettingsAction(SettingsAction::AlertControllersOn, c));
+    CHECK(c.alertControllerBattery && !c.alertControllerBatteryLowOnly);
+
     // 壊れた JSON は前の設定のまま
     {
         std::ofstream out(file);

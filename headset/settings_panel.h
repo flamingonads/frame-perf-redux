@@ -96,8 +96,8 @@ enum class SettingsAction {
     // The Alerts page (redux): five switches, and Test buttons the caller plays
     PageAlerts,
     AlertLevel0, AlertLevelLast = AlertLevel0 + 29,  ///< voice alert sliders: row * 5 + notch (0 = 20 %)
-    AlertHeadsetOn, AlertHeadsetOff,
-    AlertControllersOn, AlertControllersOff,
+    AlertHeadsetOn, AlertHeadsetLow, AlertHeadsetOff,
+    AlertControllersOn, AlertControllersLow, AlertControllersOff,
     AlertChargerOn, AlertChargerOff,
     AlertThermalOn, AlertThermalOff,
     AlertWeakOn, AlertWeakOff,

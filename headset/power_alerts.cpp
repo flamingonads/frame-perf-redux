@@ -58,6 +58,16 @@ AlertKind alertKind(AlertSound sound) {
     return AlertKind::HeadsetBattery;
 }
 
+bool spokenOnLow(AlertSound sound) {
+    return sound != AlertSound::FrameBattery50 && sound != AlertSound::ControllerBattery20 &&
+           sound != AlertSound::ControllerBatteryMedium;
+}
+
+AlertSound controllerTestSound(bool nimh, bool lowOnly) {
+    if (nimh) return lowOnly ? AlertSound::ControllerBatteryLow : AlertSound::ControllerBatteryMedium;
+    return lowOnly ? AlertSound::ControllerBattery10 : AlertSound::ControllerBattery20;
+}
+
 // ---- Battery levels ----
 
 LevelWatcher::LevelWatcher(std::vector<std::pair<double, AlertSound>> levels, double holdSec, double rearmPoints)
@@ -76,7 +86,7 @@ void LevelWatcher::update(double pct, double now, std::vector<AlertSound>& out) 
     if (!have_) {
         // Levels already passed at the first reading are not spoken
         have_ = true;
-        for (size_t k = 0; k < levels_.size(); ++k) armed_[k] = pct >= levels_[k].first + rearm_;
+        for (size_t k = 0; k < levels_.size(); ++k) armed_[k] = pct > levels_[k].first;
         return;
     }
     int lowest = -1;

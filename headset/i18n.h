@@ -183,6 +183,10 @@ struct UiText {
     const char* floorRingDesc;
     const char* autostartDesc;
     const char* alertControllersNimhDesc;
+    const char* low;  ///< the battery alerts' third position: only the later warnings
+    const char* alertHeadsetLowDesc;
+    const char* alertControllersLowDesc;
+    const char* alertControllersNimhLowDesc;
 };
 
 /**

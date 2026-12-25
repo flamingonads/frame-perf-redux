@@ -288,7 +288,9 @@ bool sameDisplaySettings(const Config& a, const Config& b) {
            a.rollDeg == b.rollDeg && !(a.leftWrist != b.leftWrist) && !(a.rightWrist != b.rightWrist) &&
            a.wristFade == b.wristFade && a.wristFadeEndDeg == b.wristFadeEndDeg && a.clockFormat == b.clockFormat &&
            a.widthM == b.widthM && a.alpha == b.alpha && a.alertHeadsetBattery == b.alertHeadsetBattery &&
-           a.alertControllerBattery == b.alertControllerBattery && a.alertCharger == b.alertCharger &&
+           a.alertControllerBattery == b.alertControllerBattery &&
+           a.alertHeadsetBatteryLowOnly == b.alertHeadsetBatteryLowOnly &&
+           a.alertControllerBatteryLowOnly == b.alertControllerBatteryLowOnly && a.alertCharger == b.alertCharger &&
            a.alertThermal == b.alertThermal && a.alertWeakCharger == b.alertWeakCharger &&
            a.alertUnstableCharger == b.alertUnstableCharger &&
            a.pcHelperWarning == b.pcHelperWarning &&
@@ -463,10 +465,18 @@ bool applySettingsAction(SettingsAction action, Config& config, double angleStep
         case SettingsAction::PageOptions: break;  // the page is the panel's own state
         case SettingsAction::RingOn: config.floorRing = true; break;
         case SettingsAction::RingOff: config.floorRing = false; break;
-        case SettingsAction::AlertHeadsetOn: config.alertHeadsetBattery = true; break;
-        case SettingsAction::AlertHeadsetOff: config.alertHeadsetBattery = false; break;
-        case SettingsAction::AlertControllersOn: config.alertControllerBattery = true; break;
-        case SettingsAction::AlertControllersOff: config.alertControllerBattery = false; break;
+        case SettingsAction::AlertHeadsetOn:
+        case SettingsAction::AlertHeadsetLow:
+        case SettingsAction::AlertHeadsetOff:
+            config.alertHeadsetBattery = action != SettingsAction::AlertHeadsetOff;
+            config.alertHeadsetBatteryLowOnly = action == SettingsAction::AlertHeadsetLow;
+            break;
+        case SettingsAction::AlertControllersOn:
+        case SettingsAction::AlertControllersLow:
+        case SettingsAction::AlertControllersOff:
+            config.alertControllerBattery = action != SettingsAction::AlertControllersOff;
+            config.alertControllerBatteryLowOnly = action == SettingsAction::AlertControllersLow;
+            break;
         case SettingsAction::AlertChargerOn: config.alertCharger = true; break;
         case SettingsAction::AlertChargerOff: config.alertCharger = false; break;
         case SettingsAction::AlertThermalOn: config.alertThermal = true; break;
@@ -638,6 +648,8 @@ std::string SettingsPanel::labelOf(SettingsAction action, const UiText& text) co
         case SettingsAction::RingOn: return text.on;
         case SettingsAction::RingOff: return text.off;
         case SettingsAction::AlertHeadsetOn: return text.on;
+        case SettingsAction::AlertHeadsetLow:
+        case SettingsAction::AlertControllersLow: return text.low;
         case SettingsAction::AlertHeadsetOff: return text.off;
         case SettingsAction::AlertControllersOn: return text.on;
         case SettingsAction::AlertControllersOff: return text.off;
@@ -1330,7 +1342,8 @@ double SettingsPanel::drawPageSwitch(const Pen& pen, const UiText& text, double 
 }
 
 void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Config& config) {
-    // One card the width of the page: title, then seven rows (name, what it says, On / Off, Test)
+    // One card the width of the page: title, then seven rows (name, what it says, On / Off, Test).
+    // The two battery rows have a third position between them, Low: only the later warnings.
     const double x = kPad, w = kWidth - 2 * kPad;
     drawCard(pen, x, kCardY, w, kCardH, 20, kCard, kCard, 0);
     pen.text(x + kCardPad, kCardY + 42, text.cardAlerts, 24, kText, true);
@@ -1343,13 +1356,20 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
         bool value;
         int slider;  ///< the level block's row; -1: a plain On / Off row
         int volume;
+        SettingsAction low = SettingsAction::None;  ///< None: no Low position
+        bool lowOnly = false;
     };
+    const bool headsetLow = config.alertHeadsetBattery && config.alertHeadsetBatteryLowOnly;
+    const bool controllersLow = config.alertControllerBattery && config.alertControllerBatteryLowOnly;
+    const char* const controllersDesc =
+        config.controllerNimh ? (controllersLow ? text.alertControllersNimhLowDesc : text.alertControllersNimhDesc)
+                              : (controllersLow ? text.alertControllersLowDesc : text.alertControllersDesc);
     const Row rows[] = {
-        {text.alertHeadset, text.alertHeadsetDesc, SettingsAction::AlertHeadsetOn, SettingsAction::AlertHeadsetOff,
+        {text.alertHeadset, headsetLow ? text.alertHeadsetLowDesc : text.alertHeadsetDesc, SettingsAction::AlertHeadsetOn, SettingsAction::AlertHeadsetOff,
          SettingsAction::AlertTestHeadset, config.alertHeadsetBattery,
-         0, config.alertHeadsetBatteryVolume},
-        {text.alertControllers, config.controllerNimh ? text.alertControllersNimhDesc : text.alertControllersDesc, SettingsAction::AlertControllersOn, SettingsAction::AlertControllersOff, SettingsAction::AlertTestControllers, config.alertControllerBattery,
-         1, config.alertControllerBatteryVolume},
+         0, config.alertHeadsetBatteryVolume, SettingsAction::AlertHeadsetLow, headsetLow},
+        {text.alertControllers, controllersDesc, SettingsAction::AlertControllersOn, SettingsAction::AlertControllersOff, SettingsAction::AlertTestControllers, config.alertControllerBattery,
+         1, config.alertControllerBatteryVolume, SettingsAction::AlertControllersLow, controllersLow},
         {text.alertCharger, text.alertChargerDesc, SettingsAction::AlertChargerOn, SettingsAction::AlertChargerOff,
          SettingsAction::AlertTestCharger, config.alertCharger,
          2, config.alertChargerVolume},
@@ -1415,9 +1435,16 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
             cairo_arc(pen.cr, knobX, cy, 14, 0, 6.283185307);
             cairo_fill(pen.cr);
         }
-        placeFooterButton(r.on, switchX, y, switchW / 2, kAlertH);
-        placeFooterButton(r.off, switchX + switchW / 2, y, switchW / 2, kAlertH);
-        drawSegmented(pen, text, {r.on, r.off}, r.value ? 0 : 1, true);
+        if (r.low != SettingsAction::None) {
+            placeFooterButton(r.on, switchX, y, switchW / 3, kAlertH);
+            placeFooterButton(r.low, switchX + switchW / 3, y, switchW / 3, kAlertH);
+            placeFooterButton(r.off, switchX + switchW / 3 * 2, y, switchW / 3, kAlertH);
+            drawSegmented(pen, text, {r.on, r.low, r.off}, !r.value ? 2 : r.lowOnly ? 1 : 0, true);
+        } else {
+            placeFooterButton(r.on, switchX, y, switchW / 2, kAlertH);
+            placeFooterButton(r.off, switchX + switchW / 2, y, switchW / 2, kAlertH);
+            drawSegmented(pen, text, {r.on, r.off}, r.value ? 0 : 1, true);
+        }
         if (r.test == r.on) continue;
         placeFooterButton(r.test, testX, y, testW, kAlertH);
         drawButton(pen, text, r.test, false, 22, 0, false);

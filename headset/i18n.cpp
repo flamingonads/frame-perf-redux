@@ -143,6 +143,7 @@ const UiText kJapanese = {
     "FPR は独自の NiMH カーブを使うため、SteamOS の表示とは一致しません。",
     "アルカリ", "プレイスペース中心の床に出る輪", "SteamVR と一緒に起動します。次回の SteamVR 起動から効きます",
     "黄色と赤になったとき（どちらの手でも）",
+    "残少", "20・10・5 %（減っているときだけ）", "10・5 %（左右どちらでも）", "赤になったとき（どちらの手でも）",
 };
 
 const UiText kEnglish = {
@@ -209,6 +210,8 @@ const UiText kEnglish = {
     "Alkaline", "Ring on the floor at the center of your playspace",
     "Starts with SteamVR. Applies from the next SteamVR start",
     "When it turns yellow, then red, either controller",
+    "Low", "20, 10 and 5 %, only while it runs down", "10 and 5 %, either controller",
+    "When it turns red, either controller",
 };
 
 }  // namespace

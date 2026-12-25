@@ -52,6 +52,9 @@ struct Config {
     // Voice alerts (redux), the Alerts page
     bool alertHeadsetBattery = true;     ///< 50 / 20 / 10 / 5 % while it runs down
     bool alertControllerBattery = true;  ///< 20 / 10 / 5 %, either controller
+    // "Low" on the Alerts page: only the later warnings (headset from 20 %, controllers from 10 % or NiMH red)
+    bool alertHeadsetBatteryLowOnly = false;
+    bool alertControllerBatteryLowOnly = false;
     bool alertCharger = true;            ///< connected / disconnected
     bool alertThermal = true;            ///< the thermal limit held for 15 s
     bool alertWeakCharger = true;        ///< charger too weak: the battery still drops on a steady charger

@@ -986,6 +986,15 @@ bool alertEnabled(const Config& config, frame_perf_overlay::AlertKind kind) {
     return false;
 }
 
+/** @return whether this alert is spoken with the switches as they are (the battery ones also have Low) */
+bool alertSpoken(const Config& config, frame_perf_overlay::AlertSound sound) {
+    using frame_perf_overlay::AlertKind;
+    const AlertKind kind = frame_perf_overlay::alertKind(sound);
+    const bool lowOnly = (kind == AlertKind::HeadsetBattery && config.alertHeadsetBatteryLowOnly) ||
+                         (kind == AlertKind::ControllerBattery && config.alertControllerBatteryLowOnly);
+    return alertEnabled(config, kind) && (!lowOnly || frame_perf_overlay::spokenOnLow(sound));
+}
+
 /** @return the level picked for this kind of voice alert, % */
 int alertVolume(const Config& config, frame_perf_overlay::AlertKind kind) {
     using frame_perf_overlay::AlertKind;
@@ -1476,7 +1485,10 @@ int runOverlay(const Options& options) {
                                                            AlertSound::ChargerDisconnected, AlertSound::ThermalLimit,
                                                            AlertSound::WeakCharger, AlertSound::ChargerUnstable};
                         AlertSound test = kTest[static_cast<int>(action) - static_cast<int>(SettingsAction::AlertTestHeadset)];
-                        if (test == AlertSound::ControllerBattery20 && config.controllerNimh) test = AlertSound::ControllerBatteryMedium;
+                        if (action == SettingsAction::AlertTestControllers) {
+                            test = frame_perf_overlay::controllerTestSound(
+                                config.controllerNimh, config.alertControllerBattery && config.alertControllerBatteryLowOnly);
+                        }
                         alertPlayer.play(test, alertVolume(config, frame_perf_overlay::alertKind(test)));
                     } else if (action == SettingsAction::UpdateCheckNow) {
                         updater.checkNow();  // works even with update_check off
@@ -1649,9 +1661,6 @@ int runOverlay(const Options& options) {
 
         // ---- Voice alerts (redux) ----
         bridge.setPcHelperWarning(config.pcHelperWarning);
-        const bool anyAlert = config.alertHeadsetBattery || config.alertControllerBattery || config.alertCharger ||
-                              config.alertThermal || config.alertWeakCharger ||
-                              config.alertUnstableCharger;
         // In standby only the charger is still watched, so plugging, unplugging and a connection that keeps
         // dropping are heard with the headset off. Battery, controller and heat alerts wait until it's worn
         const bool worn = hmdInUse(activityLevel);
@@ -1672,8 +1681,10 @@ int runOverlay(const Options& options) {
             lastSlept = slept;
         }
         wasWorn = worn;
-        const bool alertsOn = anyAlert && (worn || config.alertCharger || config.alertUnstableCharger);
-        if (alertsOn) {
+        // Also with every switch off while worn: the panel shows the NiMH segments and the charger's yellow from here
+        const bool watching =
+            frame_perf_overlay::watchReadings(worn, config.alertCharger || config.alertUnstableCharger);
+        if (watching) {
             // Nobody watched the charger until now, so it may have changed: its state is learned again silently
             if (!alertsAwake) powerAlerts.resetPower();
             alertsAwake = true;
@@ -1702,7 +1713,7 @@ int runOverlay(const Options& options) {
                 }
                 // Every alert is decided; only the switched-on ones are spoken
                 for (frame_perf_overlay::AlertSound s : powerAlerts.update(reading, t)) {
-                    if (alertEnabled(config, frame_perf_overlay::alertKind(s))) alertPlayer.play(s, alertVolume(config, frame_perf_overlay::alertKind(s)));
+                    if (alertSpoken(config, s)) alertPlayer.play(s, alertVolume(config, frame_perf_overlay::alertKind(s)));
                 }
                 gNimhBars[0] = powerAlerts.leftNimhBars();
                 gNimhBars[1] = powerAlerts.rightNimhBars();
@@ -1727,7 +1738,7 @@ int runOverlay(const Options& options) {
             wakeAt = std::min(wakeAt, now + pollSec);
         }
         wakeAt = std::min(wakeAt, vr.nextPlacementAt());  // +infinity when no placement check is planned
-        if (alertsOn) wakeAt = std::min(wakeAt, nextAlertTick);
+        if (watching) wakeAt = std::min(wakeAt, nextAlertTick);
         waitForWake(wakeAt - now);
     }
 
