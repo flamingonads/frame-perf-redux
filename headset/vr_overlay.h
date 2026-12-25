@@ -4,6 +4,7 @@
 #include "config.h"
 #include "history.h"
 #include "placement.h"
+#include "retired.h"
 #include "vk_texture.h"
 
 #include <cstdint>
@@ -311,7 +312,7 @@ private:
 
     VulkanContext vulkan_;
     std::unique_ptr<OverlayTexture> panelTexture_;         ///< recreated when the layout changes its size
-    std::unique_ptr<OverlayTexture> retiredPanelTexture_;  ///< the previous size, destroyed on the next submit
+    Retired<OverlayTexture> retiredPanelTextures_;         ///< earlier sizes, freed once SteamVR is done with them
     int panelTextureWidth_ = 0;
     int panelColumns_ = 1;        ///< the overlay is width_m × this wide
     bool panelBgra_ = true;       ///< the panel texture is B8G8R8A8 + premultiplied

@@ -171,7 +171,7 @@ VrOverlay::ConnectResult VrOverlay::connect(int panelWidth, int panelHeight, int
     wristDeviceCheckedAt_ = -1.0;
     panelTextureHeight_ = panelHeight;
     panelTexture_ = std::make_unique<OverlayTexture>();
-    retiredPanelTexture_.reset();
+    retiredPanelTextures_.freeAll();
     panelTextureWidth_ = panelWidth;
     // cairo's premultiplied ARGB32 goes up as it is (B8G8R8A8 + IsPremultiplied), which saves the per-redraw RGBA
     // conversion. FRAME_PERF_RGBA_UPLOAD=1 brings back the non-premultiplied RGBA path
@@ -334,9 +334,8 @@ void VrOverlay::shutdown() {
     // 6) Vulkan の画像とデバイスを壊す
     thumbnailTexture_.destroy();
     settingsTexture_.destroy();
-    if (retiredPanelTexture_) retiredPanelTexture_->destroy();
+    retiredPanelTextures_.freeAll();
     if (panelTexture_) panelTexture_->destroy();
-    retiredPanelTexture_.reset();
     panelTexture_.reset();
     vulkan_.destroy();
     std::fprintf(stderr, "[VR] 終了処理 Vulkan を片付けました\n");
@@ -868,11 +867,7 @@ void VrOverlay::dumpFrameTimings(double seconds, const volatile int& stop) {
 bool VrOverlay::submitPanel(const uint8_t* pixels, int width, int height, int columns) {
     if (!connected_ || panelHandle_ == 0 || !panelTexture_) return false;
     std::string message;
-    // The previous texture has been off-screen for a whole submit interval (≥ 0.5 s): safe to free now
-    if (retiredPanelTexture_) {
-        retiredPanelTexture_->destroy();
-        retiredPanelTexture_.reset();
-    }
+    retiredPanelTextures_.freeDue(nowSeconds());
     if (width != panelTextureWidth_ || height != panelTextureHeight_) {
         auto next = std::make_unique<OverlayTexture>();
         if (!next->create(vulkan_, width, height, message, panelBgra_)) {
@@ -881,7 +876,7 @@ bool VrOverlay::submitPanel(const uint8_t* pixels, int width, int height, int co
         }
         std::fprintf(stderr, "[VR] panel texture %dx%d -> %dx%d (%d column%s)\n", panelTextureWidth_,
                      panelTextureHeight_, width, height, columns, columns == 1 ? "" : "s");
-        retiredPanelTexture_ = std::move(panelTexture_);
+        retiredPanelTextures_.add(std::move(panelTexture_));
         panelTexture_ = std::move(next);
         panelTextureWidth_ = width;
         panelTextureHeight_ = height;
@@ -892,6 +887,7 @@ bool VrOverlay::submitPanel(const uint8_t* pixels, int width, int height, int co
                                                     panelHandle_, static_cast<float>(configWidthM_ * panelColumns_)));
     }
     const bool ok = panelTexture_->update(panelHandle_, pixels, message);
+    if (ok) retiredPanelTextures_.replaced(nowSeconds());
     // 同じエラーを毎回出さない
     if (message != lastPanelError_) {
         if (!ok) std::fprintf(stderr, "[VR] パネルを送れません: %s\n", message.c_str());

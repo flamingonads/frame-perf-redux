@@ -170,6 +170,11 @@ if(BUILD_TESTING)
   target_link_libraries(pc-link-test PRIVATE frame-perf-core)
   add_test(NAME pc-link COMMAND pc-link-test)
 
+  add_executable(retired-test tests/retired_test.cpp)
+  target_include_directories(retired-test PRIVATE headset)
+  target_compile_options(retired-test PRIVATE -Wall -Wextra)
+  add_test(NAME retired COMMAND retired-test)
+
   add_executable(flat-game-test tests/flat_game_test.cpp headset/flat_game.cpp headset/game_clock.cpp)
   target_include_directories(flat-game-test PRIVATE headset)
   target_compile_options(flat-game-test PRIVATE -Wall -Wextra)
