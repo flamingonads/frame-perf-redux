@@ -96,6 +96,9 @@ void testStore() {
     CHECK(textStore.setText(1, longText, 1.0));
     const MetricValue* t = textStore.get(1);
     CHECK(t != nullptr && t->ok && t->text.size() == kShortStringMax);
+    // never in the middle of a character: an "é" (2 bytes) across the limit is left out whole
+    CHECK(textStore.setText(1, std::string(kShortStringMax - 1, 'x') + "\xC3\xA9", 1.0));
+    CHECK(textStore.get(1)->text == std::string(kShortStringMax - 1, 'x'));
 }
 
 }  // namespace

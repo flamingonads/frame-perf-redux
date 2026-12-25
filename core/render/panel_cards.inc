@@ -521,7 +521,8 @@ struct TitleLine {
 };
 
 /** Wraps "title - 42m" into at most `maxLines` lines of `width`, right-aligned later. The play time never splits
- *  and always stays: if the title needs more lines, the last line ends in "…" before it. */
+ *  and always stays. A word wider than a line goes on on the next one; if the title needs more lines, the last
+ *  line ends in "…" before the play time. */
 std::vector<TitleLine> wrapTitle(const Pen& pen, const std::string& title, const std::string& tail, double size,
                                  double width, int maxLines) {
     std::vector<std::string> words;
@@ -534,11 +535,34 @@ std::vector<TitleLine> wrapTitle(const Pen& pen, const std::string& title, const
     }
     const auto fits = [&](const std::string& t) { return pen.measure(t, size) <= width; };
     std::vector<std::string> lines;
+    std::vector<bool> joined;  // per line: it goes on in the middle of a word, so no space before it
     std::string cur;
-    for (const std::string& w : words) {
+    bool curJoined = false;
+    const auto endLine = [&](bool nextJoined) {
+        lines.push_back(cur);
+        joined.push_back(curJoined);
+        cur.clear();
+        curJoined = nextJoined;
+    };
+    for (std::string w : words) {
+        // A word wider than the tile (names without spaces, Japanese titles) goes on on the next line
+        while (!fits(w)) {
+            size_t end = 0;
+            for (size_t next = 0; next < w.size();) {
+                ++next;  // whole characters only (UTF-8)
+                while (next < w.size() && (static_cast<unsigned char>(w[next]) & 0xC0) == 0x80) ++next;
+                if (end > 0 && !fits(w.substr(0, next))) break;
+                end = next;
+            }
+            if (end >= w.size()) break;  // a single character: nothing left to split
+            if (!cur.empty()) endLine(false);
+            cur = w.substr(0, end);
+            endLine(true);
+            w.erase(0, end);
+        }
         const std::string tryLine = cur.empty() ? w : cur + " " + w;
         if (cur.empty() || fits(tryLine)) cur = tryLine;
-        else { lines.push_back(cur); cur = w; }
+        else { endLine(false); cur = w; }
     }
     // The play time goes on the last line, or on a line of its own
     if (!tail.empty()) {
@@ -547,18 +571,20 @@ std::vector<TitleLine> wrapTitle(const Pen& pen, const std::string& title, const
             cur += tail;
         } else if (sp != std::string::npos && fits(cur.substr(sp + 1) + tail)) {
             // Take the last word down with the play time rather than leave the play time alone
-            lines.push_back(cur.substr(0, sp));
-            cur = cur.substr(sp + 1) + tail;
+            const std::string last = cur.substr(sp + 1);
+            cur.resize(sp);
+            endLine(false);
+            cur = last + tail;
         } else {
-            lines.push_back(cur);
+            endLine(false);
             cur = tail.substr(1);
         }
     }
-    if (!cur.empty()) lines.push_back(cur);
+    if (!cur.empty()) endLine(false);
     if (static_cast<int>(lines.size()) > maxLines) {
         // Keep maxLines - 1 lines, then as much as fits of the rest with "…", then the play time
         std::string rest;
-        for (size_t k = maxLines - 1; k < lines.size(); ++k) rest += (rest.empty() ? "" : " ") + lines[k];
+        for (size_t k = maxLines - 1; k < lines.size(); ++k) rest += (rest.empty() || joined[k] ? "" : " ") + lines[k];
         std::string body = tail.empty() ? rest : rest.substr(0, rest.size() - tail.size() + 1);  // without the play time
         while (!body.empty() && body.back() == ' ') body.pop_back();
         while (!body.empty() && !fits(body + "…" + tail)) {
@@ -661,20 +687,24 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
     const double rx = tx + leftW + kTileGap;
     fillTile(pen, rx, ty, rightW, topH);
     const std::string stamp = text(ctx, kClock);
-    std::string hhmm = "--";
+    std::string hhmm = "--", ampm;
     if (stamp.size() >= 16) {
         int hour = std::atoi(stamp.substr(11, 2).c_str());
         const std::string minute = stamp.substr(14, 2);
         if (ctx.clockFormat == 12) {
-            const char* ampm = hour >= 12 ? " PM" : " AM";
+            ampm = hour >= 12 ? "PM" : "AM";
             hour %= 12;
             if (hour == 0) hour = 12;
-            hhmm = std::to_string(hour) + ":" + minute + ampm;
+            hhmm = std::to_string(hour) + ":" + minute;
         } else {
             hhmm = stamp.substr(11, 5);
         }
     }
-    pen.text(rx + rightW - 10, ty + 42, hhmm, 34, kText, true, true);
+    double timeRight = rx + rightW - 10;
+    if (!ampm.empty()) {  // small, so "12:59 PM" stays inside the tile
+        timeRight -= pen.text(timeRight, ty + 42, ampm, 16, kTextMuted, false, true) + 5;
+    }
+    pen.text(timeRight, ty + 42, hhmm, 34, kText, true, true);
     const double titleSize = 14, lineH = 18, lastBase = ty + topH - 14, right = rx + rightW - 10;
     // A flat game gets its title and play time only: the boxes are VR numbers
     const bool flat = !app && ok(ctx, kFlatGameName);

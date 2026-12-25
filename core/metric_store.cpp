@@ -65,7 +65,12 @@ bool MetricStore::setText(uint16_t id, const std::string& value, double now) {
     if (v == nullptr) return false;
     v->ok = true;
     v->reason = Reason::None;
-    v->text = value.substr(0, kShortStringMax);
+    size_t n = value.size();
+    if (n > kShortStringMax) {  // cut before a whole character (UTF-8)
+        n = kShortStringMax;
+        while (n > 0 && (static_cast<unsigned char>(value[n]) & 0xC0) == 0x80) --n;
+    }
+    v->text = value.substr(0, n);
     v->sampledAt = now;
     return true;
 }

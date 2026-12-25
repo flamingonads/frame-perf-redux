@@ -92,7 +92,7 @@ enum class WireType : uint8_t {
 constexpr uint32_t kPerUpdateMs = 500;
 
 /** Longest short string a metric may carry (bytes). */
-constexpr size_t kShortStringMax = 31;
+constexpr size_t kShortStringMax = 127;  // long enough for game titles
 
 /** One registry entry. */
 struct MetricDef {

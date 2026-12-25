@@ -525,6 +525,44 @@ void testBackgroundHistorySkipsOtherGraphs() {
     CHECK(s.a.points().size() == 1);
 }
 
+// The clock tile's text stays inside it: nothing left of the tile changes with the 12-hour clock or a long title
+void testClockTileKeepsToItself() {
+    const Layout layout = oneWidget(inst(W::Overview, false));
+    const auto draw = [&](int clockFormat, const std::string& game, const char* png) {
+        MetricStore store;
+        store.setText(metric::kClock, "2026-01-01 12:59:07", kNow);
+        store.setText(metric::kSceneAppName, game, kNow);
+        store.setI32(metric::kSessionSeconds, 36000 + 59 * 60, kNow);
+        GridRenderer renderer(fonts());
+        renderer.setLayout(layout);
+        WidgetContext ctx;
+        ctx.store = &store;
+        ctx.now = kNow;
+        ctx.clockFormat = clockFormat;
+        renderer.render(ctx);
+        renderer.writePng(pngDir() + "/" + png);
+        const WidgetSlot slot = renderer.geometry().slots[0];
+        const int stride = renderer.geometry().textureWidth * 4;
+        const std::vector<uint8_t>& rgba = renderer.toRgba();
+        Pixels left, right;
+        const int edge = slot.x + slot.w - 148;  // the tile is 148 px wide with the card's padding
+        for (int row = slot.y; row < slot.y + slot.h; ++row) {
+            left.insert(left.end(), rgba.begin() + row * stride + slot.x * 4, rgba.begin() + row * stride + edge * 4);
+            right.insert(right.end(), rgba.begin() + row * stride + edge * 4,
+                         rgba.begin() + row * stride + (slot.x + slot.w) * 4);
+        }
+        return std::make_pair(left, right);
+    };
+    const auto plain = draw(24, "Game", "clock-24.png");
+    for (const auto& other : {draw(12, "Game", "clock-12.png"),
+                              draw(24, "ANameWithoutAnySpacesThatIsFarTooWideForTheTile", "title-one-word.png"),
+                              draw(24, "選ばれし運命の炎の物語選ばれし運命の炎の物語選ばれし運命の炎の物語", "title-ja.png"),
+                              draw(24, "A title of many words that needs a lot more than three lines to show", "title-long.png")}) {
+        CHECK(other.first == plain.first);
+        CHECK(other.second != plain.second);
+    }
+}
+
 // The Streaming card rides out a latency dropout while the PC helper still sends, for a minute at most
 void testStreamingCardHoldsThroughGap() {
     MetricStore store;
@@ -1055,6 +1093,7 @@ int main() {
     testBackgroundHistoryMatchesDrawn();
     testBackgroundHistorySkipsOtherGraphs();
     testStreamingCardHoldsThroughGap();
+    testClockTileKeepsToItself();
     if (failures == 0) std::printf("render-grid-test: all passed\n");
     return failures == 0 ? 0 : 1;
 }
