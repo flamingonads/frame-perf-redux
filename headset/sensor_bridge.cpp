@@ -57,7 +57,7 @@ void SensorBridge::registerSources(frame_perf_overlay::Scheduler& scheduler) {
         store_.setF32(metric::kGpuMemGib, gib, now, Reason::SensorMissing);
     });
     scheduler.addSource(SourceId::Audio, [this](double now, bool) {
-        const AudioDevices a = readAudioDevices();
+        const AudioDevices a = audio_.read();
         if (!a.valid) {
             for (uint16_t id : {metric::kAudioOutName, metric::kAudioOutVolPct, metric::kAudioOutMuted,
                                 metric::kAudioOutHeadphones, metric::kAudioInName, metric::kAudioInVolPct,

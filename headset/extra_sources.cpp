@@ -2,12 +2,18 @@
 
 #include "json.h"
 
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <mutex>
 #include <sstream>
+#include <system_error>
+#include <thread>
+#include <utility>
 
 namespace {
 
@@ -78,12 +84,13 @@ double readGpuMemGib() {
     return NAN;
 }
 
-AudioDevices readAudioDevices() {
+AudioDevices queryAudioDevices() {
     AudioDevices d;
-    // One shell, three answers, one JSON document per line
-    FILE* pipe = popen("pactl -f json info 2>/dev/null; echo; pactl -f json list sinks 2>/dev/null; echo; "
-                       "pactl -f json list sources 2>/dev/null; echo",
-                       "r");
+    // One shell, three answers, one JSON document per line. pactl waits forever for a stuck audio system, so
+    // timeout ends the shell and the pactl in it
+    FILE* pipe = popen("timeout -k 1 3 sh -c 'pactl -f json info 2>/dev/null; echo; "
+                       "pactl -f json list sinks 2>/dev/null; echo; pactl -f json list sources 2>/dev/null; echo'",
+                       "re");
     if (pipe == nullptr) return d;
     std::string all;
     char buffer[8192];
@@ -121,4 +128,44 @@ AudioDevices readAudioDevices() {
     }
     d.valid = !d.outName.empty() || !d.inName.empty();
     return d;
+}
+
+struct AudioDevicesReader::Job {
+    std::mutex mutex;
+    std::condition_variable ready;
+    bool done = false;
+    AudioDevices result;
+};
+
+AudioDevicesReader::AudioDevicesReader(Query query, double waitSec) : query_(std::move(query)), waitSec_(waitSec) {}
+
+AudioDevices AudioDevicesReader::read() {
+    bool wait = true;
+    if (job_) {
+        // The last query was slow. Its answer may be here by now
+        const std::lock_guard<std::mutex> lock(job_->mutex);
+        last_ = job_->done ? job_->result : AudioDevices{};
+        if (!job_->done) return last_;  // still none after a whole interval: don't pile up a second one
+        wait = last_.valid;             // it gave up: ask again, but don't wait for that one
+    }
+    job_ = std::make_shared<Job>();
+    try {
+        std::thread([job = job_, query = query_] {
+            AudioDevices result = query();
+            const std::lock_guard<std::mutex> lock(job->mutex);
+            job->result = std::move(result);
+            job->done = true;
+            job->ready.notify_all();
+        }).detach();
+    } catch (const std::system_error&) {
+        job_.reset();
+        return last_ = AudioDevices{};
+    }
+    std::unique_lock<std::mutex> lock(job_->mutex);
+    if (wait) job_->ready.wait_for(lock, std::chrono::duration<double>(waitSec_), [this] { return job_->done; });
+    if (!job_->done) return last_;
+    last_ = job_->result;
+    lock.unlock();
+    job_.reset();
+    return last_;
 }

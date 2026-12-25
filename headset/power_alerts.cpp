@@ -3,6 +3,7 @@
 
 #include "../core/thresholds.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -87,8 +88,11 @@ void LevelWatcher::update(double pct, double now, std::vector<AlertSound>& out) 
         // Levels already passed at the first reading are not spoken
         have_ = true;
         for (size_t k = 0; k < levels_.size(); ++k) armed_[k] = pct > levels_[k].first;
+        lastAt_ = now;
         return;
     }
+    if (now - lastAt_ > kReadingGapSec) belowSince_.assign(levels_.size(), -1.0);
+    lastAt_ = now;
     int lowest = -1;
     for (size_t k = 0; k < levels_.size(); ++k) {
         const double level = levels_[k].first;
@@ -130,16 +134,22 @@ int NimhLevel::update(double pct, double now) {
     const int target = nimhBars(pct);
     if (shown_ < 0) {
         shown_ = target;
+        lastAt_ = now;
         return 0;
     }
-    if (target < shown_) {
-        if (lowSince_ < 0) lowSince_ = now;
-        if (now - lowSince_ < hold_) return 0;
-        shown_ = target;
-        lowSince_ = -1;
+    const bool gap = now - lastAt_ > kReadingGapSec;
+    lastAt_ = now;
+    int held = shown_;
+    for (int bars = 3; bars >= 1; --bars) {
+        double& since = belowSince_[bars];
+        if (target > bars) since = -1;
+        else if (since < 0 || gap) since = now;
+        if (since >= 0 && now - since >= hold_ && bars < held) held = bars;
+    }
+    if (held < shown_) {
+        shown_ = held;
         return shown_ <= 2 ? shown_ : 0;
     }
-    lowSince_ = -1;
     const int up = nimhBars(pct - rearm_);
     if (up > shown_) shown_ = up;
     return 0;
@@ -228,6 +238,9 @@ void PowerAlerts::updatePower(int powered, double now, std::vector<AlertSound>& 
 }
 
 void PowerAlerts::updateThermal(int throttled, double now, std::vector<AlertSound>& out) {
+    // Nobody read it for a while (standby): what came before doesn't count towards the 15 s
+    if (now - lastThermalAt_ > kReadingGapSec) throttledSince_ = -1;
+    lastThermalAt_ = now;
     if (throttled == 1) {
         clearSince_ = -1;
         if (throttledSince_ < 0) throttledSince_ = now;
@@ -411,13 +424,25 @@ int PowerInputReader::throttled() const {
 
 // ---- Playback ----
 
-AlertPlayer::AlertPlayer(std::string soundsDir) : dir_(std::move(soundsDir)) {}
+namespace {
+double steadySeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+}  // namespace
+
+AlertPlayer::AlertPlayer(std::string soundsDir, double maxPlaySec)
+    : dir_(std::move(soundsDir)), maxPlaySec_(maxPlaySec) {}
 
 AlertPlayer::~AlertPlayer() {
-    if (child_ > 0) {
-        ::kill(child_, SIGTERM);
-        ::waitpid(child_, nullptr, 0);
+    if (child_ <= 0) return;
+    // Give it a moment to end by itself, but never wait for one that is stuck: quitting must not hang
+    ::kill(child_, SIGTERM);
+    for (int k = 0; k < 20; ++k) {
+        if (::waitpid(child_, nullptr, WNOHANG) != 0) return;
+        ::usleep(10000);
     }
+    ::kill(child_, SIGKILL);
+    ::waitpid(child_, nullptr, WNOHANG);
 }
 
 void AlertPlayer::play(AlertSound sound, int volumePct) {
@@ -427,10 +452,18 @@ void AlertPlayer::play(AlertSound sound, int volumePct) {
 }
 
 void AlertPlayer::tick() {
+    stopped_.erase(std::remove_if(stopped_.begin(), stopped_.end(),
+                                  [](pid_t pid) { return ::waitpid(pid, nullptr, WNOHANG) != 0; }),
+                   stopped_.end());
     if (child_ > 0) {
         int status = 0;
         const pid_t r = ::waitpid(child_, &status, WNOHANG);
-        if (r == 0) return;  // still playing
+        if (r == 0) {
+            if (steadySeconds() - childSince_ < maxPlaySec_) return;  // still playing
+            std::fprintf(stderr, "[alerts] pw-play is stuck, stopping it\n");
+            ::kill(child_, SIGKILL);
+            stopped_.push_back(child_);
+        }
         child_ = -1;
     }
     while (!queue_.empty()) {
@@ -458,6 +491,7 @@ void AlertPlayer::tick() {
         }
         std::fprintf(stderr, "[alerts] Playing %s\n", alertFileName(sound));
         child_ = pid;
+        childSince_ = steadySeconds();
         return;
     }
 }

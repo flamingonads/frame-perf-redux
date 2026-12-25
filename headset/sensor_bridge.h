@@ -4,6 +4,7 @@
 
 #include <string>
 
+#include "extra_sources.h"
 #include "flat_game.h"
 #include "game_clock.h"
 #include "history.h"
@@ -71,4 +72,5 @@ private:
     void readControllers(double now);
     void readProcesses(double now, bool resumed);
     PcLink pcLink_;
+    AudioDevicesReader audio_;
 };

@@ -52,6 +52,10 @@ AlertSound controllerTestSound(bool nimh, bool lowOnly);
  *  what is decided here (the NiMH segments, the charger tile's yellow). In standby only for the charger alerts. */
 inline bool watchReadings(bool worn, bool chargerAlertsOn) { return worn || chargerAlertsOn; }
 
+/** Readings further apart than this don't belong together (standby, a controller asleep): what has to hold for some
+ *  seconds starts counting again. */
+constexpr double kReadingGapSec = 5.0;
+
 constexpr double kNoReading = std::numeric_limits<double>::quiet_NaN();
 
 /** What PowerAlerts needs from one reading. NaN / -1 = unknown (that part is left as it was). */
@@ -92,12 +96,14 @@ private:
     bool have_ = false;
     std::vector<bool> armed_;
     std::vector<double> belowSince_;
+    double lastAt_ = -1e9;  ///< the last known reading
 };
 
 /**
  * NiMH controller batteries as the panel's four segments, decided once for both the icon and the voice, so the
  * "medium" and "low" alerts are heard exactly when the icon turns yellow and red. A drop counts once the reading
- * has stayed below the boundary for holdSec; it goes back up only rearmPoints above the boundary, so a reading
+ * has stayed below that boundary for holdSec (each boundary on its own, so a short dip further down never counts);
+ * it goes back up only rearmPoints above the boundary, so a reading
  * that sits on a boundary (37 / 38 %) doesn't flicker. The first reading is taken silently.
  */
 class NimhLevel {
@@ -111,7 +117,8 @@ public:
 private:
     double hold_, rearm_;
     int shown_ = -1;
-    double lowSince_ = -1;
+    double belowSince_[4] = {-1, -1, -1, -1};  ///< [n]: since when the reading has been at n segments or fewer (1-3)
+    double lastAt_ = -1e9;
 };
 
 /**
@@ -123,7 +130,7 @@ private:
  * kPowerLostSec / kPowerBackSec, and at most one charger alert per kPowerQuietSec. The first state seen (start,
  * or after a gap in watching via resetPower) is learned silently.
  *
- * Thermal: spoken when the limit has held for kThermalHoldSec; again only after kThermalClearSec without it.
+ * Thermal: spoken when the limit has held for kThermalHoldSec (standby doesn't count towards it); again only after kThermalClearSec without it.
  *
  * Charging problems, two ways, two alerts (one switch; one alert per plug-in):
  * - Cycling: power came and went kCycleChanges times within kCycleWindowSec (a charger that keeps shutting off and
@@ -179,16 +186,19 @@ public:
         wakeUntil_ = now + kWakeHoldSec;
         // Only after real sleep: a few seconds of standby (headset taken off and put back on) says nothing
         wakePending_ = now - lastResume_ <= kResumeWakeSec;
+        lastWake_ = now;
     }
     /** The system just came back from sleep (suspend): the USB-C input dropped while it slept and is still
      *  renegotiating, so charger alerts wait kWakeHoldSec, then speak only a real change. No announcement: the
-     *  headset may stay in standby. */
+     *  headset may stay in standby. Noticed together with the wake (in either order), it is that wake's sleep. */
     void resumed(double now) {
         wakeUntil_ = std::max(wakeUntil_, now + kWakeHoldSec);
         lastResume_ = now;
+        if (now - lastWake_ <= kSameWakeSec) wakePending_ = true;
     }
     /** A wake this soon after coming back from sleep counts as waking from sleep (the announcement) */
     static constexpr double kResumeWakeSec = 30.0;
+    static constexpr double kSameWakeSec = 2.0;
     /** @return the last charger identity seen (empty if none yet) */
     const std::string& chargerId() const { return chargerId_; }
 
@@ -224,8 +234,10 @@ private:
     double wakeUntil_ = -1e9;   ///< charger alerts held until then (after waking)
     bool wakePending_ = false;  ///< say "connected" once the wake hold ends, if power is in
     double lastResume_ = -1e9;  ///< when the system last came back from sleep
+    double lastWake_ = -1e9;
 
     double throttledSince_ = -1;  ///< since when the limit has held (-1: not now)
+    double lastThermalAt_ = -1e9;  ///< the last thermal reading
     double clearSince_ = -1;      ///< since when it has been off (-1: on, or never seen)
     bool thermalArmed_ = true;
 
@@ -272,11 +284,15 @@ private:
     std::vector<int> cooling_;  ///< cur_state of the CPU and GPU cooling devices
 };
 
-/** Plays alert files one after another with pw-play, without blocking. */
+/** Plays alert files one after another with pw-play, without blocking. A player that hangs is stopped, so it can't
+ *  hold up the alerts after it. */
 class AlertPlayer {
 public:
-    /** @param soundsDir folder with the .mp3 files (no trailing slash) */
-    explicit AlertPlayer(std::string soundsDir);
+    /**
+     * @param soundsDir folder with the .mp3 files (no trailing slash)
+     * @param maxPlaySec a player still running after this long is stuck (the longest clip takes 4.4 s)
+     */
+    explicit AlertPlayer(std::string soundsDir, double maxPlaySec = 15.0);
     ~AlertPlayer();
     AlertPlayer(const AlertPlayer&) = delete;
     AlertPlayer& operator=(const AlertPlayer&) = delete;
@@ -289,7 +305,10 @@ public:
 private:
     std::string dir_;
     std::deque<std::pair<AlertSound, int>> queue_;  ///< sound, volume %
+    double maxPlaySec_;
     pid_t child_ = -1;
+    double childSince_ = 0;
+    std::vector<pid_t> stopped_;  ///< killed players still to be reaped
 };
 
 }  // namespace frame_perf_overlay

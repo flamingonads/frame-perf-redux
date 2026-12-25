@@ -3,6 +3,7 @@
 #pragma once
 
 #include "metric_store.h"
+#include "stream_finder.h"
 
 #include <string>
 
@@ -41,8 +42,7 @@ private:
     double lastOpenTry_ = -1e9;
     bool active_ = false;
     bool warnMissing_ = true;
-    double streamSince_ = 0.0;   ///< when vrlink was first seen; 0 = not streaming
-    double lastStreamLook_ = -1e9;
+    StreamFinder stream_;
 
     void updateMissing(frame_perf_overlay::MetricStore& store, double now);
 

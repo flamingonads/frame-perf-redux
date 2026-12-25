@@ -204,6 +204,41 @@ void nimhBoundaryMatchesIcon() {
     check(a.leftNimhBars() == 3, "clearly above: green again");
 }
 
+void nimhShortDipDoesNotSkipAStep() {
+    // Just under the yellow boundary for a few seconds, then one second near empty: yellow, not red
+    PowerAlerts a;
+    double t = 0;
+    std::vector<AlertSound> said;
+    const auto feed = [&](double pct, double secs) {
+        for (double end = t + secs; t < end; t += 1) {
+            PowerReading r;
+            r.leftPct = pct;
+            r.controllerNimh = true;
+            for (AlertSound s : a.update(r, t)) said.push_back(s);
+        }
+    };
+    feed(45, 5);
+    feed(37, 6);
+    feed(10, 1);
+    feed(37, 30);
+    check(a.leftNimhBars() == 2, "one second near empty: two segments, not one");
+    check(said.size() == 1 && said[0] == AlertSound::ControllerBatteryMedium, "medium only, once");
+    feed(10, 7);
+    check(a.leftNimhBars() == 1 && said.size() == 2 && said[1] == AlertSound::ControllerBatteryLow, "really low: low");
+}
+
+void standbyDoesNotCountAsHolding() {
+    // One low reading, a minute without any (standby), the same reading: the 6 s start again
+    PowerAlerts a;
+    double t = 0;
+    run(a, t, {25});
+    check(a.update(bat(20), t).empty(), "first reading at 20");
+    t += 60;
+    check(a.update(bat(20), t).empty(), "right after standby: not yet");
+    t += 2;
+    check(run(a, t, {20}).size() == 1, "after 6 s: spoken");
+}
+
 void controllersEachSpeak() {
     PowerAlerts a;
     double t = 0;
@@ -329,6 +364,17 @@ void resumeDropIsQuiet() {
     check(x.empty() && y.empty(), "resume in standby: silent");
 }
 
+void wakeNoticedBeforeTheSleepStillAnnounces() {
+    // The app can notice the wake and the end of the sleep in one pass, the wake first
+    PowerAlerts a;
+    double t = 0;
+    power(a, t, 1, 20);
+    a.wake(t);
+    a.resumed(t);
+    const auto said = power(a, t, 1, 30);
+    check(said.size() == 1 && said[0] == AlertSound::ChargerConnected, "connected, once");
+}
+
 void shortStandbyIsQuiet() {
     // 19 Dec 2026, 22:55: 4 s of standby without sleep (taken off, put back on) said "connected"
     PowerAlerts a;
@@ -379,6 +425,15 @@ void thermalAfterHold() {
     heat(a, t, 0, 70);
     said = heat(a, t, 1, 20);
     check(said.size() == 1, "again after a minute clear");
+}
+
+void thermalHoldStartsAgainAfterStandby() {
+    PowerAlerts a;
+    double t = 0;
+    check(heat(a, t, 1, 5).empty(), "5 s of limit");
+    t += 600;  // standby: nobody reads it
+    check(heat(a, t, 1, 14).empty(), "back from standby: silent for the first 15 s");
+    check(heat(a, t, 1, 5).size() == 1, "then spoken");
 }
 
 // ---- Charger too weak ----
@@ -537,6 +592,8 @@ int main() {
     rechargeRearms();
     jumpSpeaksOnlyLowest();
     controllersEachSpeak();
+    nimhShortDipDoesNotSkipAStep();
+    standbyDoesNotCountAsHolding();
     nimhSpeaksAtYellowAndRed();
     nimhBoundaryMatchesIcon();
     controllerSleepKeepsState();
@@ -547,8 +604,10 @@ int main() {
     wakeBlipIsQuiet();
     resumeDropIsQuiet();
     shortStandbyIsQuiet();
+    wakeNoticedBeforeTheSleepStillAnnounces();
     unknownIgnored();
     thermalAfterHold();
+    thermalHoldStartsAgainAfterStandby();
     cyclingChargerThatKeepsUpIsQuiet();
     weakChargerSpokenOnce();
     nearFullIsQuiet();

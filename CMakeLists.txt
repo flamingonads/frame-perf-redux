@@ -55,6 +55,7 @@ add_executable(fp-redux
   headset/flat_game.cpp
   headset/game_clock.cpp
   headset/pc_link.cpp
+  headset/stream_finder.cpp
   headset/power_alerts.cpp
   headset/process_scan.cpp
   headset/hide_rules.cpp
@@ -153,6 +154,14 @@ if(BUILD_TESTING)
   target_include_directories(power-alerts-test PRIVATE headset)
   target_compile_options(power-alerts-test PRIVATE -Wall -Wextra)
   add_test(NAME power-alerts COMMAND power-alerts-test)
+
+  # Nothing the panel reads may hold it up or search more than needed
+  add_executable(no-waiting-test tests/no_waiting_test.cpp headset/extra_sources.cpp headset/stream_finder.cpp
+                 headset/power_alerts.cpp)
+  target_include_directories(no-waiting-test PRIVATE headset)
+  target_compile_options(no-waiting-test PRIVATE -Wall -Wextra)
+  target_link_libraries(no-waiting-test PRIVATE frame-perf-core)
+  add_test(NAME no-waiting COMMAND no-waiting-test)
 
   add_executable(flat-game-test tests/flat_game_test.cpp headset/flat_game.cpp headset/game_clock.cpp)
   target_include_directories(flat-game-test PRIVATE headset)
