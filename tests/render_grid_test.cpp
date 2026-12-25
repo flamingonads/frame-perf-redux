@@ -2,6 +2,7 @@
 // Renders into memory; a few PNGs go to $FRAME_PERF_PNG_DIR (default /tmp/frame-perf-render-tests/png) for a look by eye.
 #include "atomic_file.h"
 #include "grid_renderer.h"
+#include "theme.h"
 
 #include <cairo.h>
 
@@ -563,6 +564,88 @@ void testClockTileKeepsToItself() {
     }
 }
 
+// Clock Off: the clock tile shows no time, only the title
+void testClockOffHidesTheTime() {
+    const auto draw = [&](int clockFormat, const char* time, const char* game, const char* png) {
+        MetricStore store;
+        store.setText(metric::kClock, time, kNow);
+        if (*game) store.setText(metric::kSceneAppName, game, kNow);
+        if (*game) store.setI32(metric::kSessionSeconds, 42 * 60, kNow);
+        GridRenderer renderer(fonts());
+        renderer.setLayout(oneWidget(inst(W::Overview, false)));
+        WidgetContext ctx;
+        ctx.store = &store;
+        ctx.now = kNow;
+        ctx.clockFormat = clockFormat;
+        renderer.render(ctx);
+        renderer.writePng(pngDir() + "/" + png);
+        return slotPixels(renderer, 0);
+    };
+    const char* t1 = "2026-01-01 12:59:07";
+    const char* t2 = "2026-01-01 08:31:07";
+    CHECK(draw(24, t1, "Game", "clock-on-a.png") != draw(24, t2, "Game", "clock-on-b.png"));
+    CHECK(draw(0, t1, "Game", "clock-off.png") == draw(0, t2, "Game", "clock-off-b.png"));
+    CHECK(draw(0, t1, "", "clock-off-idle.png") == draw(0, t2, "", "clock-off-idle-b.png"));
+    const char* longTitle = "The Walking Dead: Saints & Sinners - Chapter 2: Retribution";
+    CHECK(draw(0, t1, longTitle, "clock-off-long.png") != draw(0, t1, "Game", "clock-off.png"));
+}
+
+/** Pixels of exactly this color in the card */
+size_t countColor(const Pixels& px, Color c) {
+    const auto byte = [](double v) { return static_cast<int>(std::lround(v * 255)); };
+    size_t n = 0;
+    for (size_t k = 0; k + 3 < px.size(); k += 4)
+        if (px[k] == byte(c.r) && px[k + 1] == byte(c.g) && px[k + 2] == byte(c.b)) ++n;
+    return n;
+}
+
+// Memory numbers keep the normal colors however full it is
+void testFullMemoryHasNoWarningColor() {
+    MetricStore store;
+    // about 88 % full: past the old warning at 85 %, with enough of the number outside the fill to see its color
+    store.setF32(metric::kRamUsedGib, 13.5, kNow);
+    store.setF32(metric::kRamTotalGib, 15.3, kNow);
+    store.setF32(metric::kPcFps, 90, kNow);
+    store.setF32(metric::kPcRamUsedGib, 28.2, kNow);
+    store.setF32(metric::kPcRamTotalGib, 32, kNow);
+    store.setF32(metric::kPcVramUsedGib, 8.8, kNow);
+    store.setF32(metric::kPcVramTotalGib, 10, kNow);
+    GridRenderer renderer(fonts());
+    renderer.setLayout(oneWidget(inst(W::Memory, false)));
+    WidgetContext ctx;
+    ctx.store = &store;
+    ctx.now = kNow;
+    renderer.render(ctx);
+    renderer.writePng(pngDir() + "/memory-full.png");
+    const Pixels px = slotPixels(renderer, 0);
+    CHECK(countColor(px, kText) > 0);
+    CHECK(countColor(px, kWarn) == 0 && countColor(px, kDanger) == 0);
+}
+
+// The Overview's PC temperatures use desktop limits (GPU 80 / 87), the headset's keep their own (70 / 80)
+void testPcTemperatureLimits() {
+    const auto draw = [&](uint16_t id, double degrees) {
+        MetricStore store;
+        store.setF32(metric::kPcFps, 90, kNow);
+        store.setF32(id, degrees, kNow);
+        GridRenderer renderer(fonts());
+        renderer.setLayout(oneWidget(inst(W::Overview, false)));
+        WidgetContext ctx;
+        ctx.store = &store;
+        ctx.now = kNow;
+        renderer.render(ctx);
+        return slotPixels(renderer, 0);
+    };
+    const size_t warn = countColor(draw(metric::kPcGpuTempC, 40), kWarn);
+    const size_t danger = countColor(draw(metric::kPcGpuTempC, 40), kDanger);
+    const auto isWarn = [&](uint16_t id, double t) { return countColor(draw(id, t), kWarn) > warn; };
+    const auto isDanger = [&](uint16_t id, double t) { return countColor(draw(id, t), kDanger) > danger; };
+    CHECK(!isWarn(metric::kPcGpuTempC, 78) && !isDanger(metric::kPcGpuTempC, 78));
+    CHECK(isWarn(metric::kPcGpuTempC, 81) && !isDanger(metric::kPcGpuTempC, 81));
+    CHECK(isDanger(metric::kPcGpuTempC, 91));
+    CHECK(!isWarn(metric::kTempGpuC, 68) && isWarn(metric::kTempGpuC, 72) && isDanger(metric::kTempGpuC, 82));
+}
+
 // The Streaming card rides out a latency dropout while the PC helper still sends, for a minute at most
 void testStreamingCardHoldsThroughGap() {
     MetricStore store;
@@ -1094,6 +1177,9 @@ int main() {
     testBackgroundHistorySkipsOtherGraphs();
     testStreamingCardHoldsThroughGap();
     testClockTileKeepsToItself();
+    testClockOffHidesTheTime();
+    testFullMemoryHasNoWarningColor();
+    testPcTemperatureLimits();
     if (failures == 0) std::printf("render-grid-test: all passed\n");
     return failures == 0 ? 0 : 1;
 }

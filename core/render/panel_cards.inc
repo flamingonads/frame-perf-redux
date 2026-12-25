@@ -32,9 +32,9 @@ constexpr int kMemoryPcH = 100;  // while streaming: Frame RAM, then PC RAM and 
 constexpr int kLinkAudioH = static_cast<int>(kPad + 62 + kPad);
 constexpr int kPowerBatteryH = static_cast<int>(kPad + 62 + kPad);
 
-// RAM warning (no setting for it upstream)
-constexpr double kRamWarnPct = 85.0;
-constexpr double kRamCritPct = 95.0;
+// Desktop parts run hotter than the headset (the headset's temperature thresholds don't fit them)
+constexpr double kPcCpuTempWarnC = 85, kPcCpuTempCritC = 95;
+constexpr double kPcGpuTempWarnC = 80, kPcGpuTempCritC = 87;
 
 Color toneOf(Level level) {
     return level == Level::Crit ? kToneRed : level == Level::Warn ? kToneYellow : kToneGreen;
@@ -402,9 +402,11 @@ void drawLoadLine(const Pen& pen, double x, double cy, bool gpu, bool isPc, cons
     const double base = cy + 9 * scale;
     lx += pen.text(lx, base, std::isnan(load) ? "--" : num(load, 0), 25 * scale, colorOf(loadLevel), true);
     lx += 3 * scale + pen.text(lx + 3 * scale, base, "%", 14 * scale, kTextMuted);
-    if (!std::isnan(temp))
-        pen.text(lx + 8 * scale, base, num(temp, 0) + "°", 15 * scale,
-                 colorOf(levelOf(temp, th.tempWarnC, th.tempCritC), kTextMuted));
+    if (!std::isnan(temp)) {
+        const double warn = !isPc ? th.tempWarnC : gpu ? kPcGpuTempWarnC : kPcCpuTempWarnC;
+        const double crit = !isPc ? th.tempCritC : gpu ? kPcGpuTempCritC : kPcCpuTempCritC;
+        pen.text(lx + 8 * scale, base, num(temp, 0) + "°", 15 * scale, colorOf(levelOf(temp, warn, crit), kTextMuted));
+    }
 }
 
 // The graphs stop kGraphLabelW short so two small grey ms labels fit to their right, outside the graph:
@@ -683,7 +685,8 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
              !ok(ctx, gameId) ? kTextMuted : std::fabs(game - 100.0) > 0.5 ? kTeal : kText, true);
     }
 
-    // Clock tile: time, then "Game title - 42m" on up to three right-aligned lines at the bottom (no scrolling)
+    // Clock tile: time, then "Game title - 42m" on up to three right-aligned lines at the bottom (no scrolling).
+    // With the clock off the title has the tile to itself: larger, in the middle, up to five lines.
     const double rx = tx + leftW + kTileGap;
     fillTile(pen, rx, ty, rightW, topH);
     const std::string stamp = text(ctx, kClock);
@@ -700,12 +703,17 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
             hhmm = stamp.substr(11, 5);
         }
     }
+    const bool clockOff = ctx.clockFormat == 0;
     double timeRight = rx + rightW - 10;
     if (!ampm.empty()) {  // small, so "12:59 PM" stays inside the tile
         timeRight -= pen.text(timeRight, ty + 42, ampm, 16, kTextMuted, false, true) + 5;
     }
-    pen.text(timeRight, ty + 42, hhmm, 34, kText, true, true);
-    const double titleSize = 14, lineH = 18, lastBase = ty + topH - 14, right = rx + rightW - 10;
+    if (!clockOff) pen.text(timeRight, ty + 42, hhmm, 34, kText, true, true);
+    const double titleSize = clockOff ? 19 : 14, lineH = clockOff ? 25 : 18, right = rx + rightW - 10;
+    const auto lastBaseOf = [&](size_t lineCount) {
+        if (!clockOff) return ty + topH - 14;
+        return std::round(ty + topH / 2 + titleSize * 0.36 + static_cast<double>(lineCount - 1) * lineH / 2);
+    };
     // A flat game gets its title and play time only: the boxes are VR numbers
     const bool flat = !app && ok(ctx, kFlatGameName);
     if (app || flat) {
@@ -716,7 +724,9 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
         const std::string tail = ok(ctx, kSessionSeconds)
                                      ? " - " + shortDuration(static_cast<double>(i(ctx, kSessionSeconds)))
                                      : "";
-        const std::vector<TitleLine> lines = wrapTitle(pen, game, tail, titleSize, rightW - 20, flat ? 2 : 3);
+        const int maxLines = clockOff ? (flat ? 3 : 5) : (flat ? 2 : 3);
+        const std::vector<TitleLine> lines = wrapTitle(pen, game, tail, titleSize, rightW - 20, maxLines);
+        const double lastBase = lastBaseOf(lines.size());
         for (size_t k = 0; k < lines.size(); ++k) {
             const double base = lastBase - static_cast<double>(lines.size() - 1 - k) * lineH;
             const TitleLine& line = lines[k];
@@ -734,7 +744,7 @@ void drawOverview(const Pen& pen, double x, double y, const WidgetContext& ctx, 
             }
         }
     } else {
-        pen.text(right, lastBase, "SteamVR", titleSize, kTextMuted, false, true);
+        pen.text(right, lastBaseOf(1), "SteamVR", titleSize, kTextMuted, false, true);
     }
 
     const double budget = std::isnan(hz) || hz <= 0 ? 0.0 : 1000.0 / hz;
@@ -770,8 +780,8 @@ struct BarPart {
 
 /** A memory bar: filled shares of `total`, their labels inside, the amount at the right end (all inverting) */
 void drawMemBar(const Pen& pen, double bx, double by, double bw, double bh, double total,
-                std::initializer_list<BarPart> parts, const std::string& amount, Color amountColor,
-                double size = 13, double radius = 6, double labelSize = 0) {
+                std::initializer_list<BarPart> parts, const std::string& amount, double size = 13,
+                double radius = 6, double labelSize = 0) {
     if (!(labelSize > 0)) labelSize = size;
     pen.color(kBg);
     pen.roundedRect(bx, by, bw, bh, radius);
@@ -797,7 +807,7 @@ void drawMemBar(const Pen& pen, double bx, double by, double bw, double bh, doub
     const double base = by + bh / 2 + size * 0.35;
     const double amountW = pen.measure(amount, size, true);
     const double amountX = bx + bw - 8 - amountW;
-    barText(pen, amountX, base, amount, size, by, bh, fillEnd, amountColor);
+    barText(pen, amountX, base, amount, size, by, bh, fillEnd, kText);
     // labels: each inside its own share when it fits there and stays clear of the amount
     double start = bx;
     first = true;
@@ -822,7 +832,6 @@ void drawMemBar(const Pen& pen, double bx, double by, double bw, double bh, doub
 void drawMemory(const Pen& pen, double x, double y, const WidgetContext& ctx) {
     const double used = f(ctx, kRamUsedGib), total = f(ctx, kRamTotalGib);
     double gpu = f(ctx, kGpuMemGib);
-    const double pct = (!std::isnan(used) && total > 0) ? 100.0 * used / total : NAN;
     const bool pc = pcStreaming(ctx);
     const double lx = x + kEdge, r = x + kCardW - kEdge, bh = 22;
     double by = y + 34;
@@ -835,7 +844,7 @@ void drawMemory(const Pen& pen, double x, double y, const WidgetContext& ctx) {
     const std::string amount = std::isnan(used) ? "--" : num(used, 1) + " / " + num(total, 1) + " GB";
     drawMemBar(pen, bx, by, r - bx, bh, total,
                {{gpu, kGpu, "GPU " + num(gpu, 1)}, {used - gpu, kAccent, "Apps " + num(used - gpu, 1)}}, amount,
-               colorOf(levelOf(pct, kRamWarnPct, kRamCritPct)), 13, 6, 10);
+               13, 6, 10);
     if (!pc) return;
 
     // PC: RAM over VRAM, two thin bars in one bar's height, both the full width
@@ -844,10 +853,8 @@ void drawMemory(const Pen& pen, double x, double y, const WidgetContext& ctx) {
     const double thinH = (bh - 2) / 2;
     const auto pcBar = [&](double by2, uint16_t usedId, uint16_t totalId, Color c, const char* label) {
         const double u = f(ctx, usedId), t = f(ctx, totalId);
-        const double p = (!std::isnan(u) && t > 0) ? 100.0 * u / t : NAN;
         const std::string a = std::isnan(u) ? "--" : num(u, 1) + " / " + num(t, 0) + " GB";
-        drawMemBar(pen, bx, by2, r - bx, thinH, t, {{u, c, label}}, a, colorOf(levelOf(p, kRamWarnPct, kRamCritPct)),
-                   10, 3);
+        drawMemBar(pen, bx, by2, r - bx, thinH, t, {{u, c, label}}, a, 10, 3);
     };
     pcBar(by, kPcRamUsedGib, kPcRamTotalGib, kAccent, "RAM");
     pcBar(by + thinH + 2, kPcVramUsedGib, kPcVramTotalGib, kGpu, "VRAM");

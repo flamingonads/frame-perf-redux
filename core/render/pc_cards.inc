@@ -11,10 +11,6 @@ constexpr double kStBarH = 22;
 constexpr double kStTopH = kStGraphH + 6 + kStBarH;  // graph, then the bar under it, beside the numbers
 constexpr int kStreamingH = static_cast<int>(kPad + kStTopH + kPad + 6);  // graph and bar beside the title
 
-// Desktop parts run hotter than the headset (the headset's temperature thresholds don't fit them)
-constexpr double kPcCpuTempWarnC = 85, kPcCpuTempCritC = 95;
-constexpr double kPcGpuTempWarnC = 80, kPcGpuTempCritC = 87;
-
 bool pcActive(const WidgetContext& ctx) { return pcStreaming(ctx); }
 // The latency can drop out for a while although the stream is fine (SteamVR's numbers fail a check on the PC).
 // While the PC helper keeps sending, the card stays for this long and shows the gap instead of vanishing.
