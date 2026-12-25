@@ -3,8 +3,12 @@
 #include "atomic_file.h"
 #include "json.h"
 
+#include <unistd.h>
+
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 
@@ -22,6 +26,8 @@ int idNumber(const std::string& id) {
     }
     return n >= 1 && n <= static_cast<int>(ProfileStore::kMaxProfiles) ? n : 0;
 }
+
+bool exists(const std::string& path) { return ::access(path.c_str(), F_OK) == 0; }
 
 }  // namespace
 
@@ -114,13 +120,32 @@ bool ProfileStore::write(const Profile& profile, std::string& error) {
     return frame_perf_overlay::atomicWriteFile(pathOf(profile.id), toJson(profile), error);
 }
 
+/** Moves a file that isn't one of the loaded profiles out of the way, never over an earlier one. */
+bool ProfileStore::keepDamaged(const std::string& id, std::string& error) {
+    const std::string from = pathOf(id);
+    std::string to = from + ".damaged";
+    for (int n = 2; exists(to); ++n) to = from + ".damaged-" + std::to_string(n);
+    if (std::rename(from.c_str(), to.c_str()) == 0) return true;
+    error = "can't move " + from + " aside: " + std::strerror(errno);
+    return false;
+}
+
 bool ProfileStore::create(const frame_perf_overlay::Layout& layout, std::string& id, std::string& error) {
     if (!canCreate()) {
         error = "all " + std::to_string(kMaxProfiles) + " profiles are used";
         return false;
     }
-    size_t n = 1;
-    while (n <= kMaxProfiles && find(kPrefix + std::to_string(n)) != nullptr) ++n;
+    // The lowest number without a file; failing that, the lowest whose file couldn't be read
+    size_t n = 0, damaged = 0;
+    for (size_t k = kMaxProfiles; k >= 1; --k) {
+        const std::string candidate = kPrefix + std::to_string(k);
+        if (find(candidate) != nullptr) continue;
+        (exists(pathOf(candidate)) ? damaged : n) = k;
+    }
+    if (n == 0) {
+        n = damaged;
+        if (!keepDamaged(kPrefix + std::to_string(n), error)) return false;
+    }
     Profile p;
     p.id = kPrefix + std::to_string(n);
     p.name = "Profile " + std::to_string(n);

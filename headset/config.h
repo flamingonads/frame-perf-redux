@@ -145,7 +145,7 @@ bool saveConfig(const std::string& path, const Config& config, std::string& erro
 
 /**
  * 表示まわり（表示の有無・固定先・位置・向き・両手の位置と向き・傾けると消す・時計・幅・透明度）だけ既定値に戻す。
- * 言語・しきい値・フォントはそのまま。
+ * 言語・しきい値・フォントはそのまま。The Options page's switches (the center marker) stay as they are too.
  * @param config 書き換える設定
  */
 void resetDisplaySettings(Config& config);

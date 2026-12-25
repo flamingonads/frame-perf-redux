@@ -48,7 +48,8 @@ public:
     bool unsaved(const frame_perf_overlay::Layout& live, const std::string& activeId) const;
 
     /**
-     * Saves layout as a new profile, "Profile N" with N the lowest free number.
+     * Saves layout as a new profile, "Profile N" with N the lowest free number. A number whose file couldn't be read
+     * counts as taken; if only such numbers are left, that file is kept as profile-N.json.damaged.
      * @param id the new profile's id
      * @return false with error if all 8 are used or the file can't be written
      */
@@ -79,5 +80,6 @@ private:
     uint64_t revision_ = 0;
 
     bool write(const Profile& profile, std::string& error);
+    bool keepDamaged(const std::string& id, std::string& error);
     Profile* findMutable(const std::string& id);
 };

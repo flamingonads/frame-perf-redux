@@ -571,7 +571,9 @@ void configuration(const std::string& file) {
     CHECK(!(before != c.leftWrist));
 
     // 既定に戻す: 固定先・両手・傾けると消す・時計も戻す
+    c.floorRing = false;
     resetDisplaySettings(c);
+    CHECK(!c.floorRing);  // on the Options page, not this one
     CHECK(c.attachment == Attachment::Head && c.clockFormat == 24 && c.wristFade);
     CHECK(!(c.leftWrist != standard) && !(c.rightWrist != standard));
     NEAR(c.pitchDeg, 0);

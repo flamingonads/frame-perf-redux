@@ -327,6 +327,38 @@ void testFilesInDir() {
     rmTree(dir);
 }
 
+// A profile file that can't be read is never written over
+void testDamagedKept() {
+    const std::string dir = makeTempDir();
+    std::vector<std::string> warnings;
+    std::string id, error;
+    spit(dir + "/profile-1.json", "damaged one");
+    spit(dir + "/profile-4.json", "damaged four");
+    ProfileStore store(dir);
+    store.load(warnings);
+    CHECK(warnings.size() == 2 && store.profiles().empty());
+    for (const char* want : {"profile-2", "profile-3", "profile-5", "profile-6", "profile-7", "profile-8"}) {
+        CHECK(store.create(variant(1), id, error) && id == want);
+    }
+    CHECK(slurp(dir + "/profile-1.json") == "damaged one" && slurp(dir + "/profile-4.json") == "damaged four");
+    // Only the damaged numbers are left: used, with the old file kept beside it
+    CHECK(store.canCreate() && store.create(variant(2), id, error) && id == "profile-1");
+    CHECK(slurp(dir + "/profile-1.json.damaged") == "damaged one");
+    CHECK(store.create(variant(3), id, error) && id == "profile-4");
+    CHECK(slurp(dir + "/profile-4.json.damaged") == "damaged four");
+    CHECK(!store.canCreate());
+    // Damaged again: the first copy isn't written over either
+    spit(dir + "/profile-1.json", "damaged again");
+    ProfileStore fresh(dir);
+    warnings.clear();
+    fresh.load(warnings);
+    CHECK(fresh.profiles().size() == 7 && warnings.size() == 1);
+    CHECK(fresh.create(variant(4), id, error) && id == "profile-1");
+    CHECK(slurp(dir + "/profile-1.json.damaged") == "damaged one");
+    CHECK(slurp(dir + "/profile-1.json.damaged-2") == "damaged again");
+    rmTree(dir);
+}
+
 // 5. unsaved tracking, with LayoutAuthority as the PC's LAYOUT_SET reaches it
 void testUnsaved() {
     const std::string dir = makeTempDir();
@@ -452,6 +484,7 @@ int main() {
     testCap();
     testRenameDelete();
     testFilesInDir();
+    testDamagedKept();
     testUnsaved();
     testEmptyProfile();
     testResetLeavesProfiles();

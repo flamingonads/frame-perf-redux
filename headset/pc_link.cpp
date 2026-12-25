@@ -7,10 +7,13 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <ctime>
 
 using frame_perf_overlay::MetricStore;
 using frame_perf_overlay::Reason;
@@ -103,14 +106,17 @@ bool PcLink::open(double now) {
     if (fd < 0) return false;
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
-    addr.sin_port = htons(kPcLinkPort);
+    addr.sin_port = htons(static_cast<uint16_t>(port_));
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
     if (::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
-        std::fprintf(stderr, "[pc] Couldn't listen on UDP port %d\n", kPcLinkPort);
+        std::fprintf(stderr, "[pc] Couldn't listen on UDP port %d\n", port_);
         ::close(fd);
         return false;
     }
-    std::fprintf(stderr, "[pc] Listening for the PC helper on UDP port %d\n", kPcLinkPort);
+    // Every packet carries the time it arrived (see poll)
+    const int on = 1;
+    ::setsockopt(fd, SOL_SOCKET, SO_TIMESTAMP, &on, sizeof(on));
+    std::fprintf(stderr, "[pc] Listening for the PC helper on UDP port %d\n", port_);
     fd_ = fd;
     return true;
 }
@@ -122,24 +128,58 @@ void PcLink::updateMissing(MetricStore& store, double now) {
     store.setEnum(metric::kPcHelperMissing, missing ? 1 : 0, now);
 }
 
+namespace {
+
+/** Unlike the main loop's clock, this one counts sleep: what was heard just before it is old on waking. */
+double bootSeconds() {
+    timespec t{};
+    ::clock_gettime(CLOCK_BOOTTIME, &t);
+    return static_cast<double>(t.tv_sec) + t.tv_nsec / 1e9;
+}
+
+/** Reads one waiting packet. @param age seconds since it arrived @return false if none is waiting */
+bool receive(int fd, std::string& packet, double& age) {
+    char buf[4097];
+    alignas(cmsghdr) char control[128];
+    iovec part{buf, sizeof(buf) - 1};
+    msghdr msg{};
+    msg.msg_iov = &part;
+    msg.msg_iovlen = 1;
+    msg.msg_control = control;
+    msg.msg_controllen = sizeof(control);
+    const ssize_t got = ::recvmsg(fd, &msg, 0);
+    if (got <= 0) return false;
+    packet.assign(buf, static_cast<size_t>(got));
+    age = 0.0;
+    for (cmsghdr* c = CMSG_FIRSTHDR(&msg); c != nullptr; c = CMSG_NXTHDR(&msg, c)) {
+        if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_TIMESTAMP) continue;
+        timeval at{}, now{};
+        std::memcpy(&at, CMSG_DATA(c), sizeof(at));
+        ::gettimeofday(&now, nullptr);
+        age = std::max(0.0, static_cast<double>(now.tv_sec - at.tv_sec) + (now.tv_usec - at.tv_usec) / 1e6);
+    }
+    return true;
+}
+
+}  // namespace
+
 void PcLink::poll(MetricStore& store, double now) {
     if (open(now)) {
-        char buf[4097];
-        std::string newest;
-        for (int n = 0; n < 64; ++n) {
-            const ssize_t got = ::recv(fd_, buf, sizeof(buf) - 1, 0);
-            if (got <= 0) break;
-            newest.assign(buf, static_cast<size_t>(got));
-        }
-        if (!newest.empty() && applyPcPacket(newest, store, now)) {
+        // All of it: a few minutes of standby queue up hundreds. Once the queue is full the system drops the new
+        // ones, so even the last one can be old
+        std::string packet, newest;
+        double age = 0.0;
+        for (int n = 0; n < 4096 && receive(fd_, packet, age); ++n) newest.swap(packet);
+        if (!newest.empty() && age <= kExpireSec && applyPcPacket(newest, store, now)) {
             if (!active_) std::fprintf(stderr, "[pc] PC helper connected\n");
-            heard_ = now;
+            heard_ = now - age;
+            heardBoot_ = bootSeconds() - age;
             active_ = true;
             updateMissing(store, now);
             return;
         }
     }
-    if (now - heard_ > kExpireSec) {
+    if (bootSeconds() - heardBoot_ > kExpireSec) {
         if (active_) std::fprintf(stderr, "[pc] PC helper went quiet\n");
         active_ = false;
         setPcNa(store, Reason::NotConnected, now);

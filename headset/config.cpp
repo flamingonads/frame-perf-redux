@@ -436,7 +436,6 @@ bool saveConfig(const std::string& path, const Config& config, std::string& erro
 void resetDisplaySettings(Config& config) {
     const Config defaults;
     config.visible = defaults.visible;
-    config.floorRing = defaults.floorRing;
     config.attachment = defaults.attachment;
     config.posX = defaults.posX;
     config.posY = defaults.posY;

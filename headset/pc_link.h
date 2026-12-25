@@ -21,12 +21,15 @@ void setPcNa(frame_perf_overlay::MetricStore& store, frame_perf_overlay::Reason 
 
 class PcLink {
 public:
-    PcLink() = default;
+    explicit PcLink(int port = kPcLinkPort) : port_(port) {}
     ~PcLink();
     PcLink(const PcLink&) = delete;
     PcLink& operator=(const PcLink&) = delete;
 
-    /** Drains the socket (the newest packet wins). Values expire kExpireSec after the last good packet. */
+    /**
+     * Drains the socket (the newest packet wins). Values expire kExpireSec after the last good packet arrived. What
+     * queued up while nobody read it (standby) counts by when it arrived, not by when it is read.
+     */
     void poll(frame_perf_overlay::MetricStore& store, double now);
 
     static constexpr double kExpireSec = 3.0;
@@ -37,8 +40,10 @@ public:
     void setMissingWarning(bool on) { warnMissing_ = on; }
 
 private:
+    int port_;
     int fd_ = -1;
     double heard_ = -1e9;
+    double heardBoot_ = -1e9;  ///< the same on the clock that runs on while the headset sleeps
     double lastOpenTry_ = -1e9;
     bool active_ = false;
     bool warnMissing_ = true;

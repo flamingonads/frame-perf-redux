@@ -163,6 +163,13 @@ if(BUILD_TESTING)
   target_link_libraries(no-waiting-test PRIVATE frame-perf-core)
   add_test(NAME no-waiting COMMAND no-waiting-test)
 
+  add_executable(pc-link-test tests/pc_link_test.cpp headset/pc_link.cpp headset/stream_finder.cpp)
+  target_include_directories(pc-link-test PRIVATE headset)
+  target_compile_definitions(pc-link-test PRIVATE FRAME_PERF_OVERLAY_VERSION="${PROJECT_VERSION}")
+  target_compile_options(pc-link-test PRIVATE -Wall -Wextra)
+  target_link_libraries(pc-link-test PRIVATE frame-perf-core)
+  add_test(NAME pc-link COMMAND pc-link-test)
+
   add_executable(flat-game-test tests/flat_game_test.cpp headset/flat_game.cpp headset/game_clock.cpp)
   target_include_directories(flat-game-test PRIVATE headset)
   target_compile_options(flat-game-test PRIVATE -Wall -Wextra)
