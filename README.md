@@ -56,7 +56,7 @@ This is a personal project to meet my own overlay needs. I am not a dev. This pr
 - Title and play time for flat (non-VR) games
 - Low position for battery voice alerts
 - Latency returns sooner after a break from the headset
-- Many smaller fixes (update the PC helper too)
+- Many smaller fixes (including PC helper)
 
 All earlier changes: [CHANGELOG-redux.md](CHANGELOG-redux.md).
 
