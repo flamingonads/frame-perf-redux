@@ -50,14 +50,13 @@ Please report issues with FPR [here in frame-perf-redux](https://github.com/flam
 ## Obligatory AI disclaimer:
 This is a personal project to meet my own overlay needs. I am not a dev. This project was entirely created with AI and tested on one single system. 
 
-## Changes in this release (1.1.3)
+## Changes in this release (1.1.4)
 
-- Rechargeable (NiMH) controller batteries with a custom voltage curve, on a new Options page
-- PC helper tells you when an update is out
-- PC helper GPU load on AMD and Intel cards (untested)
-- Install command works from Desktop Mode
-- Better charger alerts around standby
-- Streaming card stays through short latency dropouts
+- Play time counts from when the game started
+- Title and play time for flat (non-VR) games
+- Low position for battery voice alerts
+- Latency returns sooner after a break from the headset
+- Many smaller fixes (update the PC helper too)
 
 All earlier changes: [CHANGELOG-redux.md](CHANGELOG-redux.md).
 

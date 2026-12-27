@@ -14,6 +14,8 @@ To install it, use `fpr-helper-installer.exe` from the [releases](https://github
 - `third_party/frame-perf-hud`: the files used, unchanged, from [frame-perf-hud](https://github.com/finaea/frame-perf-hud) by finaea (MIT, see its `LICENSE`), at commit `f1fc14a` (0.4.5): its read-only reader of SteamVR's streaming statistics and the helpers it needs. It finds that data by known offsets in SteamVR's process, so a SteamVR update can stop the latency numbers until the reader is updated.
 - `res`: the icon (`make-icon.ps1` draws it) and `licenses.txt`, built into the exe and written next to it on install.
 
+The helper writes `connect.log` next to itself (what decides whether it sends; the previous run is kept as `connect.previous.log`). Its checks are in `tests`: run `tests\run.cmd`.
+
 ## Build
 
 Needs Visual Studio 2022 or its Build Tools with "Desktop development with C++". Then run `build.cmd`. It makes `build\fpr-helper.exe` and the same exe as `build\fpr-helper-installer.exe`.

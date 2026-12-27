@@ -271,7 +271,7 @@ float View::gpuChip(float x, float cy, uint32_t c) {
     return w;
 }
 
-// A 60 s graph: filled, line on top; the dashed budget line when there is one (frame times).
+// A 60 s graph: filled, line on top, empty where readings are missing; the dashed budget line when there is one (frame times).
 // warnAboveBudget paints the line yellow past the budget and red past 1.5x, as the panel does.
 void View::graph(float x, float y, float w, float h, const Series& s, double now, double maxV, double budget,
                  uint32_t color, bool warnAboveBudget) {
@@ -280,34 +280,33 @@ void View::graph(float x, float y, float w, float h, const Series& s, double now
         const float by = std::round(y + h - static_cast<float>(budget / maxV) * h) + 0.5f;
         rt_->DrawLine(D2D1::Point2F(x + 4, by), D2D1::Point2F(x + w - 4, by), brush(kMuted, 0.8f), 1.0f, dash_);
     }
-    std::vector<D2D1_POINT_2F> pts;
-    std::vector<double> vals;
-    for (const auto& p : s.pts) {
-        if (!std::isfinite(p.second) || now - p.first > 60) continue;
-        const float px = x + w * static_cast<float>(1.0 - (now - p.first) / 60.0);
-        const double v = std::clamp(p.second, 0.0, maxV);
-        pts.push_back(D2D1::Point2F(px, y + h - static_cast<float>(v / maxV) * h));
-        vals.push_back(p.second);
-    }
-    if (pts.size() < 2) return;
     rt_->PushAxisAlignedClip(D2D1::RectF(x, y, x + w, y + h), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-    ID2D1PathGeometry* fill = nullptr;
-    ID2D1GeometrySink* sink = nullptr;
-    factory_->CreatePathGeometry(&fill);
-    fill->Open(&sink);
-    sink->BeginFigure(D2D1::Point2F(pts.front().x, y + h), D2D1_FIGURE_BEGIN_FILLED);
-    for (const auto& p : pts) sink->AddLine(p);
-    sink->AddLine(D2D1::Point2F(pts.back().x, y + h));
-    sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-    sink->Close();
-    sink->Release();
-    rt_->FillGeometry(fill, brush(color, 0.22f));
-    fill->Release();
-    for (size_t k = 1; k < pts.size(); ++k) {
-        uint32_t c = color;
-        const double v = std::max(vals[k - 1], vals[k]);
-        if (warnAboveBudget && budget > 0) c = v > budget * 1.5 ? kCrit : v > budget ? kWarn : color;
-        rt_->DrawLine(pts[k - 1], pts[k], brush(c), 2.0f, round_);
+    for (const auto& run : s.runs(now)) {
+        if (run.size() < 2) continue;
+        std::vector<D2D1_POINT_2F> pts;
+        for (const auto& p : run) {
+            const float px = x + w * static_cast<float>(1.0 - (now - p.first) / 60.0);
+            const double v = std::clamp(p.second, 0.0, maxV);
+            pts.push_back(D2D1::Point2F(px, y + h - static_cast<float>(v / maxV) * h));
+        }
+        ID2D1PathGeometry* fill = nullptr;
+        ID2D1GeometrySink* sink = nullptr;
+        factory_->CreatePathGeometry(&fill);
+        fill->Open(&sink);
+        sink->BeginFigure(D2D1::Point2F(pts.front().x, y + h), D2D1_FIGURE_BEGIN_FILLED);
+        for (const auto& p : pts) sink->AddLine(p);
+        sink->AddLine(D2D1::Point2F(pts.back().x, y + h));
+        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+        sink->Close();
+        sink->Release();
+        rt_->FillGeometry(fill, brush(color, 0.22f));
+        fill->Release();
+        for (size_t k = 1; k < pts.size(); ++k) {
+            uint32_t c = color;
+            const double v = std::max(run[k - 1].second, run[k].second);
+            if (warnAboveBudget && budget > 0) c = v > budget * 1.5 ? kCrit : v > budget ? kWarn : color;
+            rt_->DrawLine(pts[k - 1], pts[k], brush(c), 2.0f, round_);
+        }
     }
     rt_->PopAxisAlignedClip();
 }
@@ -413,23 +412,32 @@ void View::drawStatus(float x, float y, float w, float h, const Snapshot& s, con
         case Snapshot::Status::Streaming:
             tx += text(tx, base, L"Sending to ", 16, kText);
             tx += text(tx, base, host, 16, kText, true);
-            text(tx, base, (s.ip.empty() ? L"" : L" (" + s.ip + L")") + L", twice a second", 16, kMuted);
+            if (!s.ip.empty()) tx += text(tx, base, L" (" + s.ip + L")", 16, kMuted);
             break;
         case Snapshot::Status::NoHeadset:
-            text(tx, base, L"Can't find " + host + L" on the network", 16, kText);
+            tx += text(tx, base, L"Can't find " + host + L" on the network", 16, kText);
             break;
         case Snapshot::Status::NoStream:
             tx += text(tx, base, L"SteamVR is running. Sends to ", 16, kText);
             tx += text(tx, base, host, 16, kText, true);
-            text(tx, base, L" while you stream.", 16, kText);
+            tx += text(tx, base, L" while you stream.", 16, kText);
             break;
         case Snapshot::Status::NoSteamVR:
-            text(tx, base, L"Starts sending when SteamVR runs and you stream to the headset.", 16, kMuted);
+            tx += text(tx, base, L"Starts sending when SteamVR runs and you stream to the headset.", 16, kMuted);
             break;
     }
     if (!s.game.empty()) {
-        std::wstring right = s.game;
-        if (std::isfinite(s.fps)) right += L" · " + num(s.fps, 0) + L" fps";
+        std::wstring fps, name = s.game, right = name;
+        if (std::isfinite(s.fps)) fps = L" · " + num(s.fps, 0) + L" fps";
+        // A long title ends in "…" before it reaches the text on the left
+        const float room = x + w - 20 - 24 - tx;
+        while (!name.empty() && measure(right + fps, 15, false) > room) {
+            name.pop_back();
+            if (!name.empty() && IS_HIGH_SURROGATE(name.back())) name.pop_back();
+            while (!name.empty() && name.back() == L' ') name.pop_back();
+            right = name.empty() ? L"" : name + L"…";
+        }
+        right += fps;
         text(x + w - 20, base, right, 15, kMuted, false, true);
     }
 }

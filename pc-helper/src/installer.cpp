@@ -10,6 +10,8 @@
 // quits, so the files are edited only while SteamVR is closed; while it runs, the installed helper registers itself
 // through OpenVR instead, and the uninstaller asks for SteamVR to be closed first.
 #include "installer.h"
+#include "settings.h"
+#include "setup_files.h"
 #include "ui.h"
 
 #include <windowsx.h>
@@ -101,6 +103,13 @@ void pickFolder(HWND owner) {
     }
     dlg->Release();
 }
+// The uninstaller's copy of itself in %TEMP%, which goes again when its window closes
+std::wstring tempCopyPath() {
+    wchar_t tmp[MAX_PATH] = {};
+    GetTempPathW(MAX_PATH, tmp);
+    return std::wstring(tmp) + L"frame-perf-redux-uninstall.exe";
+}
+
 std::wstring settingsDir() { return knownFolder(FOLDERID_RoamingAppData) + L"\\frame-perf-redux"; }
 std::wstring shortcutPath() { return knownFolder(FOLDERID_Programs) + L"\\" + kShortcutName; }
 
@@ -137,11 +146,35 @@ bool processRunning(const wchar_t* exe) {
 
 bool steamvrRunning() { return processRunning(L"vrserver.exe") || processRunning(L"vrmonitor.exe"); }
 
-// Close a running helper (its window's close quits it); end it after 4 s if it doesn't go
-void stopHelper() {
+std::wstring programOf(DWORD pid) {
+    wchar_t path[MAX_PATH] = {};
+    DWORD size = MAX_PATH;
+    if (HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        if (!QueryFullProcessImageNameW(proc, 0, path, &size)) path[0] = 0;
+        CloseHandle(proc);
+    }
+    return path;
+}
+
+void startHelper(const std::wstring& exe) {
+    STARTUPINFOW si{sizeof(si)};
+    PROCESS_INFORMATION pi{};
+    std::wstring cmd = L"\"" + exe + L"\" --tray";
+    const std::wstring dir = exe.substr(0, exe.find_last_of(L'\\'));
+    if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, dir.c_str(), &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+}
+
+// Close a running helper (its window's close quits it); end it after 4 s if it doesn't go. Returns the program that
+// ran, empty if none did
+std::wstring stopHelper() {
+    std::wstring ran;
     for (HWND h = FindWindowW(kHelperClass, nullptr); h; h = FindWindowW(kHelperClass, nullptr)) {
         DWORD pid = 0;
         GetWindowThreadProcessId(h, &pid);
+        if (ran.empty()) ran = programOf(pid);
         PostMessageW(h, WM_CLOSE, 0, 0);
         HANDLE proc = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, pid);
         if (!proc) break;
@@ -151,13 +184,14 @@ void stopHelper() {
     // Then any helper process left (one without a window yet, or one that didn't answer): end it
     const DWORD self = GetCurrentProcessId();
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snap == INVALID_HANDLE_VALUE) return;
+    if (snap == INVALID_HANDLE_VALUE) return ran;
     PROCESSENTRY32W e{};
     e.dwSize = sizeof(e);
     for (BOOL ok = Process32FirstW(snap, &e); ok; ok = Process32NextW(snap, &e)) {
         if (e.th32ProcessID == self ||
             (_wcsicmp(e.szExeFile, kExeName) != 0 && _wcsicmp(e.szExeFile, L"redux-pc-helper.exe") != 0))  // new, old name
             continue;
+        if (ran.empty()) ran = programOf(e.th32ProcessID);
         if (HANDLE proc = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, e.th32ProcessID)) {
             TerminateProcess(proc, 0);
             WaitForSingleObject(proc, 3000);
@@ -165,6 +199,7 @@ void stopHelper() {
         }
     }
     CloseHandle(snap);
+    return ran;
 }
 
 // Delete a file, retrying briefly (a process that just ended can hold it for a moment); failing that, at restart
@@ -309,9 +344,10 @@ std::string resourceText(int id) {
 bool doInstall() {
     const std::wstring dir = gS.dir;
     const std::wstring exe = dir + L"\\" + kExeName;
-    stopHelper();
+    const std::wstring ran = stopHelper();
     SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
-    if (!CopyFileW(selfPath().c_str(), exe.c_str(), FALSE)) {
+    if (!redux::replaceFile(selfPath(), exe)) {
+        if (!ran.empty()) startHelper(ran);  // the old one goes on
         gS.message = L"Couldn't copy the helper to " + dir + L".";
         return false;
     }
@@ -363,14 +399,7 @@ bool doInstall() {
         }
     }
 
-    // Start the installed helper in the tray
-    STARTUPINFOW si{sizeof(si)};
-    PROCESS_INFORMATION pi{};
-    std::wstring cmd = L"\"" + exe + L"\" --tray";
-    if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, dir.c_str(), &si, &pi)) {
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
-    }
+    startHelper(exe);  // in the tray
     return true;
 }
 
@@ -388,11 +417,9 @@ bool doUninstall() {
     RegDeleteKeyW(HKEY_CURRENT_USER, kUninstallKey);
     removeFile(settingsDir() + L"\\pc-helper.ini");
     removeFolder(settingsDir());
-    for (const wchar_t* f : {kExeName, L"fpr-helper.vrmanifest", L"LICENSES.txt", L"redux-pc-helper.exe", L"redux-pc-helper.vrmanifest"})
+    for (const wchar_t* f : {kExeName, L"fpr-helper.vrmanifest", L"LICENSES.txt", L"reader-fails.log", L"connect.log", L"connect.previous.log", L"redux-pc-helper.exe", L"redux-pc-helper.vrmanifest"})
         removeFile(dir + L"\\" + f);
     removeFolder(dir);
-    // this copy runs from %TEMP%: remove it at the next restart
-    MoveFileExW(selfPath().c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
     return true;
 }
 
@@ -581,21 +608,23 @@ int runSetup(HINSTANCE inst, int argc, wchar_t** argv) {
         if (_wcsicmp(argv[k], L"--uninstall") == 0) gS.uninstall = true;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    gS.dir = registeredDir();  // an update goes where the last install went
+    gS.dir = registeredDir();  // an update goes where the last install went, and starts with the choices made then
+    const redux::SetupChoices choices =
+        redux::setupChoices(!gS.dir.empty(), settingsDir() + L"\\pc-helper.ini", shortcutPath());
+    gS.autostart = choices.autostart;
+    gS.shortcut = choices.shortcut;
     if (gS.dir.empty()) gS.dir = defaultInstallDir();
 
     if (gS.uninstall) {
         // Windows runs the installed exe; it can't delete itself, so run a copy from %TEMP%
         const std::wstring self = lower(selfPath());
         if (self.rfind(lower(gS.dir), 0) == 0) {
-            wchar_t tmp[MAX_PATH] = {};
-            GetTempPathW(MAX_PATH, tmp);
-            const std::wstring copy = std::wstring(tmp) + L"frame-perf-redux-uninstall.exe";
+            const std::wstring copy = tempCopyPath(), tmp = copy.substr(0, copy.find_last_of(L'\\') + 1);
             if (CopyFileW(selfPath().c_str(), copy.c_str(), FALSE)) {
                 STARTUPINFOW si{sizeof(si)};
                 PROCESS_INFORMATION pi{};
                 std::wstring cmd = L"\"" + copy + L"\" --uninstall";
-                if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, tmp, &si, &pi)) {
+                if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, tmp.c_str(), &si, &pi)) {
                     CloseHandle(pi.hThread);
                     CloseHandle(pi.hProcess);
                     return 0;
@@ -632,6 +661,7 @@ int runSetup(HINSTANCE inst, int argc, wchar_t** argv) {
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
+    if (gS.uninstall && lower(selfPath()) == lower(tempCopyPath())) redux::removeAfterExit(selfPath());
     CoUninitialize();
     return 0;
 }

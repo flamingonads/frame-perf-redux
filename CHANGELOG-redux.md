@@ -2,6 +2,38 @@
 
 Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay). The original's own history is in [CHANGELOG.md](CHANGELOG.md) (Japanese).
 
+## 1.1.4 (2026-12-28)
+
+Update both the panel and the PC helper: play time and the longer game titles need both.
+
+### New
+
+- **Play time counts from the game's own start,** not from the first time you look at the panel. A streamed game keeps counting while the headset is off or asleep; a game on the Frame leaves the sleep out.
+- **Flat (non-VR) Steam games** on the virtual screen show their title and play time.
+- **Low position for the battery alerts:** On, Low or Off. Low speaks the headset battery from 20 % and the controllers from 10 % (NiMH: only at red).
+
+### Changed
+
+- Long game titles show in full, and a 12-hour clock stays inside its tile.
+- Clock Off now hides the time and gives the title the whole tile.
+- PC temperatures warn at desktop limits (GPU 80 / 87 °C, CPU 85 / 95 °C).
+- Memory amounts no longer turn yellow or red.
+
+### Fixed
+
+- Starting the app at 21 or 22 % no longer skips the 20 % battery warning.
+- Time in standby no longer counts towards a warning's delay, and a short dip can't skip a NiMH segment.
+- A stuck sound player or audio tool can't hold up later alerts or the panel.
+- A profile file that can't be read is never overwritten, and Reset leaves the center marker alone.
+- No old PC numbers after a pause.
+- PC helper:
+  - Latency is back much sooner after a long break from the headset.
+  - Fewer latency dropouts while the game's load changes.
+  - A slow address lookup no longer stalls it.
+  - Updating keeps your SteamVR autostart and shortcut choices, and uninstall removes everything.
+  - The tray icon comes back after Windows Explorer restarts.
+- Lighter on the Frame's CPU while the "no PC helper" notice is on.
+
 ## 1.1.3 (2026-12-19)
 
 ### New

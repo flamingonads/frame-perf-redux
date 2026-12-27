@@ -1,4 +1,9 @@
 #include "reader.h"
+#include "encode_check.h"
+#include "log.h"
+#include <windows.h>
+#undef near  // windows.h takes these two names
+#undef far
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -11,14 +16,15 @@
 namespace fph {
 namespace pc {
 namespace streaming {
-// redux patch: a failed check is retried after 2 s (upstream 10 s), and written to reader-fails.log
+// redux patch: a failed check is retried after 2 s (upstream 10 s), and written to reader-fails.log next to the exe.
+// The encode time check allows 1 ms or 30 % (upstream 1 ms), and frames with a ping below 0 count, see encode_check.h
 namespace {
 constexpr double kRetrySec = 2;
 void reduxFail(const std::string& what) {
-    const char* base = std::getenv("LOCALAPPDATA");
-    if (!base)
-        return;
-    const std::string path = std::string(base) + "\\Programs\\Frame Perf Redux\\reader-fails.log";
+    wchar_t exe[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring path = exe;
+    path = path.substr(0, path.find_last_of(L'\\') + 1) + L"reader-fails.log";
     std::ifstream size(path, std::ios::binary | std::ios::ate);
     const bool full = size && size.tellg() > std::streamoff(1000000);
     size.close();
@@ -861,11 +867,79 @@ bool parseFrame(const uint8_t* b, Frame& f, const FrameLayout& layout) {
     f.ms[7] = f.split ? hold / 1000.0 : 0;
     f.ms[8] = f.split ? display / 1000.0 : 0;
     const int32_t ping = at<int32_t>(b, layout.pingOffset);
-    if (ping < 0 || ping > 500000)
+    if (!redux::pingUsable(ping))
         return false;
     f.ping = ping / 1000.0;
     return true;
 }
+namespace {
+// redux: for connect.log, while no frame can be read
+uint32_t gLastIndexAt = 0;   ///< where the write index was last found
+uint32_t gWindowNewest = 0;  ///< the newest illumination time FrameWindow holds on to
+double gRingLogAt = 0;
+
+/** What the frame ring looks like, every 5 s at most: is the highest id an old one, and why do the newest not count? */
+void logRing(Memory& memory, uint64_t ring, const FrameLayout& layout, const char* where, double now) {
+    if (now < gRingLogAt)
+        return;
+    gRingLogAt = now + 5;
+    const size_t stride = layout.stride;
+    std::vector<uint8_t> all(kFrameSlots * stride);
+    for (size_t done = 0; done < all.size();) {
+        const size_t n = std::min<size_t>(all.size() - done, 0x100000);
+        if (!memory.read(ring + done, all.data() + done, n))
+            return;
+        done += n;
+    }
+    uint32_t top = 0;
+    size_t topSlot = 0, usable = 0;
+    for (size_t j = 0; j < kFrameSlots; ++j) {
+        Frame f;
+        usable += parseFrame(all.data() + j * stride, f, layout) ? 1 : 0;
+        if (const auto id = at<uint32_t>(all.data(), j * stride); id > top) {
+            top = id;
+            topSlot = j;
+        }
+    }
+    uint16_t index = 0;
+    if (!gLastIndexAt || !memory.get(ring + gLastIndexAt, index) || index >= kFrameSlots) {
+        pc::logLine("[ring] %s: highest id %u in slot %zu, usable %zu, index unknown", where, top, topSlot, usable);
+        return;
+    }
+    unsigned good = 0, noStamp = 0, late[7] = {}, ping = 0;
+    uint32_t newestId = 0, newestIllum = 0;
+    for (size_t k = 1; k <= kTailFrames; ++k) {
+        const uint8_t* b = all.data() + ((index - k) & 0xfff) * stride;
+        if (k == 1)
+            newestId = at<uint32_t>(b, 0);
+        Frame f;
+        if (parseFrame(b, f, layout)) {
+            if (!good++)
+                newestIllum = f.illum;
+            continue;
+        }
+        uint32_t t[13] = {at<uint32_t>(b, 0)};
+        for (size_t j = 0; j < layout.stamps.size() && j < 12; ++j)
+            t[j + 1] = at<uint32_t>(b, layout.stamps[j]);
+        if (!t[10] || !t[9] || !t[4] || !t[7]) {
+            ++noStamp;
+            continue;
+        }
+        const unsigned pairs[7][2] = {{1, 2}, {3, 4}, {5, 6}, {6, 7}, {7, 9}, {9, 10}, {1, 10}};
+        bool slow = false;
+        for (unsigned j = 0; j < 7 && !slow; ++j)
+            if (t[pairs[j][1]] - t[pairs[j][0]] > 500000) {
+                ++late[j];
+                slow = true;
+            }
+        ping += slow ? 0 : 1;
+    }
+    pc::logLine("[ring] %s: highest id %u in slot %zu, index %u with id %u, usable %zu; last 144: good %u, unfinished "
+                "%u, over 0.5 s %u/%u/%u/%u/%u/%u/%u, ping %u; newest shown at %u, holding %u",
+                where, top, topSlot, index, newestId, usable, good, noStamp, late[0], late[1], late[2], late[3], late[4],
+                late[5], late[6], ping, newestIllum, gWindowNewest);
+}
+} // namespace
 void FrameWindow::clear() {
     samples_.clear();
     seen_.clear();
@@ -889,6 +963,7 @@ void FrameWindow::add(const std::vector<uint8_t>& tail, double now, const FrameL
             haveNewest_ = true;
         }
     }
+    gWindowNewest = haveNewest_ ? newestIllum_ : 0;
     if (!haveNewest_)
         return;
     for (size_t j = 0; j < kTailFrames; ++j) {
@@ -1225,7 +1300,8 @@ void Reader::tick(double now, MetricStore& out) {
         frames_.clear();
         encodeSamples_.clear();
         enabled2_ = enabled3_ = false;
-        out.setText(kPcStreamL2Note, "no frames", now);
+        // redux: which of the two, for connect.log
+        out.setText(kPcStreamL2Note, values.count("sRXpps") ? "no frames: sRXpps 0" : "no frames: no sRXpps", now);
         out.setText(kPcStreamL3Note, "no frames", now);
         return;
     }
@@ -1286,7 +1362,10 @@ void Reader::tick(double now, MetricStore& out) {
             out.setText(kPcStreamL3Note, "frame validation retry pending", now);
         return;
     }
+    if (indexAt)
+        gLastIndexAt = indexAt;
     if (!indexAt) {
+        logRing(memory_, srv + anchors_.aftmOffset, *layout, "looking for the index", now);
         naRange(out, 1030, 1059, Reason::NoFrames, now);
         frames_.clear();
         enabled3_ = false;
@@ -1295,6 +1374,7 @@ void Reader::tick(double now, MetricStore& out) {
         return;
     }
     if (waiting) {
+        logRing(memory_, srv + anchors_.aftmOffset, *layout, "waiting after a reset", now);
         naRange(out, 1030, 1059, Reason::NoFrames, now);
         frames_.clear();
         enabled3_ = false;
@@ -1324,6 +1404,7 @@ void Reader::tick(double now, MetricStore& out) {
     frames_.add(tail, now, *layout);
     auto window = frames_.recent(now);
     if (window.empty()) {
+        logRing(memory_, srv + anchors_.aftmOffset, *layout, "no recent frame", now);
         // A wrong runtime-found index reads a stale part of the ring: find it again.
         if (!layout->indexOffset)
             foundIndex_ = 0;
@@ -1388,8 +1469,9 @@ void Reader::tick(double now, MetricStore& out) {
         for (const auto& sample : encodeSamples_)
             namedEncode += sample.second;
         valid = valid && values.count("sPingMS") && values.count("dbgEncTimeMS") &&
-                std::abs(average(pings) - values["sPingMS"]) <= 0.5 &&
-                !encodeSamples_.empty() && std::abs(average(stages[1]) - namedEncode / encodeSamples_.size()) <= 1.0;
+                redux::pingAgrees(average(pings), values["sPingMS"]) &&
+                !encodeSamples_.empty() &&
+                redux::encodeAgrees(average(stages[1]), namedEncode / encodeSamples_.size());
         // No HMD display-Hz term: OpenVR's display frequency lags a mid-session refresh change (72 -> 90 Hz on
         // 2026-10-29 kept L3 off for the whole session), so the frame ring is checked against the bandwidth ring only.
         valid = valid && std::abs(static_cast<double>(rate) - window.size()) <= std::max(2.0, rate * 0.1);
@@ -1413,6 +1495,9 @@ void Reader::tick(double now, MetricStore& out) {
         out.setText(kPcStreamL3Note, "frame/bandwidth cross-check", now);
         return;
     }
+    if (!enabled3_)  // redux: for connect.log
+        pc::logLine("[stream] latency reads, ping %.2f ms in the frames, %.2f by SteamVR", average(pings),
+                    values["sPingMS"]);
     enabled3_ = true;
     out.setText(kPcStreamL3Note, "", now);
     out.setF32(kPcStreamFps, rate, now);

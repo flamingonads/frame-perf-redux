@@ -6,16 +6,22 @@
 // It lives in the tray with a window in the panel's look (ui.cpp). "Start with SteamVR" registers a vrmanifest
 // with autolaunch, so SteamVR starts it (with --steamvr: tray only) and it quits when SteamVR does.
 //
-// The stream delay comes from frame-perf-hud's read-only vrserver reader (MIT, finaea), used as is apart from
-// one hook (patched/service.cpp).
+// The stream delay comes from frame-perf-hud's read-only vrserver reader (MIT, finaea), with small changes
+// (patched/service.cpp, patched/reader.cpp).
 //
-// Usage: fpr-helper [--to HOST] [--steamvr]
+// Usage: fpr-helper [--to HOST] [--tray] [--steamvr]
 #include "redux_hook.h"
 #include "service.h"
 #include "stream_metrics.h"
 #include "openvr.h"
 #include "ui.h"
+#include "headset_address.h"
+#include "game_clock.h"
 #include "installer.h"
+#include "log.h"
+#include "cpu_name.h"
+#include "settings.h"
+#include "version.h"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -92,6 +98,8 @@ struct GameSide {
     double fps = NAN, hz = NAN, cpuMaxMs = NAN, gpuMaxMs = NAN, reprojPct = NAN;
     int64_t dropped = -1;
     bool droppedRecent = false;
+    double ranSec = NAN;  // how long the game has been running
+    std::string name;  // the game's title, whole (the streaming reader's copy is cut to 31 bytes)
     bool scene = false;  // a game (scene app) is running; without one the game numbers stay empty
     // Render resolution per eye with SteamVR's % and the game's own % applied; steamvrPct -1 = Auto
     double renderW = NAN, renderH = NAN, steamvrPct = NAN, gamePct = NAN;
@@ -102,6 +110,7 @@ GameSide gGame;
 // Session totals per scene process (like the headset's Overview)
 uint32_t gSessionPid = 0;
 uint64_t gLastDropped = 0;
+redux::GameClock gGameClock;
 uint32_t gLastFrameIndex = 0;
 
 void sampleGame(redux::GetInterface getInterface, double now) {
@@ -122,6 +131,8 @@ void sampleGame(redux::GetInterface getInterface, double now) {
     auto* apps = static_cast<vr::IVRApplications*>(getInterface(vr::IVRApplications_Version, &error));
     const uint32_t scenePid = apps != nullptr ? apps->GetCurrentSceneProcessId() : 0;
     g.scene = scenePid != 0;
+    const double ran = gGameClock.update(scenePid, redux::awakeSec(), redux::processAge);
+    if (g.scene) g.ranSec = ran;
     if (system != nullptr)
         g.hz = system->GetFloatTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_DisplayFrequency_Float);
 
@@ -131,6 +142,14 @@ void sampleGame(redux::GetInterface getInterface, double now) {
         std::lock_guard<std::mutex> lock(gGameMutex);
         gGame = g;
         return;
+    }
+
+    char appKey[vr::k_unMaxApplicationKeyLength] = {};
+    if (apps->GetApplicationKeyByProcessId(scenePid, appKey, sizeof(appKey)) == vr::VRApplicationError_None) {
+        char title[512] = {};
+        vr::EVRApplicationError ae = vr::VRApplicationError_None;
+        apps->GetApplicationPropertyString(appKey, vr::VRApplicationProperty_Name_String, title, sizeof(title), &ae);
+        if (ae == vr::VRApplicationError_None) g.name = title;
     }
 
     // Render resolution: this background process gets SteamVR's size with only its own % applied; the game's
@@ -146,10 +165,8 @@ void sampleGame(redux::GetInterface getInterface, double now) {
             const float scale = settings->GetFloat(vr::k_pch_SteamVR_Section, "supersampleScale", &se);
             g.steamvrPct = manualOk && manual && se == vr::VRSettingsError_None && scale > 0 ? scale * 100.0 : -1.0;
             g.gamePct = 100;
-            char key[vr::k_unMaxApplicationKeyLength] = {};
-            if (apps->GetApplicationKeyByProcessId(scenePid, key, sizeof(key)) == vr::VRApplicationError_None &&
-                key[0] != '\0') {
-                const float pct = settings->GetFloat(key, "resolutionScale", &se);
+            if (appKey[0] != '\0') {
+                const float pct = settings->GetFloat(appKey, "resolutionScale", &se);
                 if (se == vr::VRSettingsError_None && pct > 0) g.gamePct = pct;
             }
             const double axis = std::sqrt(g.gamePct / 100.0);  // SteamVR's % counts pixels
@@ -391,20 +408,7 @@ std::string cpuName() {
     if (RegGetValueA(HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", "ProcessorNameString",
                      RRF_RT_REG_SZ, nullptr, buf, &size) != ERROR_SUCCESS)
         return "";
-    std::string s = buf;
-    while (!s.empty() && s.back() == ' ') s.pop_back();
-    // "13th Gen Intel(R) Core(TM) i5-13600K" -> "i5-13600K"; "AMD Ryzen 7 7800X3D 8-Core Processor" -> "Ryzen 7 7800X3D"
-    if (s.find("Intel") != std::string::npos) {
-        const size_t sp = s.rfind(' ');
-        return sp == std::string::npos ? s : s.substr(sp + 1);
-    }
-    if (s.rfind("AMD ", 0) == 0) s = s.substr(4);
-    const size_t core = s.find(" Core Processor");
-    if (core != std::string::npos) {
-        const size_t sp = s.rfind(' ', core - 1);
-        if (sp != std::string::npos) s = s.substr(0, sp);
-    }
-    return s;
+    return redux::shortCpuName(buf);
 }
 
 bool processRunning(const wchar_t* exe) {
@@ -429,7 +433,7 @@ void addNum(std::string& out, const char* key, double v, int decimals = 1) {
 }
 
 // The helper's version, the same as the release it ships in (the panel compares major.minor)
-constexpr const char* kHelperVersion = "1.1.3";
+constexpr const char* kHelperVersion = FPR_HELPER_VERSION;
 
 // ---------- Update check ----------
 // The latest release's tag, from where github.com/<repo>/releases/latest redirects to (no API, no rate limit),
@@ -517,11 +521,6 @@ std::string narrow(const std::wstring& w) {
 
 // ---------- settings (%APPDATA%\frame-perf-redux\pc-helper.ini) ----------
 
-struct Settings {
-    std::wstring host = L"frame.local";
-    bool autostart = false;
-};
-
 std::wstring settingsPath() {
     PWSTR appData = nullptr;
     std::wstring dir;
@@ -530,22 +529,6 @@ std::wstring settingsPath() {
     dir += L"\\frame-perf-redux";
     CreateDirectoryW(dir.c_str(), nullptr);
     return dir + L"\\pc-helper.ini";
-}
-
-Settings loadSettings() {
-    Settings s;
-    const std::wstring path = settingsPath();
-    wchar_t buf[256] = {};
-    GetPrivateProfileStringW(L"helper", L"host", s.host.c_str(), buf, 256, path.c_str());
-    s.host = buf;
-    s.autostart = GetPrivateProfileIntW(L"helper", L"start_with_steamvr", 0, path.c_str()) != 0;
-    return s;
-}
-
-void saveSettings(const Settings& s) {
-    const std::wstring path = settingsPath();
-    WritePrivateProfileStringW(L"helper", L"host", s.host.c_str(), path.c_str());
-    WritePrivateProfileStringW(L"helper", L"start_with_steamvr", s.autostart ? L"1" : L"0", path.c_str());
 }
 
 // The vrmanifest next to the exe, so SteamVR can list and start the helper
@@ -582,6 +565,25 @@ void writeManifest() {
 
 // ---------- sampler (worker thread) ----------
 
+std::atomic<HWND> gWindow{nullptr};  ///< the helper's window, once it exists
+
+/** @return true while someone can see the numbers in the window */
+bool windowOpen() {
+    const HWND w = gWindow;
+    return w != nullptr && IsWindowVisible(w) && !IsIconic(w);
+}
+
+/** @return the host's IPv4 address in network order, 0 if it can't be found. Can take seconds. */
+uint32_t lookUpHost(const std::wstring& host) {
+    addrinfo hints{}, *res = nullptr;
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(narrow(host).c_str(), nullptr, &hints, &res) != 0 || !res) return 0;
+    const uint32_t address = reinterpret_cast<sockaddr_in*>(res->ai_addr)->sin_addr.s_addr;
+    freeaddrinfo(res);
+    return address;
+}
+
 struct Shared {
     std::mutex m;
     Snapshot snap;
@@ -603,15 +605,18 @@ void samplerLoop() {
     Nvml nvml;
     GpuEngineLoad gpuEngines;
     const std::string cpuModel = cpuName();
-    sockaddr_in dest{};
-    std::wstring resolvedHost;
-    double resolvedAt = -1e9, lastSend = 0, streamSeen = -1e9;
+    redux::HeadsetAddress headset(lookUpHost);
+    bool wasReading = false;
+    double lastSend = 0, streamSeen = -1e9;
+    std::string lastState;
     constexpr double kStreamHoldSec = 30;
 
     while (!gStop) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         const double now = nowSec();
         if (now - lastSend < 0.5) continue;
+        if (lastSend > 0 && now - lastSend > 2)
+            fph::pc::logLine("[send] the last round took %.1f s", now - lastSend);
         lastSend = now;
 
         std::wstring host;
@@ -637,15 +642,21 @@ void samplerLoop() {
         bool linkUp = false;
         for (uint16_t id : {kPcStreamLink0Ping, kPcStreamLink1Ping, kPcStreamLink2Ping, kPcStreamLink3Ping})
             linkUp = linkUp || std::isfinite(sv(id));
-        // The reader's 10 s cross-checks can drop latency and link pings together for 10-20 s while the stream is
+        // The reader's cross-checks can drop latency and link pings together for a while although the stream is
         // fine, so hold on for a while after the last good reading before calling the stream over.
         if (streamOn || (vrUp && linkUp)) streamSeen = now;
         const bool sendOn = vrUp && now - streamSeen < kStreamHoldSec;
 
         Snapshot s;
-        s.cpu = cpu.read();
-        s.cpuTemp = readHwinfoCpuTemp();
-        if (nvml.open()) {
+        // The PC's sensors: only while the numbers are sent or the window shows them
+        const bool reading = sendOn || windowOpen();
+        if (reading) {
+            // Loads are averages since the last reading: after a pause the first one would cover the whole pause
+            s.cpu = cpu.read();
+            if (!wasReading) s.cpu = NAN;
+            s.cpuTemp = readHwinfoCpuTemp();
+        }
+        if (reading && nvml.open()) {
             unsigned u[2] = {}, t = 0;
             unsigned long long m[3] = {};
             if (nvml.util(nvml.dev, u) == 0) s.gpu = u[0];
@@ -657,17 +668,20 @@ void samplerLoop() {
             }
         }
         // No NVIDIA card (or NVML gave no load): Windows' GPU counters work on any card
-        if (!std::isfinite(s.gpu)) s.gpu = gpuEngines.read();
+        if (reading && !std::isfinite(s.gpu)) {
+            s.gpu = gpuEngines.read();
+            if (!wasReading) s.gpu = NAN;
+        }
+        wasReading = reading;
         MEMORYSTATUSEX ms{};
         ms.dwLength = sizeof(ms);
-        if (GlobalMemoryStatusEx(&ms)) {
+        if (reading && GlobalMemoryStatusEx(&ms)) {
             s.ram = (ms.ullTotalPhys - ms.ullAvailPhys) / 1073741824.0;
             s.ramTotal = std::round(ms.ullTotalPhys / 1073741824.0);
         }
         if (vrUp && game.scene) {
             s.fps = game.fps;
-            if (const auto* scene = streamStore.get(kPcStreamSceneName); scene && scene->ok && scene->text != "SteamVR")
-                s.game = widen(scene->text);
+            if (game.name != "SteamVR") s.game = widen(game.name);
         }
         s.hz = game.hz;
         if (streamOn) {
@@ -680,19 +694,11 @@ void samplerLoop() {
         }
 
         // Find the headset now and then (its address can change), and at once when the name changes
-        if (sendOn && (now - resolvedAt > 30 || host != resolvedHost)) {
-            resolvedAt = now;
-            resolvedHost = host;
-            dest = {};
-            addrinfo hints{}, *res = nullptr;
-            hints.ai_family = AF_INET;
-            hints.ai_socktype = SOCK_DGRAM;
-            if (getaddrinfo(narrow(host).c_str(), nullptr, &hints, &res) == 0 && res) {
-                dest = *reinterpret_cast<sockaddr_in*>(res->ai_addr);
-                dest.sin_port = htons(kPort);
-                freeaddrinfo(res);
-            }
-        }
+        if (sendOn) headset.update(host, now);
+        sockaddr_in dest{};
+        dest.sin_family = AF_INET;
+        dest.sin_port = htons(kPort);
+        dest.sin_addr.s_addr = headset.address();
         if (dest.sin_addr.s_addr != 0) {
             char ip[32] = {};
             inet_ntop(AF_INET, &dest.sin_addr, ip, sizeof(ip));
@@ -700,8 +706,20 @@ void samplerLoop() {
         }
         s.status = !steamvr ? Snapshot::Status::NoSteamVR
                    : !sendOn ? Snapshot::Status::NoStream
-                   : dest.sin_addr.s_addr == 0 ? Snapshot::Status::NoHeadset
-                                               : Snapshot::Status::Streaming;
+                   : dest.sin_addr.s_addr != 0 ? Snapshot::Status::Streaming
+                   : headset.failed() ? Snapshot::Status::NoHeadset
+                                      : Snapshot::Status::NoStream;  // still looking for it
+
+        // connect.log: every change in what decides whether the numbers are sent
+        char state[200];
+        std::snprintf(state, sizeof(state),
+                      "SteamVR %d, OpenVR %d (sample %s), game %d, latency %d, links %d, sending %d, address %s",
+                      steamvr, game.connected, now - game.at < 3.0 ? "fresh" : "old", game.scene, streamOn, linkUp,
+                      sendOn, !s.ip.empty() ? narrow(s.ip).c_str() : headset.failed() ? "not found" : "none yet");
+        if (lastState != state) {
+            lastState = state;
+            fph::pc::logLine("[send] %s", state);
+        }
 
         if (s.status == Snapshot::Status::Streaming) {
             std::string p = "{\"redux_pc\":1";
@@ -727,6 +745,7 @@ void samplerLoop() {
             addNum(p, "render_h", game.renderH, 0);
             addNum(p, "vr_pct", game.steamvrPct, 0);
             addNum(p, "game_pct", game.gamePct, 0);
+            addNum(p, "game_sec", game.ranSec, 0);
             if (game.dropped >= 0) {
                 addNum(p, "dropped", static_cast<double>(game.dropped), 0);
                 addNum(p, "dropped_recent", game.droppedRecent ? 1 : 0, 0);
@@ -779,13 +798,20 @@ std::wstring helperVersion() {
 }
 constexpr UINT kTimer = 1, kHostEdit = 100;
 View gView;
-Settings gSettings;
+redux::Settings gSettings;
 HWND gEdit = nullptr;
 HFONT gEditFont = nullptr;
 HBRUSH gEditBrush = nullptr;
 NOTIFYICONDATAW gTray{};
+bool gTrayShown = false;
+UINT gTaskbarCreated = 0;  ///< what Windows sends when the taskbar is new (Explorer started again)
 bool gLaunchedBySteamVR = false;
 double gStartedAt = 0;
+
+/** Puts the icon in the tray. The taskbar can be missing or busy (sign-in, Explorer restarting): the timer tries again. */
+void showTrayIcon() {
+    gTrayShown = Shell_NotifyIconW(NIM_ADD, &gTray) || Shell_NotifyIconW(NIM_MODIFY, &gTray);  // already there: fine
+}
 
 float dipScale(HWND hwnd) { return static_cast<float>(GetDpiForWindow(hwnd)) / 96.0f; }
 
@@ -811,9 +837,9 @@ void endHostEdit(HWND hwnd, bool keep) {
         std::wstring h = buf;
         while (!h.empty() && h.back() == L' ') h.pop_back();
         while (!h.empty() && h.front() == L' ') h.erase(h.begin());
-        if (!h.empty()) {
-            gSettings.host = h;
-            saveSettings(gSettings);
+        if (!h.empty() && h != gSettings.target()) {
+            gSettings.setHost(h);
+            redux::saveSettings(gSettings, settingsPath());
             std::lock_guard<std::mutex> lock(gShared.m);
             gShared.host = h;
         }
@@ -842,7 +868,7 @@ void beginHostEdit(HWND hwnd) {
                             CLEARTYPE_QUALITY, 0, L"Segoe UI");
     const int h = static_cast<int>(22 * k);
     const int top = static_cast<int>((r.top + r.bottom) / 2 * k) - h / 2;
-    gEdit = CreateWindowExW(0, L"EDIT", gSettings.host.c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_RIGHT,
+    gEdit = CreateWindowExW(0, L"EDIT", gSettings.target().c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_RIGHT,
                             static_cast<int>((r.left + 8) * k), top, static_cast<int>((r.right - r.left - 16) * k), h,
                             hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kHostEdit)), GetModuleHandleW(nullptr),
                             nullptr);
@@ -856,7 +882,7 @@ void beginHostEdit(HWND hwnd) {
 void setAutostart(HWND hwnd, bool on) {
     if (gSettings.autostart == on) return;
     gSettings.autostart = on;
-    saveSettings(gSettings);
+    redux::saveSettings(gSettings, settingsPath());
     gAutostartPending = true;
     gAutostartApply = on ? 1 : 0;
     InvalidateRect(hwnd, nullptr, FALSE);
@@ -865,12 +891,17 @@ void setAutostart(HWND hwnd, bool on) {
 bool inside(const D2D1_RECT_F& r, float x, float y) { return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; }
 
 LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == gTaskbarCreated && msg != 0) {
+        showTrayIcon();
+        return 0;
+    }
     switch (msg) {
         case WM_CREATE:
             gView.init(hwnd);
             SetTimer(hwnd, kTimer, 500, nullptr);
             return 0;
         case WM_TIMER: {
+            if (!gTrayShown && gTray.hWnd != nullptr) showTrayIcon();
             if (gLaunchedBySteamVR) {
                 // Started by SteamVR: quit when it does (or if it never shows up)
                 std::lock_guard<std::mutex> lock(gShared.m);
@@ -894,7 +925,7 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 cpuMs = gShared.cpuMs;
                 gpuMs = gShared.gpuMs;
             }
-            gView.paint(s, lat, cpuMs, gpuMs, nowSec(), gSettings.host, gSettings.autostart, gAutostartPending,
+            gView.paint(s, lat, cpuMs, gpuMs, nowSec(), gSettings.target(), gSettings.autostart, gAutostartPending,
                         gEdit != nullptr, updateVersion(), helperVersion());
             EndPaint(hwnd, &ps);
             return 0;
@@ -1010,9 +1041,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     gStartedAt = nowSec();
-    gSettings = loadSettings();
-    if (!hostOverride.empty()) gSettings.host = hostOverride;
-    gShared.host = gSettings.host;
+    {
+        // What the connection waits on, one line per change, next to the exe. The run before is kept too
+        wchar_t exe[MAX_PATH] = {};
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        const std::wstring path = exe;
+        const std::wstring dir = path.substr(0, path.find_last_of(L'\\') + 1);
+        MoveFileExW((dir + L"connect.log").c_str(), (dir + L"connect.previous.log").c_str(), MOVEFILE_REPLACE_EXISTING);
+        fph::pc::openLog(narrow(dir + L"connect.log"));
+    }
+    gSettings = redux::loadSettings(settingsPath());
+    gSettings.hostOnce = hostOverride;
+    gShared.host = gSettings.target();
     writeManifest();
     // Bring SteamVR's autolaunch in line with the setting once it runs (also re-registers the manifest's path)
     gAutostartApply = gSettings.autostart ? 1 : 0;
@@ -1045,8 +1085,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     gTray.uCallbackMessage = WM_TRAY;
     gTray.hIcon = smallIcon;
     wcscpy_s(gTray.szTip, L"Frame Perf Redux PC helper");
-    Shell_NotifyIconW(NIM_ADD, &gTray);
+    gTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    showTrayIcon();
 
+    gWindow = hwnd;
     std::thread sampler(samplerLoop);
     // Update check: at start and once a day, on its own thread so a slow network never holds up the window.
     // Detached: it only sleeps or waits on GitHub, and the process ends without it.

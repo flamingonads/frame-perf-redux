@@ -1,26 +1,17 @@
 // frame-perf-redux PC helper: the window's drawing (Direct2D + DirectWrite), in the headset panel's look.
 #pragma once
 
+#include "series.h"
+
 #include <windows.h>
 #include <d2d1.h>
 #include <dwrite.h>
 
 #include <cmath>
 #include <cstdint>
-#include <deque>
 #include <map>
 #include <string>
 #include <utility>
-
-/** Timed values for a 60 s graph. */
-struct Series {
-    std::deque<std::pair<double, double>> pts;
-    void push(double t, double v, double keep = 60.0) {
-        pts.emplace_back(t, v);
-        while (!pts.empty() && pts.front().first < t - keep) pts.pop_front();
-    }
-    double last() const { return pts.empty() ? NAN : pts.back().second; }
-};
 
 /** Everything the window shows, filled by the sampler twice a second. */
 struct Snapshot {
