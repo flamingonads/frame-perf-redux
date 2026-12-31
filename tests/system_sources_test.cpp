@@ -277,7 +277,7 @@ void testUnplugged() {
         // discover(): the "unused" channel is skipped, the rest (vph + 10 rails) are found
         const std::string described = rig.sensors.describe();
         CHECK(described.find("unused") == std::string::npos);
-        CHECK(described.find("消費電力: 11 ch") != std::string::npos);
+        CHECK(described.find("Power: 11 ch") != std::string::npos);
 
         CHECK(rig.sched.runDue(10.0) > 0);
 

@@ -1,5 +1,4 @@
-// UI strings for the widgets, in Japanese and English. Drawing code never contains UI text; it looks it up here.
-// The words the fixed panel had (headset/i18n.cpp before the widget grid) keep their Japanese.
+// UI strings for the widgets, in one place. Drawing code never contains UI text; it looks it up here.
 #pragma once
 
 #include "reason.h"
@@ -8,11 +7,7 @@
 
 namespace frame_perf_overlay {
 
-/** The widgets' language (the headset maps its Language setting onto this). */
-enum class WidgetLanguage { Ja, En };
-
 struct WidgetText {
-    WidgetLanguage language;
     const char* naPrefix;  ///< before a reason: "N/A: "
     // Titles
     const char* frame;
@@ -104,26 +99,14 @@ struct WidgetText {
     const char* hideRulesError;  ///< CPU / RAM items with Hide system: hide_rules.json didn't load
 };
 
-/**
- * @param language the language
- * @return its strings (static)
- */
-const WidgetText& widgetText(WidgetLanguage language);
-
-/**
- * Why a reading is missing, in the strings' language (English is reasonText).
- * @param t the strings
- * @param reason the code
- * @return static text
- */
-const char* reasonLabel(const WidgetText& t, Reason reason);
+/** @return the widgets' strings (static) */
+const WidgetText& widgetText();
 
 /**
  * The throttle badge: SteamVR is holding the app to 1/(throttled + 1) of the refresh rate.
- * @param t the strings
  * @param hz refresh rate
  * @param throttled throttle steps (1 or more)
  */
-std::string throttleBadgeText(const WidgetText& t, double hz, int throttled);
+std::string throttleBadgeText(double hz, int throttled);
 
 }  // namespace frame_perf_overlay

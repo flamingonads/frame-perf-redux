@@ -1,5 +1,6 @@
 // headset config + layout: missing / broken config.json, a broken "layout" key, and the atomic save under kill -9.
 // POSIX only (fork, SIGKILL). Works in a temp dir; never touches ~/.config.
+#include "layout_edit.h"
 #include "atomic_file.h"
 #include "config.h"
 #include "json.h"
@@ -100,6 +101,8 @@ void testLoad() {
     // save + load round trip keeps the layout
     Config saved;
     saved.layout = layoutFor(7);
+    CHECK(saved.toolsStay);  // unless told otherwise
+    saved.toolsStay = false;
     CHECK(saveConfig(tempDir + "/sub/dir/roundtrip.json", saved, error));
     Config loaded;
     warnings.clear();
@@ -107,6 +110,7 @@ void testLoad() {
     CHECK(loaded.layoutInFile);
     CHECK(loaded.layout.version == 7);
     CHECK(loaded.layout.sameWidgets(saved.layout));
+    CHECK(!loaded.toolsStay);
 }
 
 // Atomic save under kill -9
@@ -339,16 +343,15 @@ const char* const kOldConfig = R"({
 }
 )";
 
-const char* const kOldKeys[] = {"visible",    "update_check",       "language",      "attachment",
+const char* const kOldKeys[] = {"visible",    "update_check",       "attachment",
                                 "position",   "rotation",           "left_wrist",    "right_wrist",
-                                "wrist_fade", "wrist_fade_end_deg", "clock_format",  "width_m",
+                                "wrist_fade", "wrist_fade_start_deg", "wrist_fade_end_deg", "clock_format",  "width_m",
                                 "alpha",      "update_interval_ms", "graph_seconds", "font",
                                 "font_bold",  "thresholds"};
 
 /** Every value of kOldConfig, as the loader must have read it. */
 void checkOldValues(const Config& c) {
     CHECK(!c.visible && !c.updateCheck);
-    CHECK(c.language == Language::Ja);
     CHECK(c.attachment == Attachment::LeftWrist);
     CHECK(c.posX == 0.12 && c.posY == -0.3 && c.posZ == -0.65);
     CHECK(c.yawDeg == 12.5 && c.pitchDeg == -7.5 && c.rollDeg == 3);
@@ -463,7 +466,6 @@ std::string readAll(const std::string& path) {
 /** contrib/config.example.json ships as "every key at its default": exactly what the app writes for a new config. */
 void testExampleIsTheDefaults(const std::string& example) {
     Config defaults;
-    defaults.language = Language::En;
     std::string error;
     const std::string path = tempDir + "/example.json";
     CHECK(saveConfig(path, defaults, error));
@@ -476,6 +478,7 @@ void testExampleIsTheDefaults(const std::string& example) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    frame_perf_overlay::allowAllWidgets(true);  // the engine is tested with every widget
     char pattern[] = "/tmp/frame-perf-overlay-config-tests/cfg-XXXXXX";
     makeDirectories("/tmp/frame-perf-overlay-config-tests");
     const char* dir = mkdtemp(pattern);

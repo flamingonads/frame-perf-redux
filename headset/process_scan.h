@@ -34,7 +34,7 @@ bool parseProcStat(const char* text, size_t length, ProcStat& out);
  * @param comm /proc/[pid]/stat's comm
  * @param exe basename of /proc/[pid]/exe ("" if unreadable)
  */
-std::string processDisplayName(const std::string& comm, const std::string& exe);
+std::string processDisplayName(const std::string& comm, const std::string& exe, const std::string& argv0 = {});
 
 /** One list row: a process, or with "sum same name" every process of that name. */
 struct ProcessRow {
@@ -127,6 +127,7 @@ private:
 
     /** @return the exe basename of this process, from the cache or one readlink */
     const std::string& exeName(int pid, uint64_t starttime, const std::string& comm);
+    std::string firstArgument(int pid) const;
 
     // Per process, whether the rules hide it. The cgroup is read once per process (pid + starttime);
     // the verdict is redone only when the rules change

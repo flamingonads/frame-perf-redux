@@ -6,10 +6,7 @@ constexpr double kPcTitleH = 28;
 constexpr double kPcMemH = 24;
 constexpr int kPcStatsH =
     static_cast<int>(kPad + kPcTitleH + kOvStripH + kTileGap + kOvStripH + kTileGap + kPcMemH + kPad);
-constexpr double kStGraphH = 38;  // same as one lane of the Overview's CPU and GPU strips
-constexpr double kStBarH = 22;
-constexpr double kStTopH = kStGraphH + 6 + kStBarH;  // graph, then the bar under it, beside the numbers
-constexpr int kStreamingH = static_cast<int>(kPad + kStTopH + kPad + 6);  // graph and bar beside the title
+constexpr int kStreamingH = 70;  // one unit: graph and bar beside the title
 
 bool pcActive(const WidgetContext& ctx) { return pcStreaming(ctx); }
 // The latency can drop out for a while although the stream is fine (SteamVR's numbers fail a check on the PC).
@@ -17,7 +14,14 @@ bool pcActive(const WidgetContext& ctx) { return pcStreaming(ctx); }
 constexpr double kStreamGapHoldSec = 60;
 double gStreamSeenAt = -1e9;
 
+/** The PC sends these two only while a game runs there (helpers up to 1.1.3 just the first) */
+bool pcGameRuns(const WidgetContext& ctx) { return ok(ctx, kPcFps) || ok(ctx, kPcGameSeconds); }
+
 bool streamActive(const WidgetContext& ctx) {
+    if (!pcGameRuns(ctx)) {  // connected to the PC with nothing running: the stream's figures say nothing
+        gStreamSeenAt = -1e9;
+        return false;
+    }
     if (ok(ctx, kStreamTotalMs)) {
         gStreamSeenAt = ctx.now;
         return true;
@@ -69,10 +73,10 @@ void drawPcStats(const Pen& pen, double x, double y, const WidgetContext& ctx, c
     const double budget = std::isnan(hz) || hz <= 0 ? 0.0 : 1000.0 / hz;
     const double cpu = f(ctx, kPcCpuPct), cpuT = f(ctx, kPcCpuTempC);
     const double gpu = f(ctx, kPcGpuPct), gpuT = f(ctx, kPcGpuTempC);
-    drawLoadStrip(pen, tx, ty, innerW, "CPU", kAccent, cpu, levelOf(cpu, th.cpuWarnPct, th.cpuCritPct), cpuT,
+    drawLoadStrip(pen, tx, ty, innerW, "CPU", cpuColor(), cpu, levelOf(cpu, th.cpuWarnPct, th.cpuCritPct), cpuT,
                   levelOf(cpuT, kPcCpuTempWarnC, kPcCpuTempCritC), h.c, budget, ctx);
     ty += kOvStripH + kTileGap;
-    drawLoadStrip(pen, tx, ty, innerW, "GPU", kGpu, gpu, levelOf(gpu, th.gpuWarnPct, th.gpuCritPct), gpuT,
+    drawLoadStrip(pen, tx, ty, innerW, "GPU", gpuColor(), gpu, levelOf(gpu, th.gpuWarnPct, th.gpuCritPct), gpuT,
                   levelOf(gpuT, kPcGpuTempWarnC, kPcGpuTempCritC), h.d, budget, ctx);
     ty += kOvStripH + kTileGap;
 
@@ -125,89 +129,67 @@ void iconWifi(const Pen& pen, double x, double cy, Color c) {
 }
 
 void drawStreaming(const Pen& pen, double x, double y, const WidgetContext& ctx, const WidgetHistory& h) {
-    const double innerW = kCardW - 2 * kPad, tx = x + kPad;
-    double ty = y + kPad;
-    reduxTitle(pen, x, y, "Streaming");
-
-    // "56 ms latency" under the title, level with the bar, same size as the Overview's CPU and GPU lanes.
+    slimRect(pen, x, y, kPanelW, kUnitH, kRadius, kPanelCard);
+    pen.text(x + kL, y + 26.7, "Streaming", 15, kTextMuted, true);
     const std::string total = ok(ctx, kStreamTotalMs) ? num(f(ctx, kStreamTotalMs), 0) : "--";
-    const double numEnd = x + kEdge + pen.measure(total, 25, true);
-    const double b1 = ty + kStGraphH + 6 + kStBarH / 2 + 9 - 12;
-    pen.text(numEnd, b1, total, 25, kText, true, true);
-    pen.text(numEnd + 4, b1, "ms latency", 14, kTextMuted);
-    // The bitrate under it, smaller: Steam's own figure and unit (Mibit/s), so it matches Steam's overlay
-    const std::string rate = ok(ctx, kStreamMbps) ? num(f(ctx, kStreamMbps), 0) : "--";
-    const double rateEnd = x + kEdge + pen.measure(rate, 15, true);
-    pen.text(rateEnd, b1 + 21, rate, 15, kText, true, true);
-    pen.text(rateEnd + 4, b1 + 21, "Mibit/s", 13, kTextMuted);
+    const double nw = pen.text(x + kL, y + 54.2, total, 24, kText, true);
+    pen.text(x + kL + nw + 4, y + 54.2, "ms latency", 12, kTextMuted);
 
-    // Graph and bar line up with the Overview strips' graphs (146 px in, 10 px short of the edge)
-    const double gx = tx + 146, gw = innerW - 146 - 10, gy = ty, gh = kStGraphH;
-    pen.color(kBg);
-    pen.roundedRect(gx, gy, gw, gh, 6);
-    cairo_fill(pen.cr);
+    // The latency graph over the bar, both from the graphs' left edge to the card's right edge
+    const double gx = x + kGx, gw = kR - kGx, gy = y + 2, gh = 41;
+    slimRect(pen, gx, gy, gw, gh, kBarR, kBg);
     GraphArea area {gx, gy, gw, gh, 0.0, 120.0, ctx.now, static_cast<double>(std::max(1, ctx.graphSeconds))};
-    const Color lc = hexColor(0xa371f7);
+    const Color lc = latencyColor();
     drawSeriesFill(pen, area, h.a, lc, kGpuFillAlpha);
     drawLevelSeries(pen, area, h.a, lc, 1e9, 1e9);
-    ty += kStGraphH + 6;
 
     // Where the time goes, in three parts: the PC (game + encode), the link (send + network),
-    // the Frame (decode + waiting for its screen). Icon and ms inside each part.
+    // the Frame (decode + waiting for its screen). Symbol and ms inside each part.
+    const double by = y + 48, bh = 18;
     const auto val = [&](uint16_t id) { const double v = f(ctx, id); return std::isnan(v) || v < 0 ? 0.0 : v; };
     struct Part {
         double ms;
         Color color;
         int icon;  // 0 PC, 1 Wi-Fi, 2 headset
-    } parts[] = {{val(kStreamGameMs) + val(kStreamEncodeMs), kAccent, 0},
-                 {val(kStreamSendMs) + val(kStreamNetworkMs), kGpu, 1},
-                 {val(kStreamDecodeMs) + val(kStreamWaitMs), hexColor(0x39c5bb), 2}};
+    } parts[] = {{val(kStreamGameMs) + val(kStreamEncodeMs), cpuColor(), 0},
+                 {val(kStreamSendMs) + val(kStreamNetworkMs), gpuColor(), 1},
+                 {val(kStreamDecodeMs) + val(kStreamWaitMs), frameColor(), 2}};
     double sum = 0;
     for (const Part& p : parts) sum += p.ms;
+    slimRect(pen, gx, by, gw, bh, kBarR, kBg);
     if (sum <= 0 || !ok(ctx, kStreamTotalMs)) {
-        pen.color(kBg);
-        pen.roundedRect(gx, ty, gw, kStBarH, 6);
-        cairo_fill(pen.cr);
         const char* none = "no latency reading";
-        pen.text(gx + (gw - pen.measure(none, 13)) / 2, ty + kStBarH / 2 + 4.5, none, 13, kTextMuted);
+        pen.text(gx + (gw - pen.measure(none, 12)) / 2, by + 13.5, none, 12, kTextMuted);
         return;
     }
+    const auto iconW = [](int icon) { return icon == 1 ? 15.0 : 20.0; };
     const double gap = 2, avail = gw - 2 * gap;
-    double widths[3], minW[3], extra = 0;
+    double widths[3], extra = 0;
     for (int k = 0; k < 3; ++k) {
-        const double iconW = parts[k].icon == 1 ? 14 : 22;
-        minW[k] = 7 + iconW + 5 + pen.measure(num(parts[k].ms, 0), 13, true) + 8;
+        const double minW = 7 + iconW(parts[k].icon) + 6 + pen.measure(num(parts[k].ms, 0), 12, true) + 8;
         widths[k] = avail * parts[k].ms / sum;
-        if (widths[k] < minW[k]) {
-            extra += minW[k] - widths[k];
-            widths[k] = minW[k];
+        if (widths[k] < minW) {
+            extra += minW - widths[k];
+            widths[k] = minW;
         }
     }
     int widest = 0;
     for (int k = 1; k < 3; ++k)
         if (widths[k] > widths[widest]) widest = k;
     widths[widest] -= extra;  // the room the small parts needed comes from the biggest
+    cairo_save(pen.cr);
+    cairo_new_path(pen.cr);
+    pen.roundedRect(gx, by, gw, bh, kBarR);
+    cairo_clip(pen.cr);
     double bx = gx;
     for (int k = 0; k < 3; ++k) {
-        pen.color(parts[k].color);
-        const double rl = k == 0 ? 6 : 0, rr = k == 2 ? 6 : 0;
-        if (rl > 0 || rr > 0) {
-            pen.roundedRect(bx, ty, widths[k], kStBarH, 6);
-            cairo_fill(pen.cr);
-            // square off the inner side
-            cairo_rectangle(pen.cr, k == 0 ? bx + widths[k] - 6 : bx, ty, 6, kStBarH);
-            cairo_fill(pen.cr);
-        } else {
-            cairo_rectangle(pen.cr, bx, ty, widths[k], kStBarH);
-            cairo_fill(pen.cr);
-        }
-        double ix = bx + 7;
-        const double cy = ty + kStBarH / 2;
-        if (parts[k].icon == 0) iconPc(pen, ix, cy, kBg);
-        else if (parts[k].icon == 1) iconWifi(pen, ix, cy, kBg);
-        else iconHeadset(pen, ix, cy, kBg);
-        ix += (parts[k].icon == 1 ? 14 : 22) + 5;
-        pen.text(ix, cy + 4.5, num(parts[k].ms, 0), 13, kBg, true);
+        slimRect(pen, bx, by, widths[k], bh, 0, parts[k].color);
+        const double ix = bx + 7, cy = by + bh / 2;
+        if (parts[k].icon == 0) scaled(pen, ix, cy, 0.9, [&] { iconPc(pen, 0, 0, kBg); });
+        else if (parts[k].icon == 1) iconWifi(pen, ix, cy - 0.5, kBg);
+        else scaled(pen, ix - 1, cy, 0.9, [&] { iconHeadset(pen, 0, 0, kBg); });
+        pen.text(ix + iconW(parts[k].icon) + 6, by + 14, num(parts[k].ms, 0), 12, kBg, true);
         bx += widths[k] + gap;
     }
+    cairo_restore(pen.cr);
 }

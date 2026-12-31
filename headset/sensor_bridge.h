@@ -45,6 +45,15 @@ public:
     void setHideRules(HideRules* rules) { processes_.setHideRules(rules); }
     /** The system slept for `seconds` and woke just now: games on the headset stood still. */
     void noteSleep(double now, double seconds) { sleepLog_.add(now, seconds); }
+    std::vector<PcFrame> takePcFrames() { return pcLink_.takeFrames(); }
+    const PcTop& pcTop() const { return pcLink_.top(); }
+    /** The microphone's level on the PC. Read between the usual rounds too, so its picture moves evenly */
+    PcMic pcMic(double now) {
+        if (now - micAsked_ >= 1) micAsked_ = now, pcLink_.askForMic();
+        pcLink_.poll(store_, now);
+        return pcLink_.takeMic();
+    }
+    bool pcSendsFrames() const { return pcLink_.sendsFrames(); }
     void setPcHelperWarning(bool on) { pcLink_.setMissingWarning(on); }
     /** @return the process lists of the last scan, for WidgetContext::processes */
     const frame_perf_overlay::ProcessListsView& processLists() const { return processView_; }
@@ -72,5 +81,6 @@ private:
     void readControllers(double now);
     void readProcesses(double now, bool resumed);
     PcLink pcLink_;
+    double micAsked_ = -1e9;
     AudioDevicesReader audio_;
 };

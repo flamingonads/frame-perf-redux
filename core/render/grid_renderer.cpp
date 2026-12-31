@@ -16,6 +16,7 @@ constexpr int kPanelPadY = 8;  ///< above the first card and below the last
 constexpr int kCardInsetX = 8;  ///< card inside its column (the fixed panel's kCardInsetX)
 constexpr int kCardGap = 12;   ///< between cards (their shadows reach ~5 px)
 constexpr int kEmptyHeight = 48;
+constexpr int kHalfGap = 8;    ///< between two half-width cards
 
 void setFontOptions(cairo_t* cr) {
     // VR pixels have no fixed subpixel order, so no subpixel AA (the fixed panel's settings)
@@ -28,34 +29,49 @@ void setFontOptions(cairo_t* cr) {
 
 }  // namespace
 
-GridGeometry layoutGrid(const Layout& layout, const WidgetContext* ctx) {
+GridGeometry layoutGrid(const Layout& layout, const WidgetContext* ctx, bool slim) {
     GridGeometry g;
+    const int padY = slim ? 3 : kPanelPadY, insetX = slim ? 3 : kCardInsetX, gapY = slim ? 3 : kCardGap;
+    const int halfGap = slim ? 3 : kHalfGap;
     int shown = 0;  // columns with at least one visible card; an empty one takes no width
     int tallest = 0;
     for (size_t c = 0; c < layout.columns.size(); ++c) {
-        int y = kPanelPadY;
+        int y = padY;
         bool first = true;
+        int beside = -1;  // the slot of a half-width card that still has room next to it
         for (const WidgetInstance& w : layout.columns[c].widgets) {
             const int h = widgetHeight(w, ctx);
             if (h <= 0) continue;
-            if (!first) y += kCardGap;
+            const int half = (kColumnWidth - 2 * insetX - halfGap) / 2;
+            if (isHalfWidth(w.type) && beside >= 0) {
+                WidgetSlot slot = g.slots[static_cast<size_t>(beside)];
+                slot.widget = w;
+                slot.x += half + halfGap;
+                slot.h = h;
+                y = std::max(y, slot.y + h);
+                g.slots.push_back(slot);
+                beside = -1;
+                continue;
+            }
+            if (!first) y += gapY;
             first = false;
             WidgetSlot slot;
             slot.widget = w;
             slot.column = static_cast<int>(c);
-            slot.x = shown * kColumnWidth + kCardInsetX;
+            slot.x = shown * kColumnWidth + insetX;
             slot.y = y;
-            slot.w = kColumnWidth - 2 * kCardInsetX;
+            slot.w = isHalfWidth(w.type) ? half : kColumnWidth - 2 * insetX;
             slot.h = h;
+            beside = isHalfWidth(w.type) ? static_cast<int>(g.slots.size()) : -1;
             g.slots.push_back(slot);
             y += h;
         }
         if (!first) ++shown;
-        tallest = std::max(tallest, y - kPanelPadY);
+        tallest = std::max(tallest, y - padY);
     }
     g.columns = std::max(1, shown);
     g.width = g.columns * kColumnWidth;
-    g.height = tallest > 0 ? tallest + 2 * kPanelPadY : kEmptyHeight;
+    g.height = tallest > 0 ? tallest + 2 * padY : kEmptyHeight;
     g.scale = std::min({1.0, static_cast<double>(kMaxTextureSide) / g.width,
                         static_cast<double>(kMaxTextureSide) / g.height});
     g.textureWidth = std::min(kMaxTextureSide, static_cast<int>(std::ceil(g.width * g.scale - 1e-9)));
@@ -87,7 +103,7 @@ bool GridRenderer::setLayout(const Layout& layout) {
         layout_.version = layout.version;
         return false;
     }
-    const GridGeometry next = layoutGrid(layout);
+    const GridGeometry next = layoutGrid(layout, nullptr, slim_);
     layout_ = layout;
     haveLayout_ = true;
     applyGeometry(next);
@@ -96,7 +112,7 @@ bool GridRenderer::setLayout(const Layout& layout) {
 
 bool GridRenderer::updateGeometry(const WidgetContext& ctx) {
     if (!haveLayout_) setLayout(defaultLayout());
-    const auto next = layoutGrid(layout_, &ctx);
+    const auto next = layoutGrid(layout_, &ctx, slim_);
     if (sameGridGeometry(next, geometry_)) return false;
     applyGeometry(next);
     return true;
@@ -158,10 +174,21 @@ void GridRenderer::buildStatic() {
     const Pen pen {cr, &fonts_};
     // Opaque background (contrast is checked on an opaque one; the overlay's alpha fades the whole panel)
     pen.color(kBg);
-    pen.roundedRect(0, 0, geometry_.width, geometry_.height, 16);
+    pen.roundedRect(0, 0, geometry_.width, geometry_.height, slim_ ? 5 : 16);
     cairo_fill(cr);
     for (const WidgetSlot& slot : geometry_.slots) {
-        drawWidgetStatic(pen, slot.x, slot.y, slot.widget, staticLanguage_, slot.h);
+        // Slim: the panel's cards paint their own flat backgrounds
+        const WidgetType t = slot.widget.type;
+        if (slim_ && (t == WidgetType::TimeGame || t == WidgetType::Overview || t == WidgetType::FramePerf || t == WidgetType::PcPerf || t == WidgetType::Memory || t == WidgetType::LinkAudio ||
+                      t == WidgetType::PowerBattery || t == WidgetType::Streaming))
+            continue;
+        if (slim_ && isTool(t)) {  // a tool: its overlay draws the rest
+            pen.color(kPanelCard);
+            pen.roundedRect(slot.x, slot.y, slot.w, slot.h, 5);
+            cairo_fill(cr);
+            continue;
+        }
+        drawWidgetStatic(pen, slot.x, slot.y, slot.widget, slot.h, slot.w);
     }
     cairo_destroy(cr);
     cairo_surface_flush(static_);
@@ -183,10 +210,6 @@ bool GridRenderer::render(const WidgetContext& ctx) {
     updateGeometry(ctx);
     ensureSurfaces();
     bool full = allDirty_;
-    if (ctx.language != staticLanguage_) {
-        staticLanguage_ = ctx.language;
-        staticDirty_ = true;
-    }
     if (staticDirty_) {
         buildStatic();
         full = true;

@@ -35,6 +35,27 @@ struct ProcessListsView {
     uint64_t generation = 0;      ///< bumped on every scan (the list widgets redraw only when it moves)
 };
 
+/** The headset or PC symbol, as on the graphs (22 px wide from x, centered on cy) */
+void drawDeviceIcon(const Pen& pen, bool pc, double x, double cy, Color color);
+
+/** The panel's microphone symbol, 16 px wide from x: white, or red and struck through when muted */
+void drawMicIcon(const Pen& pen, double x, double cy, bool muted, Color color);
+void drawSpeakerIcon(const Pen& pen, double x, double cy, Color color);
+
+/** A word in a small box, as GPU in the PC's fan line: 10 px text, 16 px tall */
+void drawWordBox(const Pen& pen, double x, double cy, const char* word, Color color);
+double wordBoxWidth(const Pen& pen, const char* word);
+
+/** How far back the CPU and GPU graphs that pop out reach, and how far the panel's own do (seconds) */
+constexpr double kPopGraphSec = 180.0, kOverviewGraphSec = 30.0;
+/** Headings of the tools and the graph titles: one size, so they stay alike */
+constexpr double kHeadingPx = 17.0;
+/** Small text beside a heading (a graph's time window, the volume's device): always two below it, and grey */
+constexpr double kSubPx = kHeadingPx - 2;
+/** A graph of the pop-out, drawn as the panel draws its 30 s ones */
+void drawPopGraph(const Pen& pen, double x, double y, double w, double h, const History& history, bool gpu,
+                  double budgetMs, double now, const Thresholds& thresholds);
+
 /** What every widget gets to draw with. */
 struct WidgetContext {
     const MetricStore* store = nullptr;
@@ -46,7 +67,6 @@ struct WidgetContext {
     double now = 0.0;        ///< monotonic seconds (graph right edge)
     int graphSeconds = 30;   ///< graph window
     int clockFormat = 24;    ///< 12 or 24; 0 = the dashboard's clock "Off": General hides its Time row
-    WidgetLanguage language = WidgetLanguage::En;
 };
 
 /** Graph history one widget instance keeps between redraws. */
@@ -87,10 +107,9 @@ int widgetHeight(const WidgetInstance& w, const WidgetContext* ctx = nullptr);
 /**
  * The card's title (what the editor labels it with).
  * @param w the instance
- * @param language the language
  * @return the title
  */
-const char* widgetTitle(const WidgetInstance& w, WidgetLanguage language);
+const char* widgetTitle(const WidgetInstance& w);
 
 /**
  * Draws the parts that only change with the layout or the theme: the card, the graph beds, the title.
@@ -98,11 +117,10 @@ const char* widgetTitle(const WidgetInstance& w, WidgetLanguage language);
  * @param x card left
  * @param y card top
  * @param w the instance
- * @param language the title's language
  * @param heightOverride the card's height (0 = widgetHeight)
  */
-void drawWidgetStatic(const Pen& pen, double x, double y, const WidgetInstance& w, WidgetLanguage language,
-                      int heightOverride = 0);
+void drawWidgetStatic(const Pen& pen, double x, double y, const WidgetInstance& w,
+                      int heightOverride = 0, int widthOverride = 0);
 
 /**
  * What a widget instance's picture depends on: when each metric it owns was last set, the process scan, and the

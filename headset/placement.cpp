@@ -1,4 +1,4 @@
-// 手首に固定するときの計算の実装。
+// The calculations for attaching to a wrist.
 #include "placement.h"
 
 #include <algorithm>
@@ -7,16 +7,15 @@
 namespace {
 
 constexpr double kRadians = M_PI / 180.0;
-constexpr double kFadeBandDeg = 30.0;    ///< 薄くなり始めてから消えきるまでの角度
-constexpr double kFadeTimeConstant = 0.08;  ///< フェードの時定数（秒）
+constexpr double kFadeTimeConstant = 0.08;  ///< the fade's time constant (s)
 
 }  // namespace
 
 vr::HmdMatrix34_t wristTransform(const WristPose& pose) {
-    // 基準（手首の上に寝かせた向き）からの回転。頭のパネルと同じ関数で、pitch は基準からの角度（+90）にする
+    // Rotation from the base (flat on the wrist). The same function as the head's panel, with pitch counted from the base (+90)
     double r[3][3];
     panelRotation(pose.yaw, pose.pitch + 90.0, pose.roll, r);
-    // 基準 = Rx(−90°) = [1 0 0; 0 0 1; 0 −1 0]。左から掛けると 2 行目は r の 3 行目、3 行目は r の 2 行目の符号反転
+    // Base = Rx(-90) = [1 0 0; 0 0 1; 0 -1 0]. Multiplied from the left, row 2 is r's row 3 and row 3 is minus r's row 2
     vr::HmdMatrix34_t m {};
     for (int col = 0; col < 3; ++col) {
         m.m[0][col] = static_cast<float>(r[0][col]);
@@ -30,7 +29,9 @@ vr::HmdMatrix34_t wristTransform(const WristPose& pose) {
 }
 
 vr::HmdMatrix34_t attachmentTransform(const Config& config) {
-    if (config.attachment != Attachment::Head) return wristTransform(selectedWrist(config));
+    if (config.attachment == Attachment::LeftWrist || config.attachment == Attachment::RightWrist) {
+        return wristTransform(selectedWrist(config));
+    }
     double rotation[3][3];
     panelRotation(config, rotation);
     const double position[3] = {config.posX, config.posY, config.posZ};
@@ -53,7 +54,8 @@ vr::HmdMatrix34_t composeTransform(const vr::HmdMatrix34_t& parent, const vr::Hm
     return out;
 }
 
-double wristFacingAlpha(const vr::HmdMatrix34_t& panel, const vr::HmdMatrix34_t& head, double fadeEndDeg) {
+double wristFacingAlpha(const vr::HmdMatrix34_t& panel, const vr::HmdMatrix34_t& head, double fadeStartDeg,
+                        double fadeEndDeg) {
     double toHead[3];
     double length = 0;
     for (int i = 0; i < 3; ++i) {
@@ -62,18 +64,19 @@ double wristFacingAlpha(const vr::HmdMatrix34_t& panel, const vr::HmdMatrix34_t&
     }
     if (!std::isfinite(length) || length < 1e-8) return 0;
     length = std::sqrt(length);
-    // 面の向き（パネルの +z 軸 = 3 列目）と、頭への向きの内積
+    // The dot product of the panel's facing (its +z axis = 3rd column) and the way to the head
     double facing = 0;
     for (int i = 0; i < 3; ++i) facing += panel.m[i][2] * toHead[i] / length;
     if (!std::isfinite(facing)) return 0;
     const double angle = std::acos(std::clamp(facing, -1.0, 1.0)) / kRadians;
-    const double end = std::clamp(fadeEndDeg, 35.0, 90.0);
-    const double t = std::clamp((end - angle) / kFadeBandDeg, 0.0, 1.0);
+    const double end = std::clamp(fadeEndDeg, kFadeGapDeg, 90.0);
+    const double start = std::clamp(fadeStartDeg, 0.0, end - kFadeGapDeg);
+    const double t = std::clamp((end - angle) / (end - start), 0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
 }
 
 double smoothWristAlpha(double current, double target, double elapsed) {
-    // 時定数 80ms で近づける（フェードの範囲を一気にまたいでも急に変わらない）
+    // Approaches with a time constant of 80 ms (no jump even when it crosses the whole fade at once)
     return target + (current - target) * std::exp(-std::max(0.0, elapsed) / kFadeTimeConstant);
 }
 
@@ -96,7 +99,7 @@ double WristFadeState::update(bool wrist, bool active, uint32_t device, double t
     lastTime_ = now;
     device_ = device;
     active_ = active;
-    // 見せられないときはすぐ 0（トラッキングが外れたパネルを宙に残さない）。戻ったときも 0 からフェードする
+    // Not allowed to show: 0 at once (a panel that lost tracking doesn't hang in the air). It fades in from 0 when it is back
     if (!active || start) alpha_ = 0.0;
     if (active) alpha_ = wrist ? smoothWristAlpha(alpha_, target, elapsed) : 1.0;
     return alpha_;

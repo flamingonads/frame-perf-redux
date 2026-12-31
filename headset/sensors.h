@@ -1,4 +1,4 @@
-// /proc と /sys からの読み取り（読むだけ。書き込みは一切しない）。
+// Reading /proc and /sys (read only, never writes).
 #pragma once
 
 #include "sensor_math.h"
@@ -10,15 +10,15 @@
 #include <string>
 #include <vector>
 
-/** 値が取れなかったことを表す NaN。 */
+/** NaN, for a value that couldn't be read. */
 constexpr double kNoValue = std::numeric_limits<double>::quiet_NaN();
 
 /**
- * 消費電力センサーの 1 チャンネル分（max34417 の power*_input）。
+ * One channel of the power sensors (power*_input of a max34417).
  */
 struct PowerChannel {
-    std::string chip;    ///< hwmon の name（max34417_10 など）
-    std::string label;   ///< power*_label（vph、apc0 など）
+    std::string chip;    ///< the hwmon's name (max34417_10 and so on)
+    std::string label;   ///< power*_label (vph, apc0 and so on)
     double watts = kNoValue;
     double volts = kNoValue;  ///< in*_input with the same label, mV → V (NaN if the chip has none)
 };
@@ -32,45 +32,45 @@ struct ClusterClock {
 };
 
 /**
- * 1 回の読み取り結果。取れなかった値は kNoValue（NaN）。
+ * What one read gave. Values that couldn't be read are kNoValue (NaN).
  */
 struct SensorSample {
     // CPU
-    double cpuUsagePct = kNoValue;     ///< 全体の使用率
-    double cpuMaxCorePct = kNoValue;   ///< 最も忙しいコアの使用率
-    double cpuFreqMHz = kNoValue;      ///< いちばん速いクラスタの現在クロック
-    double cpuBigFreqMHz = kNoValue;   ///< cpu7（大コア）の現在クロック
+    double cpuUsagePct = kNoValue;     ///< load of all cores
+    double cpuMaxCorePct = kNoValue;   ///< load of the busiest core
+    double cpuFreqMHz = kNoValue;      ///< the fastest cluster's clock now
+    double cpuBigFreqMHz = kNoValue;   ///< cpu7's clock now (the big core)
     // GPU
     double gpuFreqMHz = kNoValue;
     double gpuMaxFreqMHz = kNoValue;
-    // 温度（℃）
-    double cpuTempC = kNoValue;        ///< cpu*-thermal / cpuss*-thermal の最大
-    double gpuTempC = kNoValue;        ///< gpuss-*-thermal の最大
+    // temperatures (C)
+    double cpuTempC = kNoValue;        ///< the highest of cpu*-thermal / cpuss*-thermal
+    double gpuTempC = kNoValue;        ///< the highest of gpuss-*-thermal
     double ddrTempC = kNoValue;
     double batteryTempC = kNoValue;
-    double displayTempC = kNoValue;    ///< ディスプレイ（左）付近（iio vadc）
-    double exhaustTempC = kNoValue;    ///< ファンの排気付近（iio vadc）
-    double heatsinkTempC = kNoValue;   ///< ヒートシンクのフィン付近（iio vadc）
-    // 熱による制限（cooling_device の cur_state > 0）
+    double displayTempC = kNoValue;    ///< near the (left) display (iio vadc)
+    double exhaustTempC = kNoValue;    ///< near the fan's exhaust (iio vadc)
+    double heatsinkTempC = kNoValue;   ///< near the heatsink's fins (iio vadc)
+    // thermal limits (a cooling_device with cur_state > 0)
     bool throttleCpu = false;
     bool throttleGpu = false;
-    // Steam Link の直通回線
+    // Steam Link's direct link
     WifiInfo wifi;
     WifiAdapters adapters;  ///< both interfaces (wifi is the combined link picked from these)
-    // 電力（W）
-    double powerMainW = kNoValue;      ///< 主電源レール（vph）
-    double powerRailsW = kNoValue;     ///< vph 以外の全チャンネルの合計（vph から分かれたレールなので vph とは足さない）
+    // power (W)
+    double powerMainW = kNoValue;      ///< the main power rail (vph)
+    double powerRailsW = kNoValue;     ///< the sum of every channel but vph (they branch off vph, so never add them to it)
     std::vector<PowerChannel> powerChannels;
-    // バッテリー
+    // battery
     double batteryPct = kNoValue;
     double batteryVoltageV = kNoValue;
-    double batteryCurrentMa = kNoValue;  ///< current_now（符号はドライバのまま）
+    double batteryCurrentMa = kNoValue;  ///< current_now (with the driver's sign)
     std::string batteryStatus;           ///< Charging / Discharging / Not charging / Full
     bool chargerOnline = false;
     bool haveBattery = false;            ///< the battery's power_supply was found (else its values are "not found")
     bool haveCharger = false;            ///< the charger's power_supply was found
-    // その他
-    double fanRpm = kNoValue;          ///< 回転数（fan1_input / 2）
+    // the rest
+    double fanRpm = kNoValue;          ///< fan speed (fan1_input / 2)
     double memUsedGiB = kNoValue;
     double memTotalGiB = kNoValue;
 
@@ -110,7 +110,7 @@ struct SensorSample {
 };
 
 /**
- * センサーの場所を起動時に一度だけ探し、以後は開いたままのファイルを読み直すクラス。
+ * Finds the sensors once at start, then reads the same open files again and again.
  */
 class Sensors {
 public:
@@ -123,9 +123,9 @@ public:
     Sensors& operator=(const Sensors&) = delete;
 
     /**
-     * hwmon・thermal_zone・power_supply などを走査して、読むファイルを開いておく。
-     * 走査はここだけ（起動時の 1 回）。
-     * @param root 前に付けるフォルダ（テストの作り物の /sys・/proc 用。ふだんは空）
+     * Scans hwmon, thermal_zone, power_supply and so on, and opens the files to read.
+     * This is the only scan (once, at start).
+     * @param root a folder put in front (for the tests' made-up /sys and /proc, normally empty)
      */
     void discover(const std::string& root = "");
 
@@ -183,18 +183,18 @@ public:
     void resetWifiCounters();
 
     /**
-     * 見つかったセンサーの一覧（--print 用）。
-     * @return 人が読むための複数行の文字列
+     * The sensors that were found (for --print).
+     * @return several lines of text for people
      */
     std::string describe() const;
 
 private:
     friend struct SensorsTestAccess;
 
-    /** 開いたままにする読み取り専用ファイル。 */
+    /** A read-only file that stays open. */
     struct Source {
         std::string path;
-        std::string name;  ///< 表示・分類用の名前
+        std::string name;  ///< the name, for display and sorting
         int fd = -1;
     };
 
@@ -211,9 +211,9 @@ private:
     Source chargerOnline_;
     Source procStat_;
     Source memInfo_;
-    Source displayTemp_, exhaustTemp_, heatsinkTemp_;  ///< iio の温度（m℃）
-    std::vector<Source> cpuCooling_;                   ///< cooling_device（cpufreq-cpu*）の cur_state
-    std::vector<Source> gpuCooling_;                   ///< cooling_device（devfreq-*gpu）の cur_state
+    Source displayTemp_, exhaustTemp_, heatsinkTemp_;  ///< iio temperature (m°C)
+    std::vector<Source> cpuCooling_;                   ///< cur_state of a cooling_device (cpufreq-cpu*)
+    std::vector<Source> gpuCooling_;                   ///< cur_state of a cooling_device (devfreq-*gpu)
     WifiLink wifiLink_;
 
     sensor_math::CpuTicks prevTicks_;  ///< /proc/stat's last read, keyed by cpuN id (empty = no baseline)
@@ -236,51 +236,51 @@ private:
     uint64_t prevSysBusy_ = 0;
 
     /**
-     * ファイルを読み取り専用で開いて Source を作る。
-     * @param path パス
-     * @param name 名前
-     * @return 開けなかったときは fd = -1 の Source
+     * Opens a file read-only and makes a Source of it.
+     * @param path the path
+     * @param name the name
+     * @return a Source with fd = -1 if it can't be opened
      */
     static Source openSource(const std::string& path, const std::string& name);
 
     /**
-     * 開いてあるファイルを先頭から読み直す。
-     * @param source 読むファイル
-     * @param buffer 書き込み先
-     * @param size buffer の大きさ
-     * @return 読んだバイト数。失敗時は -1
+     * Reads an open file again from the start.
+     * @param source the file to read
+     * @param buffer where it goes
+     * @param size the buffer's size
+     * @return the bytes read, -1 on failure
      */
     static long readRaw(const Source& source, char* buffer, size_t size);
 
     /**
-     * 整数ひとつのファイルを読む。
-     * @param source 読むファイル
-     * @param value 書き込み先
-     * @return 読めたら true
+     * Reads a file that holds one whole number.
+     * @param source the file to read
+     * @param value where it goes
+     * @return true if it was read
      */
     static bool readLong(const Source& source, long long& value);
 
     /**
-     * 1 行の文字列ファイルを読む（末尾の改行は除く）。
-     * @param source 読むファイル
-     * @return 読んだ文字列。失敗時は空
+     * Reads a one-line text file (without the line break at the end).
+     * @param source the file to read
+     * @return the text, empty on failure
      */
     static std::string readText(const Source& source);
 
     /**
-     * 温度ファイル群の最大値を℃で返す（m℃ 単位を想定）。
-     * @param sources 温度ファイル群
-     * @return 最大値。ひとつも読めなければ NaN
+     * The highest of several temperature files in C (they hold m°C).
+     * @param sources the temperature files
+     * @return the maximum, NaN if none can be read
      */
     static double maxTempC(const std::vector<Source>& sources);
 
     /**
-     * cooling_device 群のどれかが制限中（cur_state > 0）か。
-     * @param sources cur_state のファイル群
-     * @return 1 つでも 0 より大きければ true
+     * Is any of these cooling devices limiting (cur_state > 0)?
+     * @param sources the cur_state files
+     * @return true if any is above 0
      */
     static bool anyCooling(const std::vector<Source>& sources);
 
-    /** 開いたファイルをすべて閉じる。 */
+    /** Closes every open file. */
     void closeAll();
 };

@@ -1,6 +1,7 @@
 // Layout profiles. ProfileStore (round trip, the 8 cap, rename / delete, atomic writes, unsaved tracking) and
 // its use with LayoutAuthority (what a PC's LAYOUT_SET and the Reset button do). POSIX only; works in a temp dir and
 // never touches ~/.config.
+#include "layout_edit.h"
 #include "config.h"
 #include "layout.h"
 #include "layout_authority.h"
@@ -477,9 +478,53 @@ void testResetLeavesProfiles() {
     rmTree(dir);
 }
 
+void testPlacement() {
+    const std::string dir = makeTempDir();
+    ProfileStore store(dir);
+    Config config;
+    config.attachment = Attachment::RightWrist;
+    config.rightWrist.x = 0.084;
+    config.rightWrist.yaw = 65;
+    config.widthM = 0.1;
+    config.alpha = 1.0;
+    config.detachedPose.valid = true;
+    config.detachedPose.m[1][3] = 1.10187;
+    const Layout layout = fullLayout();
+    const Placement saved = placementOf(config);
+    std::string id, error;
+    CHECK(store.create(layout, id, error, &saved));
+    ProfileStore again(dir);
+    std::vector<std::string> warnings;
+    again.load(warnings);
+    CHECK(warnings.empty());
+    const Profile* p = again.find(id);
+    CHECK(p != nullptr && p->hasPlacement && samePlacement(p->placement, saved));
+    CHECK(!again.unsaved(layout, id, &saved));
+    Config moved = config;
+    moved.rightWrist.x += 0.01;
+    const Placement now = placementOf(moved);
+    CHECK(again.unsaved(layout, id, &now));
+    applyPlacement(p->placement, moved);
+    CHECK(samePlacement(placementOf(moved), saved));
+    CHECK(again.rename(id, "Desk", error));
+    CHECK(again.find(id)->hasPlacement);
+    CHECK(again.save(id, layout, error, &now));
+    CHECK(samePlacement(again.find(id)->placement, now));
+    // A profile from before placement was remembered: nothing to restore, and moving isn't "unsaved"
+    std::string old;
+    CHECK(again.create(layout, old, error));
+    CHECK(!again.find(old)->hasPlacement);
+    CHECK(again.unsaved(layout, old, &now));  // so that it asks to be saved
+    CHECK(!again.unsaved(layout, old));
+    CHECK(again.save(old, again.find(old)->layout, error, &now) && again.find(old)->hasPlacement);
+    CHECK(!again.unsaved(layout, old, &now));
+    rmTree(dir);
+}
+
 }  // namespace
 
 int main() {
+    frame_perf_overlay::allowAllWidgets(true);  // the engine is tested with every widget
     testRoundTrip();
     testCap();
     testRenameDelete();
@@ -488,6 +533,7 @@ int main() {
     testUnsaved();
     testEmptyProfile();
     testResetLeavesProfiles();
+    testPlacement();
     if (failures == 0) std::printf("profile-store-test: all passed\n");
     return failures == 0 ? 0 : 1;
 }

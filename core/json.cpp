@@ -1,4 +1,4 @@
-// 設定ファイル用の小さな JSON パーサの実装。再帰下降で、深さは制限つき。
+// A small JSON parser for the settings file. Recursive descent, with a depth limit.
 #include "json.h"
 
 #include <cstdlib>
@@ -6,30 +6,30 @@
 namespace {
 
 /**
- * 解析中の位置を持つ小さなパーサ。
+ * A small parser that holds the current position.
  */
 class Parser {
 public:
     /**
-     * @param source 解析する文字列
+     * @param source the text to parse
      */
     explicit Parser(const std::string& source) : src_(source) {}
 
     /**
-     * 文書全体を解析する。
-     * @param out 結果の書き込み先
-     * @param error 失敗理由
-     * @return 成功したら true
+     * Parses the whole document.
+     * @param out where the result goes
+     * @param error the reason for a failure
+     * @return true on success
      */
     bool parseDocument(JsonValue& out, std::string& error) {
         skipSpace();
         if (!parseValue(out, 0)) {
-            error = error_ + "（" + std::to_string(pos_) + " 文字目付近）";
+            error = error_ + " (near character " + std::to_string(pos_) + ")";
             return false;
         }
         skipSpace();
         if (pos_ != src_.size()) {
-            error = "値のあとに余分な文字があります（" + std::to_string(pos_) + " 文字目付近）";
+            error = "extra characters after the value (near character " + std::to_string(pos_) + ")";
             return false;
         }
         return true;
@@ -43,16 +43,16 @@ private:
     std::string error_;
 
     /**
-     * 失敗理由を記録する。
-     * @param message 理由
-     * @return 常に false（return fail(...) と書くため）
+     * Records the reason for a failure.
+     * @param message the reason
+     * @return always false (so that one can write return fail(...))
      */
     bool fail(const std::string& message) {
         if (error_.empty()) error_ = message;
         return false;
     }
 
-    /** 空白と改行を読み飛ばす。 */
+    /** Skips spaces and line breaks. */
     void skipSpace() {
         while (pos_ < src_.size()) {
             const char c = src_[pos_];
@@ -62,9 +62,9 @@ private:
     }
 
     /**
-     * 指定の文字列がそのまま続くか確かめて読み進める。
-     * @param word 期待する文字列
-     * @return 一致したら true
+     * Checks that the given word comes next and moves past it.
+     * @param word the expected text
+     * @return true if it matched
      */
     bool consumeWord(const char* word) {
         size_t i = 0;
@@ -77,15 +77,15 @@ private:
     }
 
     /**
-     * 値をひとつ解析する。
-     * @param out 結果の書き込み先
-     * @param depth 現在の入れ子の深さ
-     * @return 成功したら true
+     * Parses one value.
+     * @param out where the result goes
+     * @param depth the current nesting depth
+     * @return true on success
      */
     bool parseValue(JsonValue& out, int depth) {
-        if (depth > kMaxDepth) return fail("入れ子が深すぎます");
+        if (depth > kMaxDepth) return fail("nested too deeply");
         skipSpace();
-        if (pos_ >= src_.size()) return fail("値がありません");
+        if (pos_ >= src_.size()) return fail("a value is missing");
         const char c = src_[pos_];
         if (c == '{') return parseObject(out, depth);
         if (c == '[') return parseArray(out, depth);
@@ -111,9 +111,9 @@ private:
     }
 
     /**
-     * 数値を解析する。
-     * @param out 結果の書き込み先
-     * @return 成功したら true
+     * Parses a number.
+     * @param out where the result goes
+     * @return true on success
      */
     bool parseNumber(JsonValue& out) {
         const size_t start = pos_;
@@ -124,23 +124,23 @@ private:
             if (!numberChar) break;
             ++pos_;
         }
-        if (pos_ == start) return fail("解釈できない文字があります");
+        if (pos_ == start) return fail("unexpected character");
         const std::string token = src_.substr(start, pos_ - start);
         char* end = nullptr;
         const double value = std::strtod(token.c_str(), &end);
-        if (end == nullptr || *end != '\0') return fail("数値の形が正しくありません: " + token);
+        if (end == nullptr || *end != '\0') return fail("not a valid number: " + token);
         out.type = JsonValue::Type::Number;
         out.number = value;
         return true;
     }
 
     /**
-     * 4 桁の 16 進数を読む（\uXXXX 用）。
-     * @param code 読んだ値の書き込み先
-     * @return 成功したら true
+     * Reads 4 hex digits (for \uXXXX).
+     * @param code where the value goes
+     * @return true on success
      */
     bool parseHex4(unsigned& code) {
-        if (pos_ + 4 > src_.size()) return fail("\\u の後ろが短すぎます");
+        if (pos_ + 4 > src_.size()) return fail("too few digits after \\u");
         code = 0;
         for (int i = 0; i < 4; ++i) {
             const char c = src_[pos_++];
@@ -148,15 +148,15 @@ private:
             if (c >= '0' && c <= '9') code |= static_cast<unsigned>(c - '0');
             else if (c >= 'a' && c <= 'f') code |= static_cast<unsigned>(c - 'a' + 10);
             else if (c >= 'A' && c <= 'F') code |= static_cast<unsigned>(c - 'A' + 10);
-            else return fail("\\u の後ろが 16 進数ではありません");
+            else return fail("not hexadecimal after \\u");
         }
         return true;
     }
 
     /**
-     * コードポイントを UTF-8 にして追加する。
-     * @param code コードポイント
-     * @param out 追加先
+     * Appends a code point as UTF-8.
+     * @param code the code point
+     * @param out what it is appended to
      */
     static void appendUtf8(unsigned code, std::string& out) {
         if (code < 0x80) {
@@ -177,17 +177,17 @@ private:
     }
 
     /**
-     * 文字列を解析する（先頭の " から）。
-     * @param out 結果の書き込み先
-     * @return 成功したら true
+     * Parses a string (from its opening ").
+     * @param out where the result goes
+     * @return true on success
      */
     bool parseString(std::string& out) {
-        ++pos_;  // 先頭の "
+        ++pos_;  // the opening "
         out.clear();
         while (pos_ < src_.size()) {
             const char c = src_[pos_++];
             if (c == '"') {
-                makeValidUtf8(out);  // 生のバイトの壊れた UTF-8 も U+FFFD に
+                makeValidUtf8(out);  // Broken UTF-8 in raw bytes becomes U+FFFD too
                 return true;
             }
             if (c != '\\') {
@@ -208,8 +208,8 @@ private:
                 case 'u': {
                     unsigned code = 0;
                     if (!parseHex4(code)) return false;
-                    // サロゲートペア。対になっていないサロゲートは U+FFFD にする（UTF-8 にできないので）。
-                    // 後ろの \uXXXX が下位サロゲートでなければ読み戻し、普通の文字として次に読む
+                    // Surrogate pair. An unpaired surrogate becomes U+FFFD (it can't be written as UTF-8).
+                    // If the \uXXXX after it isn't a low surrogate, step back and read it next as a normal character
                     if (code >= 0xD800 && code <= 0xDBFF) {
                         const size_t mark = pos_;
                         unsigned low = 0;
@@ -229,20 +229,20 @@ private:
                     appendUtf8(code, out);
                     break;
                 }
-                default: return fail("文字列のエスケープが正しくありません");
+                default: return fail("invalid escape in a string");
             }
         }
-        return fail("文字列が閉じていません");
+        return fail("a string is not closed");
     }
 
-    /** 置き換え文字（U+FFFD）。壊れた文字はこれにする（1 文字のために設定ファイル全体を捨てない）。 */
+    /** The replacement character (U+FFFD). Broken characters become this (one character shouldn't cost the whole settings file). */
     static constexpr unsigned kReplacement = 0xFFFD;
 
     /**
-     * 配列を解析する（先頭の [ から）。
-     * @param out 結果の書き込み先
-     * @param depth 現在の入れ子の深さ
-     * @return 成功したら true
+     * Parses an array (from its opening [).
+     * @param out where the result goes
+     * @param depth the current nesting depth
+     * @return true on success
      */
     bool parseArray(JsonValue& out, int depth) {
         ++pos_;  // [
@@ -257,18 +257,18 @@ private:
             if (!parseValue(item, depth + 1)) return false;
             out.items.push_back(std::move(item));
             skipSpace();
-            if (pos_ >= src_.size()) return fail("配列が閉じていません");
+            if (pos_ >= src_.size()) return fail("an array is not closed");
             const char c = src_[pos_++];
             if (c == ']') return true;
-            if (c != ',') return fail("配列の区切りに , か ] が必要です");
+            if (c != ',') return fail("expected , or ] in an array");
         }
     }
 
     /**
-     * オブジェクトを解析する（先頭の { から）。
-     * @param out 結果の書き込み先
-     * @param depth 現在の入れ子の深さ
-     * @return 成功したら true
+     * Parses an object (from its opening {).
+     * @param out where the result goes
+     * @param depth the current nesting depth
+     * @return true on success
      */
     bool parseObject(JsonValue& out, int depth) {
         ++pos_;  // {
@@ -280,20 +280,20 @@ private:
         }
         while (true) {
             skipSpace();
-            if (pos_ >= src_.size() || src_[pos_] != '"') return fail("キーは \"...\" で書いてください");
+            if (pos_ >= src_.size() || src_[pos_] != '"') return fail("write keys as \"...\"");
             std::string key;
             if (!parseString(key)) return false;
             skipSpace();
-            if (pos_ >= src_.size() || src_[pos_] != ':') return fail("キーの後ろに : が必要です");
+            if (pos_ >= src_.size() || src_[pos_] != ':') return fail("expected : after a key");
             ++pos_;
             JsonValue value;
             if (!parseValue(value, depth + 1)) return false;
             out.members.emplace_back(std::move(key), std::move(value));
             skipSpace();
-            if (pos_ >= src_.size()) return fail("オブジェクトが閉じていません");
+            if (pos_ >= src_.size()) return fail("an object is not closed");
             const char c = src_[pos_++];
             if (c == '}') return true;
-            if (c != ',') return fail("メンバーの区切りに , か } が必要です");
+            if (c != ',') return fail("expected , or } between members");
         }
     }
 };
@@ -334,14 +334,14 @@ std::string jsonString(const std::string& text) {
 namespace {
 
 /**
- * text[i] から始まる 1 文字の UTF-8 の長さ。
- * @return 1〜4。壊れていれば 0
+ * The length of the UTF-8 character that starts at text[i].
+ * @return 1 to 4, or 0 if it is broken
  */
 size_t utf8Length(const unsigned char* p, size_t left) {
     const unsigned char c = p[0];
     if (c < 0x80) return 1;
     size_t n = 0;
-    unsigned char lo = 0x80, hi = 0xBF;  // 2 バイト目の範囲（長すぎる形とサロゲートを除く）
+    unsigned char lo = 0x80, hi = 0xBF;  // The second byte's range (rules out overlong forms and surrogates)
     if (c >= 0xC2 && c <= 0xDF) {
         n = 2;
     } else if (c >= 0xE0 && c <= 0xEF) {
@@ -367,7 +367,7 @@ size_t utf8Length(const unsigned char* p, size_t left) {
 bool isValidUtf8(const char* text, size_t size) {
     const auto* p = reinterpret_cast<const unsigned char*>(text);
     for (size_t i = 0; i < size;) {
-        if (p[i] < 0x80) {  // ASCII はそのまま進む（ほとんどの文字列はここだけ）
+        if (p[i] < 0x80) {  // ASCII passes straight through (most strings never get further)
             ++i;
             continue;
         }

@@ -1,8 +1,11 @@
-// Frame Perf Overlay: Steam Frame の状態（フレーム時間・温度・電力など）を HMD 基準の小さなパネルに出す。
-// 読むだけのアプリ。sysfs への書き込み・sudo・カメラへのアクセスはしない。
+// Frame Perf Overlay: shows the Steam Frame's state (frame times, temperatures, power and so on) on a small panel.
+// It only reads. No writing to sysfs, no sudo, no camera access.
+#include <cairo.h>
+#include "touch_card.h"
 #include "autostart.h"
 #include "config.h"
 #include "draw.h"
+#include "fake_noise.h"
 #include "dump_metrics.h"
 #include "grid_renderer.h"
 #include "hide_rules.h"
@@ -45,7 +48,7 @@
 #include <thread>
 #include <vector>
 
-// バージョンは CMakeLists.txt の project(VERSION) から入る
+// The version comes from project(VERSION) in CMakeLists.txt
 #ifndef FRAME_PERF_OVERLAY_VERSION
 #define FRAME_PERF_OVERLAY_VERSION "unknown"
 #endif
@@ -61,6 +64,7 @@ int gWakeFd = -1;  ///< eventfd the signal handlers poke, so poll() in the main 
 constexpr int kExitCodeUserQuit = 3;
 
 constexpr int kThumbnailSize = 256;              ///< dashboard thumbnail side (px)
+constexpr double kGrabPollSec = 1.0 / 60.0;      ///< while the laser drags the pinned panel
 constexpr double kSettingsPollSec = 0.05;        ///< input deadline while the pointer is active on the dashboard tab
 constexpr double kSettingsIdlePollSec = 0.1;     ///< input deadline while the tab is visible but idle
 constexpr double kSettingsActiveHoldSec = 3.0;   ///< the pointer counts as active this long after its last event
@@ -79,7 +83,6 @@ struct Options {
     std::string configPath;
     std::string pngPath;
     std::string thumbnailPngPath;
-    std::string language;     ///< 空でなければ PNG の書き出しで設定の言語の代わりに使う（ja / en）
     int thumbnailSize = 256;  ///< side of the --thumbnail-png image (px)
     int printCount = 5;
     double dumpSeconds = 4.0;
@@ -98,12 +101,14 @@ struct Options {
     bool fakeFrames = false;
     bool fakeFlat = false;  ///< --fake-flat: with --fake-frames, a flat game instead of a VR one
     bool fakePc = false;  ///< --fake-pc: the redux PC column with made-up numbers
+    bool fakePcIdle = false;  ///< --fake-pc-idle: the same with no game running on the PC
     bool fakeWarnings = false;
     double fakeFps = 0.0;
     std::string fakeHelperVersion;  ///< --fake-helper-version V (none: sends no version)
     double fakeGapFrom = -1, fakeGapTo = -1;  ///< --fake-latency-gap A B: no latency between these seconds
     bool fakeNoHelper = false;  ///< --fake-no-helper: streaming with no PC helper
     std::string fakeWifi;  ///< non-empty: fake the wireless link (dBm, "home:dBm" or "none")
+    std::string tools;       ///< --dump-png: also draw the tools, with the hidden tray "open" or "closed"
     std::string layoutPath;  ///< --dump-png: draw this layout (a JSON file: a layout object or a whole config)
     int benchCount = 20;     ///< --dump-png: renders to time at the end
     bool verbose = false;
@@ -211,10 +216,11 @@ void printUsage() {
         "      --fake-frames    fill in fake frame timings and controllers (to check the look)\n"
         "      --fake-flat      with --fake-frames: a flat game on the virtual screen\n"
         "      --fake-pc        fill in a fake PC and stream (the redux PC column)\n"
+        "      --fake-pc-idle   the same with no game running on the PC\n"
         "      --fake-warnings  fake bad values (thermal limit, weak signal, low battery) to check warning colours\n"
         "      --fake-fps N     fake the app's fps around N, to see what a drop looks like\n"
         "      --fake-helper-version V  with --fake-pc: the helper's version (none: an old helper that sends none)\n"
-        "      --fake-no-helper  streaming with no PC helper: the notice on the Overview card\n"
+        "      --fake-no-helper  streaming with no PC helper: the notice in place of the PC card\n"
         "      --fake-latency-gap A B  with --fake-pc: no latency between second A and second B\n"
         "      --fake-wifi D    fake the dongle link (D = signal in dBm, none = not connected, home:D = home Wi-Fi)\n"
         "      --fake-throttle  fake SteamVR throttling the app to half rate (36 fps at 72 Hz, 50%% reprojection)\n"
@@ -228,7 +234,6 @@ void printUsage() {
         "                             confirm / installing / installed / checkfailed / installfailed; default uptodate)\n"
         "      --preview-page P       placement (default), layout, profiles, alerts or options\n"
         "      --preview-select C,I   with --preview-page layout: select the card at column C, index I (from 0)\n"
-        "  --language ja|en     for the PNGs: draw in this language instead of the config's\n"
         "  --config PATH        config file (default ~/.config/frame-perf-overlay/config.json)\n"
         "  --verbose            while running as an overlay, log the values every few seconds\n"
         "  --force-settings-visible  diagnostics: run as if the dashboard tab were visible (to measure the cost)\n"
@@ -291,6 +296,8 @@ bool parseOptions(int argc, char** argv, Options& options) {
             options.fakeGapTo = std::atof(argv[++i]);
         } else if (arg == "--fake-flat") {
             options.fakeFlat = true;
+        } else if (arg == "--fake-pc-idle") {
+            options.fakePc = options.fakePcIdle = true;
         } else if (arg == "--fake-pc") {
             options.fakePc = true;
         } else if (arg == "--fake-helper-version" && hasNext) {
@@ -308,13 +315,6 @@ bool parseOptions(int argc, char** argv, Options& options) {
                 std::fprintf(stderr, "--preview-select wants COLUMN,INDEX (from 0)\n");
                 return false;
             }
-        } else if (arg == "--language" && hasNext) {
-            options.language = argv[++i];
-            Language check = Language::En;
-            if (!parseLanguage(options.language, check)) {
-                std::fprintf(stderr, "--language は ja か en です: %s\n", options.language.c_str());
-                return false;
-            }
         } else if (arg == "--contrast-report") {
             options.mode = Options::Mode::ContrastReport;
         } else if (arg == "--force-settings-visible") {
@@ -327,6 +327,8 @@ bool parseOptions(int argc, char** argv, Options& options) {
             options.fakePower = argv[++i];
         } else if (arg == "--fake-wifi" && hasNext) {
             options.fakeWifi = argv[++i];
+        } else if (arg == "--tools" && hasNext) {
+            options.tools = argv[++i];
         } else if (arg == "--layout" && hasNext) {
             options.layoutPath = argv[++i];
         } else if (arg == "--bench" && hasNext) {
@@ -428,16 +430,17 @@ FrameStats fakeFrameStats(double t, double fps) {
     f.displayHz = 90.0;
     f.targetMs = 1000.0 / 90.0;
     // Around 90 unless given, with an occasional small dip
-    f.appFps = fps > 0 ? fps + 1.5 * std::sin(t * 2.1) : 90.0 - (std::fmod(t, 7.0) < 0.6 ? 6.0 : 0.3 * std::fabs(std::sin(t)));
-    f.gpuMs = 8.0 + 1.5 * std::sin(t * 1.3) + (std::fmod(t, 7.0) < 0.6 ? 4.0 : 0.0);
+    const double spike = fakeSpike(t, 1, 11.0);
+    f.appFps = fps > 0 ? fps + 1.5 * fakeWander(t, 2) : 89.7 + 0.3 * fakeWander(t, 2) - 7.0 * spike;
+    f.gpuMs = 8.0 + 0.9 * fakeWander(t, 3) + 4.5 * spike;
     f.gpuMaxMs = f.gpuMs + 1.0;
-    f.cpuMs = 5.0 + 1.0 * std::sin(t * 0.7 + 1.0);
+    f.cpuMs = 5.0 + 0.6 * fakeWander(t, 4) + 3.0 * fakeSpike(t, 5, 17.0);
     f.cpuMaxMs = f.cpuMs + 0.8;
     f.frames = 45;
     f.reprojectedPct = f.gpuMs > f.targetMs ? 12.0 : 0.0;
     if (fps > 0) {
         // A dropping-fps picture: heavy GPU, lots of reprojection
-        f.gpuMs = 14.5 + 1.0 * std::sin(t * 1.3);
+        f.gpuMs = 14.5 + 0.8 * fakeWander(t, 3) + 4.0 * spike;
         f.reprojectedPct = 100.0 * (1.0 - fps / 90.0);
     }
     f.dropped = 0;
@@ -538,8 +541,8 @@ void applyFakeThrottle(FrameStats& frame, double t) {
     frame.displayHz = 72.0;
     frame.targetMs = 1000.0 / 72.0;
     frame.appFps = 36.0 - (std::fmod(t, 6.0) < 0.5 ? 2.0 : 0.0);
-    frame.gpuMs = 22.0 + 1.0 * std::sin(t * 1.3);
-    frame.cpuMs = 4.4 + 0.5 * std::sin(t * 0.7);
+    frame.gpuMs = 22.0 + 1.0 * fakeWander(t, 3) + 5.0 * fakeSpike(t, 1, 11.0);
+    frame.cpuMs = 4.4 + 0.4 * fakeWander(t, 4) + 2.0 * fakeSpike(t, 5, 17.0);
     frame.reprojectedPct = 50.0;
     frame.dropped = 0;
     frame.throttledFrames = 1;
@@ -561,7 +564,7 @@ void storeFakeWifi(frame_perf_overlay::MetricStore& st, const std::string& value
     st.setF32(kNetRxLinkMbps, 960.7, now);
 }
 
-/** 更新チェッカーの設定を作る（スクリプトの場所は install.sh が置いた ~/.local/share/frame-perf-overlay/）。 */
+/** Makes the update checker's settings (the script is in ~/.local/share/frame-perf-overlay/, put there by install.sh). */
 frame_updater::UpdaterConfig makeUpdaterConfig() {
     frame_updater::UpdaterConfig cfg;
     cfg.script = paths::dataHome() + "/frame-perf-overlay/frame-update.sh";
@@ -623,12 +626,12 @@ frame_perf_overlay::WidgetContext widgetContext(const Config& config, const fram
     ctx.processes = &bridge.processLists();
     ctx.thresholds = config.thresholds;
     ctx.controllerNimh = config.controllerNimh;
+    setPanelColors({config.colorCpu, config.colorGpu, config.colorFrame});
     ctx.nimhBarsLeft = gNimhBars[0];
     ctx.nimhBarsRight = gNimhBars[1];
     ctx.now = now;
     ctx.graphSeconds = config.graphSeconds;
     ctx.clockFormat = config.clockFormat;
-    ctx.language = widgetLanguage(config.language);
     return ctx;
 }
 
@@ -678,7 +681,6 @@ bool loadLayoutFile(const std::string& path, frame_perf_overlay::Layout& layout)
 int runDumpPng(const Options& options) {
     ConfigWatcher watcher(options.configPath);
     Config config = watcher.loadInitial();
-    if (!options.language.empty()) parseLanguage(options.language, config.language);
     frame_perf_overlay::Layout layout = config.layout;
     if (!options.layoutPath.empty() && !loadLayoutFile(options.layoutPath, layout)) return 1;
     Sensors sensors;
@@ -686,6 +688,7 @@ int runDumpPng(const Options& options) {
     FontSet fonts;
     loadFonts(fonts, config);
     frame_perf_overlay::GridRenderer renderer(fonts);
+    renderer.setSlim();
     renderer.setLayout(layout);
     frame_perf_overlay::MetricStore store;
     frame_perf_overlay::Scheduler scheduler;
@@ -700,6 +703,7 @@ int runDumpPng(const Options& options) {
     scheduler.runDue(nowSeconds());  // CPU usage baseline
     const double interval = updateIntervalSec(config);
     const double start = nowSeconds();
+    if (options.mode == Options::Mode::DumpPng) fakeCalmFrom = options.dumpSeconds - 4.0;
     const bool fake = options.fakeFrames || options.fakeWarnings || options.fakeFps > 0 || options.fakeThrottle;
     double renderMs = 0.0;
     do {
@@ -711,7 +715,7 @@ int runDumpPng(const Options& options) {
             if (options.fakeThrottle) applyFakeThrottle(frame, t - start);
             storeFakeFrame(store, frame, t);
             storeFakeControllers(store, options.fakeWarnings, t);
-            // Overview: a game session and its name (no SteamVR here)
+            // A game session and its name (no SteamVR here)
             using namespace frame_perf_overlay::metric;
             store.setF32(kSessionReprojPct, options.fakeThrottle ? 27.0 : 0.4, t);
             store.setI32(kSessionDropped, options.fakeThrottle ? 85 : 3, t);
@@ -735,9 +739,11 @@ int runDumpPng(const Options& options) {
             const bool slow = options.fakeThrottle || options.fakeFps > 0;
             const double hz = options.fakeThrottle ? 72.0 : 90.0;
             const double fps = options.fakeThrottle ? 36.0 - (std::fmod(k, 6.0) < 0.5 ? 2.0 : 0.0)
-                               : options.fakeFps > 0 ? options.fakeFps + 2.0 * std::sin(k) : 90.0;
-            const double gpuMs = options.fakeThrottle ? 22.0 + 1.0 * std::sin(k * 1.3) : slow ? 1000.0 / fps + 0.8 * std::sin(k * 0.9)
-                                      : 8.1 + 1.6 * std::sin(k * 0.9) + (std::fmod(k, 20.0) > 14 && std::fmod(k, 20.0) < 16 ? 4.0 : 0.0);
+                               : options.fakeFps > 0 ? options.fakeFps + 2.0 * fakeWander(k, 11) : 90.0;
+            const double spike = fakeSpike(k, 12, 16.0);
+            const double gpuMs = options.fakeThrottle ? 22.0 + 1.0 * fakeWander(k, 13) + 5.0 * spike
+                                 : slow ? 1000.0 / fps + 0.8 * fakeWander(k, 13) + 3.0 * spike
+                                        : 8.1 + 1.1 * fakeWander(k, 13) + 4.5 * spike;
             const char* game = options.fakeThrottle ? "The Elder Scrolls V: Skyrim VR" : "Half-Life: Alyx";
             const std::string helperVer = options.fakeHelperVersion.empty() ? FRAME_PERF_OVERLAY_VERSION : options.fakeHelperVersion;
             const std::string verField = helperVer == "none" ? "" : ",\"ver\":\"" + helperVer + "\"";
@@ -748,13 +754,20 @@ int runDumpPng(const Options& options) {
                 "\"hz\":%.0f,\"reproj\":%.1f,\"dropped\":%d,\"dropped_recent\":%d,\"cpu_name\":\"i5-13600K\","
                 "\"gpu_name\":\"RTX 3080\",\"game\":\"%s\",\"lat_total\":%.1f,\"lat_p95\":76,"
                 "\"lat_game\":3.1,\"lat_encode\":13.0,\"lat_send\":0.2,\"lat_network\":4.6,\"lat_decode\":6.4,"
-                "\"lat_wait\":31.7,\"ping\":2.3,\"mbps\":148,\"render_w\":2880,\"render_h\":2880,\"vr_pct\":150,"
+                "\"lat_wait\":31.7,\"ping\":2.3,\"mbps\":148,\"render_w\":3036,\"render_h\":3036,\"vr_pct\":-1,\"vr_auto_pct\":150,"
                 "\"game_pct\":%d%s}",
-                34 + 6 * std::sin(k), slow ? 98.0 : 82 + 5 * std::sin(k * 0.7), 5.2 + 1.2 * std::sin(k * 1.3), gpuMs,
+                34 + 6 * fakeWander(k, 14), slow ? 98.0 : 82 + 5 * fakeWander(k, 15), 5.2 + 0.7 * fakeWander(k, 16) + 3.0 * fakeSpike(k, 17, 19.0), gpuMs,
                 fps, hz, options.fakeThrottle ? 50.0 : options.fakeFps > 0 ? 21.0 : 0.6, slow ? 85 : 4, slow ? 1 : 0, game,
-                59 + 5 * std::sin(k * 0.5) + (std::fmod(k, 20.0) > 14 && std::fmod(k, 20.0) < 16 ? 14.0 : 0.0),
-                options.fakeThrottle ? 100 : 199, verField.c_str());
+                59 + 4 * fakeWander(k, 18) + 22.0 * fakeSpike(k, 12, 16.0),
+                options.fakeThrottle ? 54 : 100, verField.c_str());
             applyPcPacket(packet, store, t);
+            if (options.fakePcIdle) {
+                using namespace frame_perf_overlay::metric;
+                for (uint16_t id : {kPcFps, kPcGameSeconds, kPcCpuFrameMs, kPcGpuFrameMs, kPcReprojPct, kPcDropped,
+                                    kPcGameName, kPcRenderW, kPcRenderH, kPcRenderVrPct, kPcRenderAutoPct,
+                                    kPcRenderGamePct})
+                    store.setNa(id, frame_perf_overlay::Reason::NotConnected, t);
+            }
             if (k >= options.fakeGapFrom && k < options.fakeGapTo) {
                 using namespace frame_perf_overlay::metric;
                 for (int id = kStreamTotalMs; id <= kStreamMbps; ++id)
@@ -768,7 +781,41 @@ int runDumpPng(const Options& options) {
         renderMs = (nowSeconds() - r0) * 1e3;
     } while (!gStopRequested && nowSeconds() - start < options.dumpSeconds);
 
-    if (!renderer.writePng(options.pngPath)) {
+    bool written = false;
+    if (!options.tools.empty()) {
+        // The panel with the tools' picture on top, as the two overlays sit in the headset
+        frame_perf_overlay::GridRenderer tray(fonts);
+        tray.setSlim();
+        tray.setLayout(frame_perf_overlay::hiddenColumn(layout));
+        tray.render(widgetContext(config, store, nowSeconds(), bridge));
+        TouchCard card;
+        card.loadFonts(config.fontPath, config.boldFontPath);
+        card.setArrangement(renderer.geometry(), tray.geometry(), tray.surface(), 1);
+        card.setMic({true, false, true, false, 80, 65, true, false, 70, 2, "Frame speaker", "Frame mic"}, 0);
+        if (options.tools == "open") {
+            const TouchCard::Rect r = card.rect(TouchCard::ArrowRight, TouchCard::Closed);
+            const double top = card.height() - card.panelHeight();
+            card.update(0, true, r.x + r.w / 2, r.y + r.h / 2, 0.05, config.widthM, 1, top);
+            card.update(0, true, r.x + r.w / 2, r.y + r.h / 2, 0.0, config.widthM, 1, top);
+        }
+        cairo_surface_t* over = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, card.width(), card.height());
+        card.draw(over, 5);
+        cairo_surface_t* out = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, card.width(), card.height());
+        cairo_t* cr = cairo_create(out);
+        cairo_set_source_rgb(cr, 0.02, 0.02, 0.03);
+        cairo_paint(cr);
+        cairo_set_source_surface(cr, renderer.surface(), kTouchPanelX, card.height() - card.panelHeight());
+        cairo_paint(cr);
+        cairo_set_source_surface(cr, over, 0, 0);
+        cairo_paint(cr);
+        cairo_destroy(cr);
+        written = cairo_surface_write_to_png(out, options.pngPath.c_str()) == CAIRO_STATUS_SUCCESS;
+        cairo_surface_destroy(out);
+        cairo_surface_destroy(over);
+    } else {
+        written = renderer.writePng(options.pngPath);
+    }
+    if (!written) {
         std::fprintf(stderr, "Couldn't write the PNG: %s\n", options.pngPath.c_str());
         return 1;
     }
@@ -806,7 +853,6 @@ int runDumpPng(const Options& options) {
 int runDumpSettingsPng(const Options& options) {
     ConfigWatcher watcher(options.configPath);
     Config config = watcher.loadInitial();
-    if (!options.language.empty()) parseLanguage(options.language, config.language);
     FontSet fonts;
     loadFonts(fonts, config);
     SettingsPanel panel(fonts);
@@ -825,14 +871,16 @@ int runDumpSettingsPng(const Options& options) {
     if (options.previewPage == "placement") panel.showPage(SettingsPage::Placement);
     if (options.previewPage == "layout") panel.showPage(SettingsPage::Layout);
     if (options.previewPage == "alerts") panel.showPage(SettingsPage::Alerts);
-    if (options.previewPage == "options") panel.showPage(SettingsPage::Options);
+    if (options.previewPage == "options" || options.previewPage == "colors" || options.previewPage == "ball") panel.showPage(SettingsPage::Options);
+    if (options.previewPage == "colors") panel.openColorBox(1);
+    if (options.previewPage == "ball") panel.openColorBox(3);
     ProfilesUiState profilesView;  // --preview-page profiles shows made-up profiles
     if (options.previewPage == "profiles") {
         panel.showPage(SettingsPage::Profiles);
         profilesView.items = {{"profile-1", "Standalone"}, {"profile-2", "Racing"}, {"profile-3", "Minimal"}};
         profilesView.activeId = "profile-2";
         profilesView.unsaved = true;
-        profilesView.status = profileStatusText(config.language, "saved-to", "Racing", "");
+        profilesView.status = profileStatusText("saved-to", "Racing", "");
         panel.selectProfile("profile-2");
     }
     panel.render(config, autostartView, updateView, profilesView);
@@ -877,13 +925,30 @@ int runDumpFrameTimings(const Options& options) {
 }
 
 /** Applies a dashboard action to the config, to the panel, and saves the config file. */
-void handleSettingsAction(SettingsAction action, Config& config, ConfigWatcher& watcher, VrOverlay& vr,
+/** Room pin: the actions that need the headset pose, and the first placement.
+ *  @return true if config.detachedPose changed */
+bool applyDetachedAction(SettingsAction action, Config& config, const VrOverlay& vr) {
+    if (config.attachment != Attachment::Detached) return false;
+    const bool place = action == SettingsAction::BringInFront || !config.detachedPose.valid;
+    if (!place && action != SettingsAction::FaceMe) return false;
+    vr::HmdMatrix34_t hmd {};
+    if (!vr.devicePose(vr::k_unTrackedDeviceIndex_Hmd, hmd)) return false;  // no pose: try again next time
+    const DetachedPose before = config.detachedPose;
+    config.detachedPose = place ? placeInFront(hmd) : faceTowards(config.detachedPose, hmd.m[0][3], hmd.m[1][3], hmd.m[2][3]);
+    return config.detachedPose != before;
+}
+
+/** @return true if a setting changed (that ends a drag in progress) */
+bool handleSettingsAction(SettingsAction action, Config& config, ConfigWatcher& watcher, VrOverlay& vr,
                           double angleStepDeg = 1.0) {
-    if (!applySettingsAction(action, config, angleStepDeg)) return;
+    bool changed = applySettingsAction(action, config, angleStepDeg);
+    changed |= applyDetachedAction(action, config, vr);
+    if (!changed) return false;
     vr.applyConfig(config);
     std::string error;
     // Through the watcher, so an unreadable file is kept as config.json.bad instead of being overwritten
     if (!watcher.save(config, error)) std::fprintf(stderr, "[config] Saving failed: %s\n", error.c_str());
+    return true;
 }
 
 /** @return the single-instance lock file path */
@@ -1165,7 +1230,12 @@ int runOverlay(const Options& options) {
     FontSet fonts;
     loadFonts(fonts, config);
     frame_perf_overlay::GridRenderer renderer(fonts);
+    renderer.setSlim();
     renderer.setLayout(config.layout);
+    frame_perf_overlay::GridRenderer tray(fonts);  // what is hidden, drawn like the panel
+    tray.setSlim();
+    tray.setLayout(frame_perf_overlay::hiddenColumn(config.layout));
+    unsigned trayVersion = 1;
     SettingsPanel settings(fonts);
     Autostart autostart;  // autostart (systemd user unit): state and switching
     frame_updater::UpdateChecker updater(makeUpdaterConfig());
@@ -1177,6 +1247,7 @@ int runOverlay(const Options& options) {
     frame_perf_overlay::MetricStore store;
     frame_perf_overlay::Scheduler scheduler;
     SensorBridge bridge(sensors, &vr, store);
+    vr.setPcMicSource([&bridge](double now) { return bridge.pcMic(now); });
     // Hide system's rules: the built-in list is written if the file is missing, an older file gets the newer
     // built-ins (seedOrUpgrade); edits are picked up live
     HideRules hideRules(hideRulesPath(options.configPath));
@@ -1194,7 +1265,7 @@ int runOverlay(const Options& options) {
     LayoutAuthority layoutAuthority(
         config, [&watcher](const Config& c, std::string& error) { return watcher.save(c, error); },
         [&](const frame_perf_overlay::Layout& layout) {
-            renderer.setLayout(layout);
+            frame_perf_overlay::showLayout(layout, renderer, tray);
             applyLayout(layout, scheduler, bridge);
         });
     // Layout profiles, in profiles/ next to the config file. Read once here; written only on a button press
@@ -1207,6 +1278,20 @@ int runOverlay(const Options& options) {
         for (const std::string& w : warnings) std::fprintf(stderr, "[profiles] %s\n", w.c_str());
         std::fprintf(stderr, "[profiles] %zu profile(s) in %s, active \"%s\"\n", profiles.profiles().size(),
                      profiles.dir().c_str(), config.activeProfile.c_str());
+        // A profile from before placement was remembered would never bring the panel back to where it was: the one in
+        // use gets the placement it has now, once. Its layout stays as saved
+        const Profile* active = profiles.find(config.activeProfile);
+        if (active != nullptr && !active->hasPlacement) {
+            const Placement placement = placementOf(config);
+            const frame_perf_overlay::Layout layout = active->layout;
+            const std::string id = active->id, name = active->name;
+            std::string error;
+            if (profiles.save(id, layout, error, &placement)) {
+                std::fprintf(stderr, "[profiles] %s had no placement, it has the current one now\n", name.c_str());
+            } else {
+                std::fprintf(stderr, "[profiles] Couldn't add the placement to %s: %s\n", name.c_str(), error.c_str());
+            }
+        }
     }
     ProfilesUiState profilesUi;
     std::string profileStatus;  // the last action's result, shown on the page
@@ -1217,7 +1302,8 @@ int runOverlay(const Options& options) {
         for (const Profile& p : profiles.profiles()) next.items.push_back({p.id, p.name});
         const Profile* active = profiles.find(config.activeProfile);
         next.activeId = active != nullptr ? active->id : std::string();
-        next.unsaved = profiles.unsaved(config.layout, config.activeProfile);
+        const Placement placement = placementOf(config);
+        next.unsaved = profiles.unsaved(config.layout, config.activeProfile, &placement);
         next.maxProfiles = ProfileStore::kMaxProfiles;
         next.status = profileStatus;
         const bool same = next.activeId == profilesUi.activeId && next.unsaved == profilesUi.unsaved &&
@@ -1232,6 +1318,7 @@ int runOverlay(const Options& options) {
         return true;
     };
     refreshProfilesUi();
+    bool profilePlaced = false;  // Use moved the panel in this pass
     /** The Profiles page's buttons (Use, Save, ... on the selected / active profile). Writes only here */
     const auto handleProfileAction = [&](SettingsAction action, const std::string& selectedId) {
         std::string error;
@@ -1250,63 +1337,74 @@ int runOverlay(const Options& options) {
         switch (action) {
             case SettingsAction::ProfileNew: {
                 std::string id;
-                if (profiles.create(config.layout, id, error)) {
+                const Placement placement = placementOf(config);
+                if (profiles.create(config.layout, id, error, &placement)) {
                     ok = true;
                     config.activeProfile = id;
                     if (!watcher.save(config, error)) std::fprintf(stderr, "[config] Saving failed: %s\n", error.c_str());
                     settings.selectProfile(id);
-                    profileStatus = profileStatusText(config.language, "saved-as", profiles.find(id)->name, "");
+                    profileStatus = profileStatusText("saved-as", profiles.find(id)->name, "");
                 } else {
-                    profileStatus = profileStatusText(config.language, "new-failed", "", error);
+                    profileStatus = profileStatusText("new-failed", "", error);
                 }
                 break;
             }
             case SettingsAction::ProfileUse:
                 if (selected == nullptr) break;
-                ok = setLive(selected->layout, selected->id);
-                profileStatus = profileStatusText(config.language, ok ? "using" : "use-failed", selectedName, error);
+                {
+                    const Placement before = placementOf(config);
+                    if (selected->hasPlacement) applyPlacement(selected->placement, config);
+                    ok = setLive(selected->layout, selected->id);  // saves the config, placement included
+                    if (!ok) applyPlacement(before, config);
+                    else if (selected->hasPlacement) {
+                        vr.applyConfig(config);
+                        profilePlaced = true;  // ends a drag in progress
+                    }
+                }
+                profileStatus = profileStatusText(ok ? "using" : "use-failed", selectedName, error);
                 break;
             case SettingsAction::ProfileSave: {
                 const Profile* active = profiles.find(config.activeProfile);
                 if (active == nullptr) break;
                 const std::string name = active->name;
-                ok = profiles.save(active->id, config.layout, error);
-                profileStatus = profileStatusText(config.language, ok ? "saved-to" : "save-failed", name, error);
+                const Placement placement = placementOf(config);
+                ok = profiles.save(active->id, config.layout, error, &placement);
+                profileStatus = profileStatusText(ok ? "saved-to" : "save-failed", name, error);
                 break;
             }
             case SettingsAction::ProfileRename:
                 if (selected == nullptr) break;
-                if (vr.showKeyboard(uiText(config.language).profileKeyboard, selectedName,
+                if (vr.showKeyboard(uiText().profileKeyboard, selectedName,
                                     static_cast<uint32_t>(ProfileStore::kMaxNameBytes), error)) {
                     pendingRename = selected->id;
                     profileStatus.clear();
                     ok = true;
                 } else {
-                    profileStatus = profileStatusText(config.language, "keyboard-failed", "", error);
+                    profileStatus = profileStatusText("keyboard-failed", "", error);
                 }
                 break;
             case SettingsAction::ProfileDelete:
                 if (selected == nullptr) break;
                 if (profiles.remove(selectedId, error)) {
                     ok = true;
-                    profileStatus = profileStatusText(config.language, "deleted", selectedName, "");
+                    profileStatus = profileStatusText("deleted", selectedName, "");
                     if (config.activeProfile == selectedId) {
                         config.activeProfile.clear();
                         if (!watcher.save(config, error)) std::fprintf(stderr, "[config] Saving failed: %s\n", error.c_str());
                     }
                 } else {
-                    profileStatus = profileStatusText(config.language, "delete-failed", selectedName, error);
+                    profileStatus = profileStatusText("delete-failed", selectedName, error);
                 }
                 break;
             case SettingsAction::ProfileReset:  // saved profiles stay as they are until Save
                 ok = setLive(frame_perf_overlay::reduxLayout(), config.activeProfile);
-                profileStatus = profileStatusText(config.language, ok ? "reset" : "reset-failed", "", error);
+                profileStatus = profileStatusText(ok ? "reset" : "reset-failed", "", error);
                 break;
             default: break;
         }
         if (!ok && selected == nullptr && action != SettingsAction::ProfileNew && action != SettingsAction::ProfileSave &&
             action != SettingsAction::ProfileReset) {
-            profileStatus = profileStatusText(config.language, "gone", "", "");
+            profileStatus = profileStatusText("gone", "", "");
         }
         std::fprintf(stderr, "[profiles] %s\n", profileStatus.c_str());
         return ok;
@@ -1374,8 +1472,18 @@ int runOverlay(const Options& options) {
     bool wasWorn = true;  // so starting the app is not taken as a wake
     double lastSlept = -1;  // CLOCK_BOOTTIME - CLOCK_MONOTONIC: grows by the time spent in system sleep
     bool sawSteamVrBattery = false;
+    DetachedGrab grab;  // the laser holding the pinned panel
+    const auto devicePose = [&vr](uint32_t device, vr::HmdMatrix34_t& pose) { return vr.devicePose(device, pose); };
+    // After a drag ends, saves where the panel was last shown
+    const auto saveReleasedPose = [&]() {
+        vr.applyConfig(config);
+        std::string error;
+        if (!watcher.save(config, error)) std::fprintf(stderr, "[config] Saving failed: %s\n", error.c_str());
+        settingsDirty = true;
+    };
     while (!gStopRequested && !userQuit) {
         ++loopCount;
+        bool settingChanged = false;  // a setting changed in this pass ends a drag (the setting wins)
         const double loopStart = nowSeconds();
         // Panel placement and fade (wrist fade, hide when tracking is lost, retry refused calls).
         // Done early if we're awake for something else anyway, to wake less often
@@ -1394,8 +1502,9 @@ int runOverlay(const Options& options) {
                 nextPanel = std::min(nextPanel, loopStart);  // a new interval (or anything else) shows at once
                 loadFonts(fonts, config);
                 renderer.invalidateStatic();  // the fonts may have changed
+                tray.invalidateStatic();
                 // A hand-edited layout takes effect at once (widgets off stop their sources)
-                if (renderer.setLayout(config.layout)) {
+                if (frame_perf_overlay::showLayout(config.layout, renderer, tray)) {
                     applyLayout(config.layout, scheduler, bridge);
                     std::fprintf(stderr, "[layout] reloaded: version %u, %zu widget(s), panel %dx%d\n",
                                  config.layout.version, frame_perf_overlay::enabledWidgets(config.layout).size(),
@@ -1411,8 +1520,8 @@ int runOverlay(const Options& options) {
             }
         }
         // ---- Input deadline: dashboard events only while the tab is visible; SteamVR events on the tick ----
-        if (metricsTick || settingsVisible) {
-            vr.pollEvents(events, metricsTick);
+        if (metricsTick || settingsVisible || vr.panelInteractive()) {
+            vr.pollEvents(events, metricsTick || vr.panelInteractive());
         } else {
             events.clear();
         }
@@ -1427,8 +1536,8 @@ int runOverlay(const Options& options) {
             const std::string id = pendingRename;
             pendingRename.clear();
             profileStatus = profiles.rename(id, events.keyboardText, error)
-                                ? profileStatusText(config.language, "renamed", profiles.find(id)->name, "")
-                                : profileStatusText(config.language, "rename-failed", "", error);
+                                ? profileStatusText("renamed", profiles.find(id)->name, "")
+                                : profileStatusText("rename-failed", "", error);
             std::fprintf(stderr, "[profiles] %s\n", profileStatus.c_str());
             settingsDirty |= refreshProfilesUi();
         }
@@ -1444,6 +1553,7 @@ int runOverlay(const Options& options) {
         }
 
         // Pointer on the dashboard tab
+        static bool colorUnsaved = false;
         if (!events.pointer.empty()) {
             lastPointerEvent = loopStart;
             // A press works on the layout as it is now (a file reload may have changed it)
@@ -1455,7 +1565,7 @@ int runOverlay(const Options& options) {
                     settingsDirty |= settings.pointerMove(input.x, input.y);
                     const SettingsAction drag = settings.takeDrag();
                     if (drag != SettingsAction::None) {
-                        handleSettingsAction(drag, config, watcher, vr, settings.angleStepDeg());
+                        settingChanged |= handleSettingsAction(drag, config, watcher, vr, settings.angleStepDeg());
                         settingsDirty = true;
                     }
                     break;
@@ -1473,7 +1583,8 @@ int runOverlay(const Options& options) {
                 }
                 case PointerInput::Type::Down: {
                     // The two-tap rule needs "unsaved" as of now, not as of the last draw
-                    settings.setProfilesUnsaved(profiles.unsaved(config.layout, config.activeProfile));
+                    const Placement placement = placementOf(config);
+                    settings.setProfilesUnsaved(profiles.unsaved(config.layout, config.activeProfile, &placement));
                     const SettingsAction action = settings.pointerDown(input.x, input.y, nowSeconds());
                     if (action == SettingsAction::Quit) {
                         std::fprintf(stderr, "[VR] Quit on the dashboard tab; exiting\n");
@@ -1500,16 +1611,32 @@ int runOverlay(const Options& options) {
                         updater.dismiss();
                     } else if (action >= SettingsAction::ProfileNew && action <= SettingsAction::ProfileReset) {
                         handleProfileAction(action, settings.selectedProfileId());
+                        settingChanged |= profilePlaced;
+                        profilePlaced = false;
                         refreshProfilesUi();
                         nextPanel = std::min(nextPanel, nowSeconds());  // a new layout shows on the panel now
                     } else {
-                        handleSettingsAction(action, config, watcher, vr, settings.angleStepDeg());
+                        settingChanged |= handleSettingsAction(action, config, watcher, vr, settings.angleStepDeg());
                     }
                     settingsDirty = true;
                     break;
                 }
                 case PointerInput::Type::Up: settingsDirty |= settings.pointerUp(input.x, input.y); break;
                 case PointerInput::Type::Leave: settingsDirty |= settings.pointerLeave(); break;
+            }
+            // A color shows at once, and is saved when the pointer lets go
+            int which = 0;
+            unsigned rgb = 0;
+            if (settings.takeColor(which, rgb)) {
+                (which == 0 ? config.colorCpu : which == 1 ? config.colorGpu : which == 2 ? config.colorFrame : config.colorBall) = rgb;
+                vr.applyConfig(config);
+                colorUnsaved = settingsDirty = true;
+                nextPanel = std::min(nextPanel, nowSeconds());
+            }
+            if (colorUnsaved && !settings.pickingColor()) {
+                std::string colorError;
+                if (!watcher.save(config, colorError)) std::fprintf(stderr, "[config] Saving failed: %s\n", colorError.c_str());
+                colorUnsaved = false;
             }
             // An editor drop / palette / settings change goes through the compare-and-set
             uint32_t base = 0;
@@ -1529,6 +1656,17 @@ int runOverlay(const Options& options) {
         }
         if (userQuit) break;
 
+        // ---- Room pin: press on the panel = grab; it follows the laser until release ----
+        const bool wasGrabbing = grab.active();
+        const uint32_t laserDevice = wasGrabbing ? vr.dashboardLaserDevice() : vr::k_unTrackedDeviceIndexInvalid;
+        const GrabStep step = stepGrab(grab, events.grab, events.dashboardClosed || settingChanged,
+                                       vr.panelInteractive() && config.attachment == Attachment::Detached, devicePose,
+                                       config.detachedPose, laserDevice);  // in memory; saved on release
+        if (!wasGrabbing && grab.active()) std::fprintf(stderr, "[room] grabbed with device %u\n", grab.device());
+        if (events.dashboardClosed) vr.setPanelInteractive(false);
+        if (step.released) saveReleasedPose();
+        if (step.moved && config.attachment == Attachment::Detached) vr.setDetachedTransform(config.detachedPose);
+
         if (metricsTick) {
             settingsDirty |= settings.tick(loopStart);  // "press again to quit" expiry
             settingsDirty |= autostart.poll();          // reap systemctl if it finished
@@ -1546,6 +1684,17 @@ int runOverlay(const Options& options) {
             if (settingsVisible && !nowVisible) settingsDirty |= settings.pointerLeave();  // cancel an editor drag
             settingsVisible = nowVisible;
             if (!visibility.dashboardVisible) scrollEventsLogged = 0;
+            // The pinned panel takes the laser only while the dashboard is open (never game input)
+            const bool detached = config.attachment == Attachment::Detached;
+            if (detached && !config.detachedPose.valid && applyDetachedAction(SettingsAction::None, config, vr)) {
+                saveReleasedPose();  // first time in the room: put it in front once the headset is tracked
+            }
+            const bool interactive = visibility.dashboardVisible && detached && config.visible && config.detachedPose.valid;
+            if (!interactive && grab.active()) {
+                grab.end();
+                saveReleasedPose();
+            }
+            vr.setPanelInteractive(interactive);
             // The Profiles page ("unsaved changes" after any edit)
             settingsDirty |= refreshProfilesUi();
 
@@ -1623,15 +1772,13 @@ int runOverlay(const Options& options) {
                 const double c2 = cpuSeconds();
                 const double w2 = nowSeconds();
                 const bool changed = renderer.render(widgetContext(config, store, now, bridge));
+                if (tray.render(widgetContext(config, store, now, bridge))) ++trayVersion;
                 const double c3 = cpuSeconds();
                 const double w3 = nowSeconds();
                 bool sent = false;
                 if (changed) {
-                    // cairo's pixels go up as they are (premultiplied BGRA) unless FRAME_PERF_RGBA_UPLOAD is set
-                    const uint8_t* pixels =
-                        vr.panelTakesCairoPixels() ? renderer.pixels() : renderer.toRgba().data();
                     const frame_perf_overlay::GridGeometry& g = renderer.geometry();
-                    sent = vr.submitPanel(pixels, g.textureWidth, g.textureHeight, g.columns);
+                    sent = vr.submitPanel(renderer.pixels(), g.textureWidth, g.textureHeight, g.columns);
                 }
                 const double c5 = cpuSeconds();
                 renderStats.add((w3 - w2) * 1e3, (c3 - c2) * 1e3, (c5 - c3) * 1e3, changed, renderer.lastRedrawn());
@@ -1649,6 +1796,7 @@ int runOverlay(const Options& options) {
             else if (frame_perf_overlay::recordingInBackground(scheduler.demand())) {
                 // Hidden but worn: the graphs keep filling, nothing is drawn or uploaded
                 renderer.recordHistory(widgetContext(config, store, now, bridge));
+                tray.recordHistory(widgetContext(config, store, now, bridge));
             }
             // Next redraw (don't try to catch up after a delay)
             nextPanel += panelInterval;
@@ -1727,6 +1875,37 @@ int runOverlay(const Options& options) {
         }
         alertPlayer.tick();
 
+        // Test build: the stopwatch card and taps on it
+        {
+            auto read = [&](uint16_t id) {
+                const frame_perf_overlay::MetricValue* v = store.get(id);
+                return v != nullptr && v->ok;
+            };
+            namespace metric = frame_perf_overlay::metric;
+            const frame_perf_overlay::MetricValue* missing = store.get(metric::kPcHelperMissing);
+            const bool noHelper = missing != nullptr && missing->ok && missing->i32 != 0;
+            vr.setPcStreaming(read(metric::kPcCpuPct) || read(metric::kPcGpuPct) || read(metric::kPcFps) || noHelper);
+            vr.addPcFrames(bridge.takePcFrames(), bridge.pcSendsFrames(), nowSeconds());
+            vr.setPcTop(bridge.pcTop());
+        }
+        vr.setArrangement(renderer.geometry(), tray.geometry(), tray.surface(), trayVersion);
+        {
+            const auto* h = renderer.history(frame_perf_overlay::WidgetType::FramePerf);
+            const auto* pcH = renderer.history(frame_perf_overlay::WidgetType::PcPerf);
+            const auto* st = renderer.history(frame_perf_overlay::WidgetType::Streaming);
+            vr.setStreamGraphs(st ? &st->a : nullptr, st ? &st->b : nullptr);
+            vr.setGraphs(h ? &h->c : nullptr, h ? &h->d : nullptr, pcH ? &pcH->a : nullptr, pcH ? &pcH->b : nullptr, nowSeconds(),
+                         config.thresholds);
+        }
+        {
+            namespace metric = frame_perf_overlay::metric;
+            vr.recordPopData(hmdInUse(activityLevel), nowSeconds(),
+                             store.f32Or(metric::kNetDongleBase + metric::kNetAdapterSignalDbm, NAN),
+                             store.f32Or(metric::kNetHomeBase + metric::kNetAdapterSignalDbm, NAN));
+        }
+        const double nextTouch = vr.updateTouch(config, nowSeconds());
+        if (vr.takeTimerEnded()) alertPlayer.play(frame_perf_overlay::AlertSound::TimerDone, 80);
+
         // ---- Sleep until the earliest deadline ----
         now = nowSeconds();
         double wakeAt = std::min(nextMetricsTick, scheduler.nextDue(now));
@@ -1739,8 +1918,10 @@ int runOverlay(const Options& options) {
                 now - lastPointerEvent < kSettingsActiveHoldSec ? kSettingsPollSec : kSettingsIdlePollSec;
             wakeAt = std::min(wakeAt, now + pollSec);
         }
+        if (vr.panelInteractive()) wakeAt = std::min(wakeAt, now + (grab.active() ? kGrabPollSec : kSettingsPollSec));
         wakeAt = std::min(wakeAt, vr.nextPlacementAt());  // +infinity when no placement check is planned
         if (watching) wakeAt = std::min(wakeAt, nextAlertTick);
+        wakeAt = std::min(wakeAt, nextTouch);
         waitForWake(wakeAt - now);
     }
 

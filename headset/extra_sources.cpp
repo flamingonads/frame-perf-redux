@@ -114,13 +114,14 @@ AudioDevices queryAudioDevices() {
             const JsonValue* mute = sink->get("mute");
             d.outMuted = mute != nullptr && mute->isBool() && mute->boolean;
             d.outHeadphones = sinkName->text.find("platform-sound") == std::string::npos;
-            if (!d.outHeadphones) d.outName = "Speaker";  // the headset's own speakers
+            if (!d.outHeadphones) d.outName = "Frame speaker";  // the headset's own speakers
         }
     }
     if (sourceName != nullptr && sourceName->isString()) {
         if (const JsonValue* source = findByName(sources, sourceName->text)) {
             const JsonValue* desc = source->get("description");
             d.inName = shortDeviceName(desc != nullptr && desc->isString() ? desc->text : sourceName->text);
+            if (sourceName->text.find("platform-sound") != std::string::npos) d.inName = "Frame mic";  // the headset's own
             d.inVolPct = volumePct(source->get("volume"));
             const JsonValue* mute = source->get("mute");
             d.inMuted = mute != nullptr && mute->isBool() && mute->boolean;

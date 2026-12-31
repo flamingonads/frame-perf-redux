@@ -1,6 +1,6 @@
-// 画面の色の定義（ここ 1 か所にまとめる）と、WCAG 2.x のコントラスト比の計算。
-// パレット（GitHub ダーク系の地 + イメージカラー #e27dfd）。
-// 描画コードはここの色だけを使い、--contrast-report は同じ色の組み合わせを計算して合否を出す。
+// The screen's colors (all defined here) and the WCAG 2.x contrast ratio.
+// Palette (dark grounds as GitHub's + the theme color #e27dfd).
+// Drawing uses only these colors, and --contrast-report checks the same combinations and says pass or fail.
 #pragma once
 
 #include "draw.h"
@@ -8,100 +8,116 @@
 #include <vector>
 
 /**
- * 16 進の RGB（例: 0xe27dfd）から色を作る。
+ * Makes a color from hex RGB (such as 0xe27dfd).
  * @param rgb 0xRRGGBB
- * @return 色（0〜1）
+ * @return the color (0 to 1)
  */
 constexpr Color hexColor(unsigned rgb) {
     return {((rgb >> 16) & 0xFF) / 255.0, ((rgb >> 8) & 0xFF) / 255.0, (rgb & 0xFF) / 255.0};
 }
 
 /**
- * 2 つの色を混ぜる（不透明な背景の上に、半透明の色を重ねたときの見た目）。
- * @param top 上に重ねる色
- * @param bottom 下の色
- * @param alpha 上の色の不透明度（0〜1）
- * @return 混ざった色
+ * Mixes two colors (how a see-through color looks on an opaque ground).
+ * @param top the color on top
+ * @param bottom the color below
+ * @param alpha the top color's opacity (0 to 1)
+ * @return the mixed color
  */
 constexpr Color blendColor(Color top, Color bottom, double alpha) {
     return {top.r * alpha + bottom.r * (1 - alpha), top.g * alpha + bottom.g * (1 - alpha),
             top.b * alpha + bottom.b * (1 - alpha)};
 }
 
-// ---- 背景の段（GitHub ダーク系） ----
-constexpr Color kBg = hexColor(0x0d1117);            ///< パネルの地・グラフの台
-constexpr Color kCard = hexColor(0x161b22);          ///< カード
+// ---- Grounds (dark, as GitHub's) ----
+constexpr Color kBg = hexColor(0x0d1117);            ///< the panel's ground, the graphs' ground
+constexpr Color kCard = hexColor(0x161b22);          ///< cards
 constexpr Color kPanelCard = hexColor(0x22262d);     ///< panel cards: kCard 5 % lighter, so the dark pills stand out
-constexpr Color kControl = hexColor(0x21262d);       ///< ボタン・ピルの地
-constexpr Color kControlHover = hexColor(0x30363d);  ///< ボタンにポインターが乗っている・押している
-// ---- 文字 ----
-constexpr Color kText = hexColor(0xe6edf3);          ///< 本文・数字
-constexpr Color kTextMuted = hexColor(0x9198a1);     ///< 補足（見出し・単位・説明）
-constexpr Color kTextDisabled = hexColor(0x7d8590);  ///< 押せないボタンの文字
-// ---- 部品の枠（背景に対して 3:1 以上。WCAG 1.4.11） ----
+constexpr Color kControl = hexColor(0x21262d);       ///< the ground of buttons and pills
+constexpr Color kControlHover = hexColor(0x30363d);  ///< a button that is hovered or pressed
+// ---- Text ----
+constexpr Color kText = hexColor(0xe6edf3);          ///< text and numbers
+constexpr Color kTextMuted = hexColor(0x9198a1);     ///< notes (headings, units, explanations)
+constexpr Color kTextDisabled = hexColor(0x7d8590);  ///< the text of a disabled button
+// ---- Outlines (3:1 or more against the ground, WCAG 1.4.11) ----
 constexpr Color kBorder = hexColor(0x6e7681);
-// ---- イメージカラー ----
-constexpr Color kAccent = hexColor(0xe27dfd);         ///< 選択中・fps / 電力 / CPU 温度の線
-constexpr Color kAccentPressed = hexColor(0xc45fe0);  ///< 押している間（少し濃く）
-constexpr Color kOnAccent = hexColor(0x0d1117);       ///< アクセント・黄・赤の塗りの上の文字（白は 2.4:1 で不可）
-constexpr double kAccentTintAlpha = 0.20;             ///< アクセントの薄い塗り・光彩
-constexpr Color kAccentText = hexColor(0xf0c4fa);     ///< カードの上のピンクの文字（更新の帯の「新しい版があります」）
-// ---- 2 本目の線（GPU） ----
-constexpr Color kGpu = hexColor(0x58a6ff);            ///< GPU（使用率の塗り・GPU 温度の線・「GPU」の文字）
-constexpr double kGpuFillAlpha = 0.22;                ///< グラフの台の上の GPU 負荷の塗り
+// ---- Theme color ----
+constexpr Color kAccent = hexColor(0xe27dfd);         ///< selected, and the fps / power / CPU temperature lines
+constexpr Color kAccentPressed = hexColor(0xc45fe0);  ///< while pressed (a little deeper)
+constexpr Color kOnAccent = hexColor(0x0d1117);       ///< text on accent, yellow and red fills (white has only 2.4:1)
+constexpr double kAccentTintAlpha = 0.20;             ///< faint accent fill and glow
+constexpr Color kAccentText = hexColor(0xf0c4fa);     ///< pink text on a card (the update bar's "Version is available")
+// ---- The second line (GPU) ----
+constexpr Color kGpu = hexColor(0x58a6ff);            ///< GPU (load fill, temperature line, the word "GPU")
+constexpr double kGpuFillAlpha = 0.22;                ///< the GPU load fill on the graph's ground
 constexpr Color kGpuFill = blendColor(kGpu, kBg, kGpuFillAlpha);
-// ---- 状態の色（色だけで伝えない。● や文字も付ける） ----
-constexpr Color kSuccess = hexColor(0x3fb950);        ///< パネル表示中
-constexpr Color kSuccessTint = blendColor(kSuccess, kBg, 0.15);
-constexpr Color kWarn = hexColor(0xd29922);           ///< 警告（黄）: しきい値を超えた・再投影で制限中
-constexpr Color kDanger = hexColor(0xf85149);         ///< 危険（赤）: 大きく超えた・熱で制限中・失敗
-constexpr Color kQuitFill = blendColor(kDanger, kBg, 0.12);  ///< 終了ボタンの塗り（控えめ）
+// ---- The panel's three colors, chosen on the Options page. Everything on the panel, the tools and the pop-outs takes
+// them from here; the settings pages keep kAccent. Muted versions are always made from these, never chosen
+constexpr unsigned kDefaultCpu = 0xe27dfd, kDefaultGpu = 0x58a6ff, kDefaultFrame = 0x39c5bb;
+struct PanelColors {
+    unsigned cpu = kDefaultCpu, gpu = kDefaultGpu, frame = kDefaultFrame;  ///< 0xRRGGBB
+    bool operator==(const PanelColors& o) const { return cpu == o.cpu && gpu == o.gpu && frame == o.frame; }
+};
+void setPanelColors(const PanelColors& colors);
+unsigned panelColorsVersion();  ///< changes with the colors: part of every "does it need a redraw" check
+Color cpuColor();
+Color gpuColor();
+Color frameColor();
+Color latencyColor();                 ///< purple, or the CPU color once that has been changed
+constexpr double kWordAlpha = 0.55;   ///< the muted words and slider fills: this much color over the card
+inline Color mutedOnCard(Color c) { return blendColor(c, kPanelCard, kWordAlpha); }
 
-/** コントラストの確かめ方の種類。 */
+// ---- State colors (never by color alone: a dot or a word goes with them) ----
+constexpr Color kSuccess = hexColor(0x3fb950);        ///< the panel is shown
+constexpr Color kSuccessTint = blendColor(kSuccess, kBg, 0.15);
+constexpr Color kWarn = hexColor(0xd29922);           ///< warning (yellow): past a threshold, held back by reprojection
+constexpr Color kDanger = hexColor(0xf85149);         ///< danger (red): far past it, thermal limit, failure
+constexpr Color kQuitFill = blendColor(kDanger, kBg, 0.12);  ///< the Quit button's fill (subdued)
+
+/** What a contrast is checked for. */
 enum class ContrastKind {
-    Text,      ///< 文字（4.5:1 以上）
-    Ui,        ///< 部品の枠・選択状態・グラフの線・図（3:1 以上。WCAG 1.4.11）
-    Disabled,  ///< 押せないボタンの文字（WCAG では例外。読める程度の 3:1 を目安にする）
+    Text,      ///< text (4.5:1 or more)
+    Ui,        ///< outlines, selection, graph lines, shapes (3:1 or more, WCAG 1.4.11)
+    Disabled,  ///< a disabled button's text (exempt in WCAG. 3:1 as a guide, so it can be read)
 };
 
-/** 画面で使っている文字色・部品の色と、その背景の組み合わせ 1 つ。 */
+/** One combination of a text or shape color and its ground. */
 struct ContrastPair {
-    const char* what;  ///< どこで使っているか
+    const char* what;  ///< where it is used
     Color fg;
     Color bg;
     ContrastKind kind;
 };
 
 /**
- * WCAG 2.x の相対輝度。
- * @param c 色
- * @return 0（黒）〜1（白）
+ * Relative luminance, WCAG 2.x.
+ * @param c the color
+ * @return 0 (black) to 1 (white)
  */
 double relativeLuminance(Color c);
 
 /**
- * WCAG 2.x のコントラスト比。
- * @param a 色
- * @param b 色
- * @return 1〜21
+ * Contrast ratio, WCAG 2.x.
+ * @param a a color
+ * @param b a color
+ * @return 1 to 21
  */
 double contrastRatio(Color a, Color b);
 
 /**
- * 種類ごとの必要な比。
- * @param kind 種類
- * @return 4.5 か 3
+ * The ratio each kind needs.
+ * @param kind the kind
+ * @return 4.5 or 3
  */
 double requiredRatio(ContrastKind kind);
 
 /**
- * 画面で使っている組み合わせの一覧（panel.cpp・settings_panel.cpp の描画と対応させておく）。
- * @return 一覧
+ * The combinations on screen (keep in step with what panel.cpp and settings_panel.cpp draw).
+ * @return the list
  */
 const std::vector<ContrastPair>& contrastPairs();
 
 /**
- * --contrast-report: すべての組み合わせの比と合否を標準出力に書く。
- * @return すべて合格なら 0、1 つでも不合格なら 1
+ * --contrast-report: writes every combination's ratio and result to standard output.
+ * @return 0 if all pass, 1 if any fails
  */
 int printContrastReport();

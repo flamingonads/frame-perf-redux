@@ -1,6 +1,6 @@
-// 無線の状態: Steam Link の直通回線（Frame が AP になるインターフェース）と、家の Wi-Fi（Frame が子機になる
-// インターフェース）。nl80211 を libnl で直接読む（iw は起動しない）。インターフェースは名前ではなく
-// nl80211 の種類（AP / 子機）で見分ける。MAC アドレスと SSID は取り出さない。
+// The wireless state: Steam Link's direct link (the interface where the Frame is the AP) and the home Wi-Fi (where it is
+// a client). Reads nl80211 directly through libnl (never starts iw). Interfaces are told apart not by name but by
+// their nl80211 type (AP / client). MAC addresses and SSIDs are never taken out.
 #pragma once
 
 #include <string>
@@ -8,18 +8,18 @@
 struct nl_sock;
 
 /**
- * 無線の読み取り結果。値が取れないときは NaN。
- * 直通回線に相手がいればそちら、いなければ家の Wi-Fi の接続先（AP）の値を入れる。
+ * What was read. NaN where a value is unknown.
+ * Holds the direct link's values if someone is on it, otherwise those of the home Wi-Fi's AP.
  */
 struct WifiInfo {
-    bool interfaceUp = false;   ///< 直通回線か家の Wi-Fi のインターフェースがある
-    bool connected = false;     ///< どちらかでつながっている
-    bool homeWifi = false;      ///< true なら家の Wi-Fi（子機として AP につながっている）、false なら直通回線
-    double signalDbm;           ///< 電波の強さ（dBm。直通は avg ack signal、家の Wi-Fi は signal）
-    double txLinkMbps;          ///< Frame → 相手（PC / AP）のリンク速度
-    double rxLinkMbps;          ///< 相手 → Frame のリンク速度
-    double rxMbps;              ///< 実際に受け取っている量（相手 → Frame、映像はこちら）
-    double txMbps;              ///< 実際に送っている量（Frame → 相手）
+    bool interfaceUp = false;   ///< there is an interface for the direct link or the home Wi-Fi
+    bool connected = false;     ///< connected through one of them
+    bool homeWifi = false;      ///< true for the home Wi-Fi (a client of an AP), false for the direct link
+    double signalDbm;           ///< signal strength (dBm. Direct link: avg ack signal, home Wi-Fi: signal)
+    double txLinkMbps;          ///< link rate from the Frame to the other side (PC / AP)
+    double rxLinkMbps;          ///< link rate from the other side to the Frame
+    double rxMbps;              ///< what really comes in (other side to Frame, the video is here)
+    double txMbps;              ///< what really goes out (Frame to other side)
 
     WifiInfo();
 };
@@ -66,7 +66,7 @@ int widthMhzFromNl80211(unsigned nl80211Width);
 WifiInfo combineAdapters(const WifiAdapters& adapters);
 
 /**
- * nl80211 のソケットを 1 本持ち続けて、インターフェースとステーションの情報を問い合わせる。書き込み（設定変更）はしない。
+ * Keeps one nl80211 socket and asks for interface and station information. Never writes (changes no settings).
  */
 class WifiLink {
 public:
@@ -76,9 +76,9 @@ public:
     WifiLink& operator=(const WifiLink&) = delete;
 
     /**
-     * 直通回線、なければ家の Wi-Fi のステーションの情報と、流れている量（前回からの差分）を読む。
-     * @param now 現在時刻（秒、単調増加）
-     * @return 読み取り結果
+     * Reads the station information of the direct link, or else the home Wi-Fi, and the traffic (since the last read).
+     * @param now the time now (s, monotonic)
+     * @return what was read
      */
     WifiInfo read(double now);
 
@@ -90,7 +90,7 @@ public:
     WifiAdapters readAdapters(double now);
 
     /**
-     * 流れている量の計算をやり直す（読み取りを止めていたあと、止めていた間の平均を出さないため）。次の read の量は NaN。
+     * Starts the traffic figures over (after a pause in reading, so it doesn't give the pause's average). The next read's are NaN.
      */
     void resetCounters() {
         apCounters_.lastTime = -1.0;
@@ -98,9 +98,9 @@ public:
     }
 
 private:
-    /** 1 つのインターフェースの statistics の読み取りと、前回の値。 */
+    /** Reading one interface's statistics, with the last values. */
     struct Counters {
-        std::string name;  ///< インターフェース名（変わったら開き直す）
+        std::string name;  ///< the interface's name (opened again if it changes)
         int rxFd = -1;
         int txFd = -1;
         double lastTime = -1.0;
@@ -112,9 +112,9 @@ private:
         Counters();
     };
 
-    /** nl80211 の種類で見つけたインターフェース。 */
+    /** An interface found by its nl80211 type. */
     struct Interface {
-        unsigned ifindex = 0;  ///< 0 なら無い
+        unsigned ifindex = 0;  ///< 0 if there is none
         std::string name;
         int freqMhz = 0;   ///< only while the interface is on a channel
         int widthMhz = 0;
@@ -123,52 +123,52 @@ private:
 
     nl_sock* socket_ = nullptr;
     int family_ = -1;
-    double lastDiscover_ = -1.0;  ///< 最後にインターフェースを探した時刻
-    Interface ap_;                ///< 直通回線（AP）
-    Interface station_;           ///< 家の Wi-Fi（子機）
+    double lastDiscover_ = -1.0;  ///< when the interfaces were last looked for
+    Interface ap_;                ///< direct link (AP)
+    Interface station_;           ///< home Wi-Fi (client)
     Counters apCounters_;
     Counters stationCounters_;
 
     /**
-     * nl80211 のソケットを用意する（失敗したら次の read で作り直す）。
-     * @return 使えるなら true
+     * Sets up the nl80211 socket (after a failure the next read makes a new one).
+     * @return true if it can be used
      */
     bool ensureSocket();
 
     /**
-     * nl80211 のインターフェースの一覧（GET_INTERFACE のダンプ）から、AP と子機を 1 つずつ探す。
+     * Finds one AP and one client in nl80211's list of interfaces (a GET_INTERFACE dump).
      */
     void discoverInterfaces();
 
     /**
-     * nl80211 のメッセージを送って、返事を callback で受け取る。失敗したらソケットを作り直す印を付ける。
+     * Sends an nl80211 message and takes the answers through callback. A failure marks the socket for making anew.
      * @param command NL80211_CMD_*
-     * @param ifindex 0 でなければ NL80211_ATTR_IFINDEX に入れる
-     * @param callback 1 件ごとに呼ばれる
-     * @param arg callback に渡す
-     * @return 送って受け取れたら true
+     * @param ifindex goes into NL80211_ATTR_IFINDEX unless 0
+     * @param callback called for every answer
+     * @param arg passed to callback
+     * @return true if it was sent and answered
      */
     bool dump(int command, unsigned ifindex, int (*callback)(struct nl_msg*, void*), void* arg);
 
     /**
-     * statistics のバイト数を読んで、前回からの流量を計算する。
-     * @param counters 書き換える読み取りの状態
-     * @param name インターフェース名（空なら何もしない）
-     * @param now 現在時刻（秒）
+     * Reads the byte counts in statistics and works out the traffic since the last time.
+     * @param counters the reading state to change
+     * @param name the interface's name (empty: does nothing)
+     * @param now the time now (s)
      */
     static void updateCounters(Counters& counters, const std::string& name, double now);
 
     /**
-     * statistics の数値ファイルを先頭から読み直す。
-     * @param fd 開いてあるファイル
-     * @param value 書き込み先
-     * @return 読めたら true
+     * Reads a number file in statistics again from the start.
+     * @param fd the open file
+     * @param value where it goes
+     * @return true if it was read
      */
     static bool readCounter(int fd, unsigned long long& value);
 
     /**
-     * statistics のファイルを閉じて、流量の計算をやり直しにする。
-     * @param counters 書き換える読み取りの状態
+     * Closes the statistics files and starts the traffic figures over.
+     * @param counters the reading state to change
      */
     static void closeCounters(Counters& counters);
 };

@@ -1,4 +1,4 @@
-// /proc と /sys からの読み取りの実装。すべて O_RDONLY で開き、書き込みはしない。
+// Reading /proc and /sys. Everything is opened O_RDONLY, nothing is written.
 #include "sensors.h"
 
 #include <dirent.h>
@@ -15,10 +15,10 @@
 namespace {
 
 /**
- * ディレクトリの中の名前を並べて返す（. と .. を除く）。
- * @param dir ディレクトリのパス
- * @param prefix この文字列で始まる名前だけにする（空ならすべて）
- * @return 名前の一覧（自然順: hwmon2 < hwmon10）
+ * Lists the names in a directory (without . and ..).
+ * @param dir the directory's path
+ * @param prefix only names that start with this (empty: all)
+ * @return the names (natural order: hwmon2 < hwmon10)
  */
 std::vector<std::string> listDir(const std::string& dir, const std::string& prefix) {
     std::vector<std::string> names;
@@ -31,7 +31,7 @@ std::vector<std::string> listDir(const std::string& dir, const std::string& pref
         names.push_back(name);
     }
     ::closedir(d);
-    // 末尾の数字を数値として比べる（hwmon2 と hwmon10 の順番を正しくする）
+    // Compares the digits at the end as numbers (so that hwmon2 comes before hwmon10)
     std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) {
         const size_t ia = a.find_last_not_of("0123456789") + 1;
         const size_t ib = b.find_last_not_of("0123456789") + 1;
@@ -44,9 +44,9 @@ std::vector<std::string> listDir(const std::string& dir, const std::string& pref
 }
 
 /**
- * 小さなテキストファイルを 1 回だけ読む（走査時の name / type / label 用）。
- * @param path パス
- * @return 中身（末尾の改行は除く）。読めなければ空
+ * Reads a small text file once (name / type / label while scanning).
+ * @param path the path
+ * @return what is in it (without the line break at the end), empty if it can't be read
  */
 std::string readSmallFile(const std::string& path) {
     const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
@@ -61,25 +61,25 @@ std::string readSmallFile(const std::string& path) {
 }
 
 /**
- * ファイルがあるか調べる。
- * @param path パス
- * @return あれば true
+ * Checks whether a file exists.
+ * @param path the path
+ * @return true if it does
  */
 bool fileExists(const std::string& path) {
     return ::access(path.c_str(), F_OK) == 0;
 }
 
 /**
- * 文字列が指定の文字列で始まるか。
- * @param text 調べる文字列
- * @param prefix 先頭
- * @return 始まっていれば true
+ * Does a string start with the given text?
+ * @param text the string to check
+ * @param prefix the start
+ * @return true if it does
  */
 bool startsWith(const std::string& text, const std::string& prefix) {
     return text.compare(0, prefix.size(), prefix) == 0;
 }
 
-/** fan1_input を回転数（rpm）にするための割る数（SteamOS 同梱のファン制御の設定と同じ換算）。 */
+/** What fan1_input is divided by for rpm (as in the fan control settings that come with SteamOS). */
 constexpr double kFanRpmScale = 2.0;
 
 }  // namespace
@@ -128,7 +128,7 @@ void Sensors::closeAll() {
 void Sensors::discover(const std::string& root) {
     closeAll();
 
-    // 温度: thermal_zone の type で分類する（番号は起動ごとに変わりうる）
+    // Temperatures: sorted by thermal_zone type (the numbers can change with every boot)
     const std::string thermalDir = root + "/sys/class/thermal/";
     for (const auto& zone : listDir(thermalDir, "thermal_zone")) {
         const std::string base = thermalDir + zone;
@@ -148,7 +148,7 @@ void Sensors::discover(const std::string& root) {
         }
     }
 
-    // hwmon: name で探す（消費電力 max34417_*、ファン）
+    // hwmon: found by name (power max34417_*, fan)
     const std::string hwmonDir = root + "/sys/class/hwmon/";
     struct Channel {
         Source watts;
@@ -186,7 +186,7 @@ void Sensors::discover(const std::string& root) {
             fan_ = openSource(base + "/fan1_input", name);
         }
     }
-    // チップ名の順に並べる（表示を毎回同じ順にする）
+    // Sorted by chip name (the same order every time)
     std::stable_sort(channels.begin(), channels.end(), [](const Channel& a, const Channel& b) {
         return a.watts.name.substr(0, a.watts.name.find('/')) < b.watts.name.substr(0, b.watts.name.find('/'));
     });
@@ -197,7 +197,7 @@ void Sensors::discover(const std::string& root) {
         powerVolts_.push_back(c.volts);
     }
 
-    // CPU クロック: cpufreq の policy ごと
+    // CPU clock: for each cpufreq policy
     const std::string cpufreqDir = root + "/sys/devices/system/cpu/cpufreq/";
     for (const auto& policy : listDir(cpufreqDir, "policy")) {
         cpuFreqs_.push_back(openSource(cpufreqDir + policy + "/scaling_cur_freq", policy));
@@ -208,7 +208,7 @@ void Sensors::discover(const std::string& root) {
         cpuHwMaxMHz_.push_back(readLong(hwMax, khz) ? static_cast<double>(khz) / 1000.0 : kNoValue);
         if (hwMax.fd >= 0) ::close(hwMax.fd);
     }
-    // 大コア（いちばん番号の大きい CPU）
+    // The big core (the CPU with the highest number)
     for (int cpu = 15; cpu >= 0; --cpu) {
         const std::string path =
             root + "/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cpufreq/scaling_cur_freq";
@@ -218,7 +218,7 @@ void Sensors::discover(const std::string& root) {
         }
     }
 
-    // GPU クロック: devfreq の名前に gpu を含むもの
+    // GPU clock: the devfreq with gpu in its name
     const std::string devfreqDir = root + "/sys/class/devfreq/";
     for (const auto& dev : listDir(devfreqDir, "")) {
         if (dev.find("gpu") == std::string::npos) continue;
@@ -228,7 +228,7 @@ void Sensors::discover(const std::string& root) {
         break;
     }
 
-    // バッテリーと充電器: power_supply の type / 名前で探す
+    // Battery and charger: found by power_supply type / name
     const std::string psDir = root + "/sys/class/power_supply/";
     for (const auto& ps : listDir(psDir, "")) {
         const std::string base = psDir + ps;
@@ -260,12 +260,12 @@ void Sensors::discover(const std::string& root) {
         }
     }
 
-    // iio の温度: name で vadc を探す（device 番号は変わりうる）
+    // iio temperatures: vadc is found by name (device numbers can change)
     const std::string iioDir = root + "/sys/bus/iio/devices/";
     for (const auto& dev : listDir(iioDir, "iio:device")) {
         const std::string base = iioDir + dev + "/";
         if (readSmallFile(base + "name") != "c400000.spmi:pmic@0:vadc@9000") continue;
-        // display_right は -17℃ などおかしな値なので読まない
+        // display_right isn't read, its values make no sense (such as -17 C)
         displayTemp_ = openSource(base + "in_temp_display_left_therm_input", "display_left");
         exhaustTemp_ = openSource(base + "in_temp_pcba_at_fan_exhaust_input", "fan_exhaust");
         heatsinkTemp_ = openSource(base + "in_temp_pcba_at_heat_sink_fins_input", "heat_sink_fins");
@@ -280,7 +280,7 @@ void Sensors::discover(const std::string& root) {
         break;
     }
 
-    // 熱による制限: cooling_device の type で CPU と GPU を分ける
+    // Thermal limits: cooling_device type tells CPU from GPU
     const std::string coolingDir = root + "/sys/class/thermal/";
     for (const auto& dev : listDir(coolingDir, "cooling_device")) {
         const std::string base = coolingDir + dev + "/";
@@ -310,7 +310,7 @@ void Sensors::resetSelfBaseline() {
 
 long Sensors::readRaw(const Source& source, char* buffer, size_t size) {
     if (source.fd < 0 || size == 0) return -1;
-    // sysfs / procfs は先頭（offset 0）から読み直すと最新の値が作り直される
+    // Reading sysfs / procfs from the start (offset 0) again gives fresh values
     const ssize_t n = ::pread(source.fd, buffer, size - 1, 0);
     if (n < 0) return -1;
     buffer[n] = '\0';
@@ -345,7 +345,7 @@ double Sensors::maxTempC(const std::vector<Source>& sources) {
 }
 
 void Sensors::readCpuUsage(SensorSample& sample) {
-    // cpu 行は先頭にあるので 4KB で足りる（後ろの intr 行などは読まない）
+    // The cpu lines come first, so 4 KB is enough (the intr line and so on aren't read)
     char buffer[4096];
     sample.corePct.clear();
     sensor_math::CpuTicks current;
@@ -411,7 +411,7 @@ void Sensors::readPower(SensorSample& sample) {
             if (ch.label == "vph") {
                 if (std::isnan(sample.powerMainW)) sample.powerMainW = ch.watts;
             } else {
-                // vph 以外は vph から分かれたレール。vph と足すと二重に数える
+                // Everything but vph is a rail that branches off vph. Adding them to vph would count twice
                 rails += ch.watts;
                 anyRail = true;
             }
@@ -591,15 +591,15 @@ void Sensors::readThermal(SensorSample& sample) {
 }
 
 void Sensors::readThrottle(SensorSample& sample) {
-    // 軽い（1 回 0.03ms 程度）
+    // cheap (about 0.03 ms each time)
     sample.throttleCpu = anyCooling(cpuCooling_);
     sample.throttleGpu = anyCooling(gpuCooling_);
 }
 
 void Sensors::readFan(SensorSample& sample) {
     long long v = 0;
-    // fan1_input はタコパルスの周期数で、1 回転 = 2 周期。Valve の SteamOS に入っている
-    // ファン制御の設定も 2 で割って回転数にしているので、それに合わせる
+    // fan1_input counts tacho pulse cycles, and one turn is two cycles. The fan control settings in Valve's SteamOS
+    // also divide by 2 to get rpm, so this does the same
     sample.fanRpm = readLong(fan_, v) ? static_cast<double>(v) / kFanRpmScale : kNoValue;
 }
 
@@ -614,7 +614,7 @@ void Sensors::resetWifiCounters() {
 
 std::string Sensors::describe() const {
     std::string out;
-    const auto state = [&](const Source& s) { out += s.fd >= 0 ? s.path : "（見つからない）"; };
+    const auto state = [&](const Source& s) { out += s.fd >= 0 ? s.path : "(not found)"; };
     const auto count = [&](size_t n, const char* unit) {
         out += std::to_string(n);
         out += unit;
@@ -625,20 +625,20 @@ std::string Sensors::describe() const {
             out += s.name;
         }
     };
-    out += "CPU 温度: ";
-    count(cpuTemps_.size(), " 個");
+    out += "CPU temperature: ";
+    count(cpuTemps_.size(), " found");
     names(cpuTemps_);
-    out += "\nGPU 温度: ";
-    count(gpuTemps_.size(), " 個");
+    out += "\nGPU temperature: ";
+    count(gpuTemps_.size(), " found");
     names(gpuTemps_);
-    out += "\nDDR 温度: ";
+    out += "\nDDR temperature: ";
     state(ddrTemp_);
-    out += "\nCPU クロック: ";
-    count(cpuFreqs_.size(), " policy / 大コア ");
+    out += "\nCPU clock: ";
+    count(cpuFreqs_.size(), " policies / big core ");
     state(cpuBigFreq_);
-    out += "\nGPU クロック: ";
+    out += "\nGPU clock: ";
     state(gpuFreq_);
-    out += "\n消費電力: ";
+    out += "\nPower: ";
     count(powers_.size(), " ch");
     for (const auto& s : powers_) {
         out += "\n  ";
@@ -646,23 +646,23 @@ std::string Sensors::describe() const {
         out += " -> ";
         out += s.path;
     }
-    out += "\nファン: ";
+    out += "\nFan: ";
     state(fan_);
-    out += "\nバッテリー: ";
+    out += "\nBattery: ";
     state(batCapacity_);
-    out += "\n充電器: ";
+    out += "\nCharger: ";
     state(chargerOnline_);
-    out += "\niio 温度: ";
+    out += "\niio temperature: ";
     state(displayTemp_);
     out += " / ";
     state(exhaustTemp_);
     out += " / ";
     state(heatsinkTemp_);
-    out += "\n熱制限: CPU ";
-    count(cpuCooling_.size(), " 個");
+    out += "\nThermal limit: CPU ";
+    count(cpuCooling_.size(), " found");
     names(cpuCooling_);
     out += " / GPU ";
-    count(gpuCooling_.size(), " 個");
+    count(gpuCooling_.size(), " found");
     names(gpuCooling_);
     return out;
 }

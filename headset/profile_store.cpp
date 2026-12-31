@@ -1,3 +1,4 @@
+#include "layout_edit.h"
 #include "profile_store.h"
 
 #include "atomic_file.h"
@@ -54,7 +55,8 @@ std::string ProfileStore::cleanName(const std::string& name) {
 
 std::string ProfileStore::toJson(const Profile& profile) {
     return "{\n  \"name\": " + jsonString(profile.name) +
-           ",\n  \"layout\": " + frame_perf_overlay::layoutToJson(profile.layout, 2) + "\n}\n";
+           ",\n  \"layout\": " + frame_perf_overlay::layoutToJson(profile.layout, 2) +
+           (profile.hasPlacement ? ",\n  \"placement\": " + placementToJson(profile.placement) : std::string()) + "\n}\n";
 }
 
 bool ProfileStore::fromJson(const std::string& text, Profile& out, std::vector<std::string>& warnings,
@@ -69,9 +71,13 @@ bool ProfileStore::fromJson(const std::string& text, Profile& out, std::vector<s
     }
     Profile p;
     if (!frame_perf_overlay::layoutFromJson(*layout, p.layout, warnings, error)) return false;
+    frame_perf_overlay::keepOwnWidgets(p.layout);
     p.name = name != nullptr && name->isString() ? cleanName(name->text) : "";
     out.name = p.name;
     out.layout = p.layout;
+    const JsonValue* placement = root.get("placement");
+    out.hasPlacement = placement != nullptr && placement->isObject();
+    if (out.hasPlacement) out.placement = placementFromJson(*placement, warnings);
     return true;
 }
 
@@ -104,9 +110,14 @@ const Profile* ProfileStore::find(const std::string& id) const {
     return nullptr;
 }
 
-bool ProfileStore::unsaved(const frame_perf_overlay::Layout& live, const std::string& activeId) const {
-    if (const Profile* active = find(activeId)) return !live.sameWidgets(active->layout);
-    return std::none_of(profiles_.begin(), profiles_.end(), [&](const Profile& p) { return live.sameWidgets(p.layout); });
+bool ProfileStore::unsaved(const frame_perf_overlay::Layout& live, const std::string& activeId,
+                           const Placement* placement) const {
+    const auto same = [&](const Profile& p) {
+        return live.sameWidgets(p.layout) &&
+               (placement == nullptr || (p.hasPlacement && samePlacement(*placement, p.placement)));
+    };
+    if (const Profile* active = find(activeId)) return !same(*active);
+    return std::none_of(profiles_.begin(), profiles_.end(), same);
 }
 
 Profile* ProfileStore::findMutable(const std::string& id) {
@@ -130,7 +141,8 @@ bool ProfileStore::keepDamaged(const std::string& id, std::string& error) {
     return false;
 }
 
-bool ProfileStore::create(const frame_perf_overlay::Layout& layout, std::string& id, std::string& error) {
+bool ProfileStore::create(const frame_perf_overlay::Layout& layout, std::string& id, std::string& error,
+                          const Placement* placement) {
     if (!canCreate()) {
         error = "all " + std::to_string(kMaxProfiles) + " profiles are used";
         return false;
@@ -150,6 +162,10 @@ bool ProfileStore::create(const frame_perf_overlay::Layout& layout, std::string&
     p.id = kPrefix + std::to_string(n);
     p.name = "Profile " + std::to_string(n);
     p.layout = layout;
+    if (placement != nullptr) {
+        p.hasPlacement = true;
+        p.placement = *placement;
+    }
     if (!write(p, error)) return false;
     profiles_.push_back(p);
     std::sort(profiles_.begin(), profiles_.end(),
@@ -159,7 +175,8 @@ bool ProfileStore::create(const frame_perf_overlay::Layout& layout, std::string&
     return true;
 }
 
-bool ProfileStore::save(const std::string& id, const frame_perf_overlay::Layout& layout, std::string& error) {
+bool ProfileStore::save(const std::string& id, const frame_perf_overlay::Layout& layout, std::string& error,
+                        const Placement* placement) {
     Profile* p = findMutable(id);
     if (p == nullptr) {
         error = "no profile " + id;
@@ -167,6 +184,10 @@ bool ProfileStore::save(const std::string& id, const frame_perf_overlay::Layout&
     }
     Profile next = *p;
     next.layout = layout;
+    if (placement != nullptr) {
+        next.hasPlacement = true;
+        next.placement = *placement;
+    }
     if (!write(next, error)) return false;
     *p = next;
     ++revision_;

@@ -1,4 +1,4 @@
-// 画素の変換が完全に一致するかと、設定ファイルの回帰テスト（SteamVR や機器は要らない）。
+// Checks that the pixel conversion matches exactly, and regression tests for the settings file (needs no SteamVR or device).
 #include "config.h"
 #include "draw.h"
 #include "json.h"
@@ -18,7 +18,7 @@
 namespace {
 #define CHECK(expr) do { if (!(expr)) throw std::runtime_error(#expr); } while (false)
 
-// 前の変換のやり方。比べる基準として、本体とは別にここに残す
+// The old conversion, kept here apart from the program to compare with
 void referenceRgba(cairo_surface_t* surface, std::vector<uint8_t>& out) {
     static const auto table = [] {
         std::vector<uint8_t> values(256 * 256);
@@ -48,7 +48,7 @@ void referenceRgba(cairo_surface_t* surface, std::vector<uint8_t>& out) {
     }
 }
 
-// 正解は整数の割り算で直接出す（どちらの変換の表や近道にも頼らない）
+// The right answer comes straight from integer division (relies on neither conversion's table or shortcuts)
 void expectedRgba(cairo_surface_t* surface, std::vector<uint8_t>& out) {
     cairo_surface_flush(surface);
     const int width = cairo_image_surface_get_width(surface), height = cairo_image_surface_get_height(surface);
@@ -72,8 +72,8 @@ void expectedRgba(cairo_surface_t* surface, std::vector<uint8_t>& out) {
 }
 
 void pixels() {
-    // 色と透明度の全組み合わせ。乗算済みとしてはありえない値も含める
-    // （前の変換もこれは折り返さず 255 で止めていた）
+    // Every combination of color and alpha, also values that premultiplied pixels can't have
+    // (the old conversion stopped these at 255 too, instead of wrapping)
     cairo_surface_t* image = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 256, 256);
     CHECK(cairo_surface_status(image) == CAIRO_STATUS_SUCCESS);
     auto* data = reinterpret_cast<uint32_t*>(cairo_image_surface_get_data(image));
@@ -87,8 +87,8 @@ void pixels() {
     CHECK(actual == expected);
     cairo_surface_destroy(image);
 
-    // 4 画素の塊、余りのすべての長さ、行末の詰め物（でたらめな値で埋める）、出力の使い回しを試す。
-    // 行は不透明・透明度 0 で色あり・半透明・混在の 4 種類
+    // Tries blocks of 4 pixels, every length of remainder, padding at the end of a row (filled with junk), and a reused output.
+    // Four kinds of rows: opaque, colored with alpha 0, half clear, mixed
     constexpr int height = 4;
     const uint32_t fractional[] = {0x01010002, 0x7f7f20ff, 0xfe80fe40, 0x03030201};
     const uint32_t mixed[] = {0xff123456, 0x00123456, 0x807f4020, 0x0180ff02};
@@ -115,17 +115,16 @@ void configuration(const std::string& directory) {
     const std::string path = directory + "/config.json";
     Config config;
     config.visible = config.updateCheck = config.wristFade = false;
-    config.language = Language::En;
     config.attachment = Attachment::RightWrist;
     config.posX = -0.1234; config.posY = 0.5432; config.posZ = -2.314;
     config.yawDeg = -123.4; config.pitchDeg = 45.67; config.rollDeg = 12.34;
     config.leftWrist = {-0.1234, 0.2345, -0.3456, -45.67, 123.4, -23.45};
     config.rightWrist = {0.3456, -0.2345, 0.1234, -123.4, 23.45, 45.67};
-    config.wristFadeEndDeg = 84.32; config.clockFormat = 12;
+    config.wristFadeStartDeg = 21.25; config.wristFadeEndDeg = 84.32; config.clockFormat = 12;
     config.widthM = 0.4567; config.alpha = 0.7654;
     config.updateIntervalMs = 1234; config.graphSeconds = 123;
     config.fontPath = "Japanese-日本語\\font\".ttf";
-    // NUL を含む ASCII の制御文字はすべてエスケープして書き、読み戻して同じになること
+    // All ASCII control characters, NUL too, are written escaped and read back the same
     for (char c = 0; c < 32; ++c) config.boldFontPath += c;
     config.boldFontPath += "\\\"font.ttf";
     const struct { const char* name; double Thresholds::*member; double value; } fields[] = {
@@ -170,17 +169,17 @@ void configuration(const std::string& directory) {
     CHECK(loadConfig(path, loaded, warnings, error) && warnings.empty());
     CHECK(loaded.visible == config.visible && loaded.updateCheck == config.updateCheck && loaded.wristFade == config.wristFade);
     CHECK(loaded.alertHeadsetBatteryLowOnly && loaded.alertControllerBatteryLowOnly);
-    CHECK(loaded.language == config.language && loaded.attachment == config.attachment);
+    CHECK(loaded.attachment == config.attachment);
     CHECK(loaded.posX == config.posX && loaded.posY == config.posY && loaded.posZ == config.posZ);
     CHECK(loaded.yawDeg == config.yawDeg && loaded.pitchDeg == config.pitchDeg && loaded.rollDeg == config.rollDeg);
     CHECK(!(loaded.leftWrist != config.leftWrist) && !(loaded.rightWrist != config.rightWrist));
-    CHECK(loaded.wristFadeEndDeg == config.wristFadeEndDeg && loaded.clockFormat == config.clockFormat);
+    CHECK(loaded.wristFadeStartDeg == config.wristFadeStartDeg && loaded.wristFadeEndDeg == config.wristFadeEndDeg && loaded.clockFormat == config.clockFormat);
     CHECK(loaded.widthM == config.widthM && loaded.alpha == config.alpha);
     CHECK(loaded.updateIntervalMs == config.updateIntervalMs && loaded.graphSeconds == config.graphSeconds);
     CHECK(loaded.fontPath == config.fontPath && loaded.boldFontPath == config.boldFontPath);
     for (const auto& field : fields) CHECK(loaded.thresholds.*field.member == field.value);
 
-    // 書き込みに失敗したら、元のファイルを残して一時ファイル（ここではリンク）を消すこと
+    // If writing fails, the old file stays and the temporary file (here a link) is removed
     CHECK(::symlink("/dev/full", (path + ".tmp").c_str()) == 0);
     loaded.alpha = 0.1;
     CHECK(!saveConfig(path, loaded, error));
@@ -188,7 +187,7 @@ void configuration(const std::string& directory) {
     CHECK(loadConfig(path, loaded, warnings, error) && loaded.alpha == config.alpha);
 }
 
-// 開発用の任意の計測（CTest では時間を判定しない）
+// An optional measurement for development (CTest doesn't judge the time)
 void benchmark() {
     const char* const kinds[] = {"opaque", "translucent", "opaque-with-edges", "transparent", "random-premultiplied"};
     for (const auto& dimensions : {std::pair<int, int>{512, 460}, {1600, 738}}) {
@@ -230,7 +229,7 @@ void benchmark() {
                 }
                 return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / repeats;
             };
-            // 5 回、順番を入れ替えながら測り、ぶれを減らすため中央値を出す
+            // Measured 5 times in changing order, and the median is given, to even it out
             std::vector<double> oldTimes, newTimes;
             for (int sample = 0; sample < 5; ++sample) {
                 if (sample % 2 == 0) { oldTimes.push_back(measure(referenceRgba)); newTimes.push_back(measure(surfaceToRgba)); }

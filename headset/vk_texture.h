@@ -1,6 +1,6 @@
-// オーバーレイ用の Vulkan テクスチャ（SetOverlayTexture で渡す）。
-// SetOverlayRaw は差し替えのたびに 15〜40ms テクスチャが無い状態になり（ちらつき）、
-// 共有メモリ経由なので終了時のコンポジタの SIGBUS の疑いもあるため使わない。
+// A Vulkan texture for an overlay (passed with SetOverlayTexture).
+// SetOverlayRaw isn't used: every swap leaves 15 to 40ms without a texture (flicker),
+// and as it goes through shared memory it is a suspect for the compositor's SIGBUS at exit.
 #pragma once
 
 #include <vulkan/vulkan.h>
@@ -9,8 +9,8 @@
 #include <string>
 
 /**
- * OpenVR が指定する GPU・拡張で作った Vulkan のデバイス一式。
- * OpenVR の初期化後に作り、VR_Shutdown の後で壊す。
+ * A Vulkan device made with the GPU and extensions OpenVR names.
+ * Made after OpenVR starts, destroyed after VR_Shutdown.
  */
 class VulkanContext {
 public:
@@ -20,37 +20,37 @@ public:
     VulkanContext& operator=(const VulkanContext&) = delete;
 
     /**
-     * インスタンス・デバイス・キュー・コマンドプールを作る（OpenVR が初期化済みであること）。
-     * @param error 失敗したときの理由
-     * @return 成功したら true
+     * Makes the instance, device, queue and command pool (OpenVR must be running).
+     * @param error the reason for a failure
+     * @return true on success
      */
     bool init(std::string& error);
 
-    /** 作ったものをすべて壊す。何も作っていなければ何もしない。 */
+    /** Destroys all that was made. Does nothing if nothing was. */
     void destroy();
 
     /**
-     * 条件に合うメモリの種類を探す。
-     * @param typeBits 使える種類のビット（VkMemoryRequirements::memoryTypeBits）
-     * @param properties 必要な性質
-     * @return 種類の番号。見つからなければ UINT32_MAX
+     * Finds a fitting memory type.
+     * @param typeBits the usable types, as bits (VkMemoryRequirements::memoryTypeBits)
+     * @param properties the needed properties
+     * @return the type's index, UINT32_MAX if none fits
      */
     uint32_t findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags properties) const;
 
-    /** @return 初期化済みなら true */
+    /** @return true once set up */
     bool ready() const { return device_ != VK_NULL_HANDLE; }
 
-    /** @return Vulkan のインスタンス */
+    /** @return the Vulkan instance */
     VkInstance instance() const { return instance_; }
-    /** @return HMD をつないでいる GPU */
+    /** @return the GPU the HMD is connected to */
     VkPhysicalDevice physicalDevice() const { return physicalDevice_; }
-    /** @return 論理デバイス */
+    /** @return the logical device */
     VkDevice device() const { return device_; }
-    /** @return 転送に使うキュー */
+    /** @return the queue for transfers */
     VkQueue queue() const { return queue_; }
-    /** @return キューファミリーの番号 */
+    /** @return the queue family's index */
     uint32_t queueFamily() const { return queueFamily_; }
-    /** @return コマンドプール */
+    /** @return the command pool */
     VkCommandPool commandPool() const { return commandPool_; }
 
 private:
@@ -63,8 +63,8 @@ private:
 };
 
 /**
- * 1 枚のオーバーレイに送るテクスチャ。画像を 2 枚持って交互に書き込む
- * （コンポジタが前の画像を読んでいる最中に書き換えないため）。
+ * The texture for one overlay. Has two images and writes them in turn
+ * (so it never writes to an image the compositor is still reading).
  */
 class OverlayTexture {
 public:
@@ -74,30 +74,30 @@ public:
     OverlayTexture& operator=(const OverlayTexture&) = delete;
 
     /**
-     * 画像・転送用バッファ・コマンドバッファを作る。
-     * @param context 初期化済みの Vulkan
-     * @param width 幅（px）
-     * @param height 高さ（px）
-     * @param error 失敗したときの理由
+     * Makes the images, transfer buffer and command buffer.
+     * @param context a Vulkan context that is set up
+     * @param width the width (px)
+     * @param height the height (px)
+     * @param error the reason for a failure
      * @param bgra B8G8R8A8 (cairo's ARGB32 bytes as they are) instead of R8G8B8A8
-     * @return 成功したら true
+     * @return true on success
      */
     bool create(VulkanContext& context, int width, int height, std::string& error, bool bgra = false);
 
-    /** 作ったものを壊す（GPU の処理が終わるのを待ってから）。 */
+    /** Destroys what was made (after waiting for the GPU). */
     void destroy();
 
     /**
-     * RGBA の画素を GPU の画像に写し、SetOverlayTexture でオーバーレイに渡す。
-     * 転送の完了を待ってから渡すので、渡した時点で画像は完成している。
+     * Copies RGBA pixels to a GPU image and passes it to the overlay with SetOverlayTexture.
+     * It waits for the transfer first, so the image is complete when it is handed over.
      * @param overlayHandle vr::VROverlayHandle_t
-     * @param rgba 非乗算済み RGBA 8bit（width * height * 4 バイト）
-     * @param error 失敗したときの理由
-     * @return 成功したら true
+     * @param rgba non-premultiplied RGBA, 8 bit (width * height * 4 bytes)
+     * @param error the reason for a failure
+     * @return true on success
      */
     bool update(uint64_t overlayHandle, const uint8_t* rgba, std::string& error);
 
-    /** @return 作成済みなら true */
+    /** @return true if it was made */
     bool ready() const { return fence_ != VK_NULL_HANDLE; }
 
 private:
@@ -107,8 +107,8 @@ private:
     VkFormat format_ = VK_FORMAT_R8G8B8A8_UNORM;
     VkImage images_[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
     VkDeviceMemory imageMemory_[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
-    bool imageUsed_[2] = {false, false};  ///< 一度でも書いたか（レイアウト遷移の元を決める）
-    int next_ = 0;                        ///< 次に書く画像
+    bool imageUsed_[2] = {false, false};  ///< whether it was ever written (sets the layout it changes from)
+    int next_ = 0;                        ///< the image to write next
     VkBuffer staging_ = VK_NULL_HANDLE;
     VkDeviceMemory stagingMemory_ = VK_NULL_HANDLE;
     void* stagingMapped_ = nullptr;

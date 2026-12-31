@@ -1,4 +1,4 @@
-// 自動起動の切り替えの実装。
+// Switching autostart.
 #include "autostart.h"
 
 #include <fcntl.h>
@@ -14,8 +14,8 @@
 namespace {
 
 /**
- * systemd のユーザー設定のフォルダ（$XDG_CONFIG_HOME/systemd/user、既定は ~/.config/systemd/user）。
- * @return パス
+ * The folder of systemd's user units ($XDG_CONFIG_HOME/systemd/user, by default ~/.config/systemd/user).
+ * @return the path
  */
 std::string systemdUserDir() {
     const char* xdg = std::getenv("XDG_CONFIG_HOME");
@@ -25,8 +25,8 @@ std::string systemdUserDir() {
 }
 
 /**
- * systemctl の絶対パスを探す（fork した子で PATH を探さずに済むよう、親で先に決める）。
- * @return 見つかったパス。無ければ空
+ * Finds systemctl's absolute path (settled in the parent, so the forked child needn't search PATH).
+ * @return the path, empty if not found
  */
 std::string findSystemctl() {
     for (const char* path : {"/usr/bin/systemctl", "/bin/systemctl"}) {
@@ -46,7 +46,7 @@ Autostart::Autostart() {
 }
 
 Autostart::~Autostart() {
-    // 終了時に実行中なら、待たずに手放す（systemctl は短時間で終わる。回収できなかった分は init が引き取る）
+    // Still running at exit: let go without waiting (systemctl is quick, and init collects what is left)
     if (errorPipe_ >= 0) ::close(errorPipe_);
 }
 
@@ -56,7 +56,7 @@ bool Autostart::refresh() {
     if (::stat(unitPath_.c_str(), &st) != 0) {
         status_.state = AutostartStatus::State::NotInstalled;
     } else {
-        // enable で作られるのはシンボリックリンクなので lstat で有無を見る
+        // enable makes a symbolic link, so lstat tells whether it is there
         status_.state = ::lstat(linkPath_.c_str(), &st) == 0 ? AutostartStatus::State::Enabled
                                                               : AutostartStatus::State::Disabled;
     }
@@ -70,31 +70,31 @@ bool Autostart::request(bool enable) {
     const bool already = enable == (status_.state == AutostartStatus::State::Enabled);
     if (already) return false;
     if (systemctl_.empty()) {
-        std::fprintf(stderr, "[自動起動] systemctl が見つかりません\n");
+        std::fprintf(stderr, "[autostart] systemctl not found\n");
         status_.failed = true;
         return false;
     }
 
     int fds[2];
     if (::pipe2(fds, O_CLOEXEC) != 0) {
-        std::fprintf(stderr, "[自動起動] pipe に失敗: %s\n", std::strerror(errno));
+        std::fprintf(stderr, "[autostart] pipe failed: %s\n", std::strerror(errno));
         status_.failed = true;
         return false;
     }
-    // 子に渡す引数は fork の前に作っておく（子では async-signal-safe な呼び出しだけにする）
+    // The child's arguments are made before the fork (the child may only make async-signal-safe calls)
     const char* verb = enable ? "enable" : "disable";
     char* const argv[] = {const_cast<char*>(systemctl_.c_str()), const_cast<char*>("--user"),
                           const_cast<char*>(verb), const_cast<char*>(kUnitName), nullptr};
     const pid_t pid = ::fork();
     if (pid < 0) {
-        std::fprintf(stderr, "[自動起動] fork に失敗: %s\n", std::strerror(errno));
+        std::fprintf(stderr, "[autostart] fork failed: %s\n", std::strerror(errno));
         ::close(fds[0]);
         ::close(fds[1]);
         status_.failed = true;
         return false;
     }
     if (pid == 0) {
-        // 子: 標準出力と標準エラーをパイプへ、標準入力は /dev/null。ほかの fd は閉じてから systemctl に置き換わる
+        // Child: standard output and error to the pipe, standard input from /dev/null. Closes the other fds, then becomes systemctl
         ::dup2(fds[1], STDOUT_FILENO);
         ::dup2(fds[1], STDERR_FILENO);
         const int devnull = ::open("/dev/null", O_RDONLY);
@@ -111,7 +111,7 @@ bool Autostart::request(bool enable) {
     requestedEnable_ = enable;
     status_.busy = true;
     status_.failed = false;
-    std::fprintf(stderr, "[自動起動] systemctl --user %s %s を実行します（PID %d）\n", verb, kUnitName,
+    std::fprintf(stderr, "[autostart] running systemctl --user %s %s (PID %d)\n", verb, kUnitName,
                  static_cast<int>(pid));
     return true;
 }
@@ -131,7 +131,7 @@ bool Autostart::poll() {
     drainPipe();
     int status = 0;
     const pid_t done = ::waitpid(child_, &status, WNOHANG);
-    if (done == 0) return false;  // まだ実行中
+    if (done == 0) return false;  // still running
     drainPipe();
     ::close(errorPipe_);
     errorPipe_ = -1;
@@ -139,18 +139,18 @@ bool Autostart::poll() {
     status_.busy = false;
 
     const bool ok = done > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0;
-    // systemctl の出力（Created symlink ... / Removed ...）は改行をつなげて 1 行でログに残す
+    // systemctl's output (Created symlink ... / Removed ...) goes to the log as one line
     std::string output = childOutput_;
     for (char& c : output) {
         if (c == '\n') c = ' ';
     }
     const char* verb = requestedEnable_ ? "enable" : "disable";
     if (ok) {
-        std::fprintf(stderr, "[自動起動] %s が終わりました: %s\n", verb, output.empty() ? "（出力なし）" : output.c_str());
+        std::fprintf(stderr, "[autostart] %s finished: %s\n", verb, output.empty() ? "(no output)" : output.c_str());
     } else {
         const int code = done > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-        std::fprintf(stderr, "[自動起動] %s に失敗しました（終了コード %d）: %s\n", verb, code,
-                     output.empty() ? "（出力なし）" : output.c_str());
+        std::fprintf(stderr, "[autostart] %s failed (exit code %d): %s\n", verb, code,
+                     output.empty() ? "(no output)" : output.c_str());
     }
     status_.failed = !ok;
     refresh();

@@ -1,11 +1,11 @@
-// SteamVR ダッシュボードに出す設定パネル（描画・ボタンの当たり判定・操作の反映）。
+// The settings panel in the SteamVR dashboard (drawing, button hit test, applying actions).
 #pragma once
 
 #include "autostart.h"
 #include "config.h"
 #include "layout_editor.h"  // the Layout page
 #include "profiles_ui.h"    // the Profiles page
-#include "update_check.h"  // vendor/frame-updater/cpp（CMake の include dir で見つかる）
+#include "update_check.h"  // vendor/frame-updater/cpp (found through CMake's include dir)
 
 #include <cstdint>
 #include <initializer_list>
@@ -18,61 +18,62 @@ struct UiText;
 typedef struct _cairo cairo_t;
 typedef struct _cairo_surface cairo_surface_t;
 
-/** 設定パネルのボタンが表す操作。 */
+/** What the settings panel's buttons stand for. */
 enum class SettingsAction {
     None,
     ShowOn,
     ShowOff,
-    LanguageJa,
-    LanguageEn,
     RingOn,       ///< floor center ring on
     RingOff,      ///< floor center ring off
-    AttachHead,   ///< 固定先を頭に
-    AttachLeft,   ///< 固定先を左手（のコントローラー）に
-    AttachRight,  ///< 固定先を右手（のコントローラー）に
+    AttachHead,   ///< attach to the head
+    AttachLeft,   ///< attach to the left hand (its controller)
+    AttachRight,  ///< attach to the right hand (its controller)
+    AttachDetached,  ///< pin in the room
+    BringInFront,    ///< room pin: put it in front of me (needs the headset pose: the caller does it)
     PresetLeftBottom,
     PresetCenterBottom,
     PresetRightBottom,
     PresetLeftTop,
     PresetRightTop,
-    PresetWrist,  ///< 選んでいる手首の位置と向きを標準（WristPose の既定値）に戻す
-    MoveLeft,     ///< 左へ（頭: 2cm、手首: パネル自身の軸で 1cm）
-    MoveRight,    ///< 右へ
-    MoveUp,       ///< 上へ
-    MoveDown,     ///< 下へ
-    MoveNear,     ///< 頭: 見える方向のまま 5cm 近づける。手首: パネルの面の向き（見ている人の方）へ 1cm
-    MoveFar,      ///< 頭: 見える方向のまま 5cm 遠ざける。手首: 面の向きの逆へ 1cm
-    YawLeft,      ///< 面を左へ向ける（yaw を減らす）
-    YawRight,     ///< 面を右へ向ける（yaw を増やす）
-    PitchUp,      ///< 面を上へ向ける（pitch を増やす）
-    PitchDown,    ///< 面を下へ向ける（pitch を減らす）
-    RollLeft,     ///< 画面内で左に回す（面を見て反時計回り。roll を増やす）
-    RollRight,    ///< 画面内で右に回す（面を見て時計回り。roll を減らす）
-    FaceMe,       ///< 今の位置のまま、面を頭に向ける（roll はそのまま。頭のときだけ）
-    FaceForward,  ///< 回転なし（0, 0, 0）に戻す（頭のときだけ）
-    AngleStep1,   ///< 向きのボタンの刻みを 1° に（設定パネルの中だけで扱う）
-    AngleStep5,   ///< 向きのボタンの刻みを 5° に（設定パネルの中だけで扱う）
-    FadeOn,       ///< 手首のとき、傾けると消す
-    FadeOff,      ///< 手首のとき、傾けても消さない
-    FadeAngleDown,  ///< 消える角度を 5° 小さく（35° まで）
-    FadeAngleUp,    ///< 消える角度を 5° 大きく（90° まで）
+    PresetWrist,  ///< puts the selected wrist's position and facing back to the default (WristPose)
+    MoveLeft,     ///< to the left (head: 2cm, wrist: 1cm along the panel's own axis)
+    MoveRight,    ///< to the right
+    MoveUp,       ///< up
+    MoveDown,     ///< down
+    MoveNear,     ///< head: 5cm closer in the same direction. Wrist: 1cm out of the panel (toward the viewer)
+    MoveFar,      ///< head: 5cm farther in the same direction. Wrist: 1cm the other way
+    YawLeft,      ///< turn the front to the left (less yaw)
+    YawRight,     ///< turn the front to the right (more yaw)
+    PitchUp,      ///< turn the front up (more pitch)
+    PitchDown,    ///< turn the front down (less pitch)
+    RollLeft,     ///< turn left in the plane (counterclockwise seen from the front, more roll)
+    RollRight,    ///< turn right in the plane (clockwise seen from the front, less roll)
+    FaceMe,       ///< turns the front to the head where the panel is (roll stays, head only)
+    FaceForward,  ///< back to no rotation (0, 0, 0) (head only)
+    AngleStep1,   ///< the facing buttons move by 1° (only inside the settings panel)
+    AngleStep5,   ///< the facing buttons move by 5° (only inside the settings panel)
+    FadeOn,       ///< on a wrist: fade on tilt
+    FadeOff,      ///< on a wrist: no fade on tilt
+    /// the fade slider's two knobs, 5 degrees a notch from 0 to 90. A press comes in as FadeStart*, the nearer knob takes it
+    FadeStart0, FadeStartLast = FadeStart0 + 18,
+    FadeEnd0, FadeEndLast = FadeEnd0 + 18,
     SizeDown,
     SizeUp,
     AlphaDown,
     AlphaUp,
-    ClockOff,     ///< 時計を出さない
-    Clock12,      ///< 時計を 12 時間制に
-    Clock24,      ///< 時計を 24 時間制に
+    ClockOff,     ///< no clock
+    Clock12,      ///< 12 hour clock
+    Clock24,      ///< 24 hour clock
     Reset,
-    Quit,  ///< アプリを終了（2 回目の押下で確定したときだけ返る）
-    AutostartOn,   ///< 自動起動を有効に（systemctl --user enable）
-    AutostartOff,  ///< 自動起動を無効に（systemctl --user disable）
-    UpdateCheckNow,     ///< ［確認］: 24 時間のキャッシュを無視してその場で確かめる（呼び出し側で扱う）
-    UpdateInstall,      ///< ［更新］の 1 回目: 確認の表示に切り替えるだけ
-    UpdateConfirmYes,   ///< 確認の「更新する」: 実際にインストールを始める（呼び出し側で扱う）
-    UpdateConfirmNo,    ///< 確認の「やめる」: 確認を取り消す
-    UpdateRetry,        ///< 失敗のあとの「もう一度」（呼び出し側で扱う）
-    UpdateDismiss,      ///< 「入れました」/「失敗しました」の表示を閉じる（呼び出し側で扱う）
+    Quit,  ///< quit the app (returned only once the second press confirms it)
+    AutostartOn,   ///< autostart on (systemctl --user enable)
+    AutostartOff,  ///< autostart off (systemctl --user disable)
+    UpdateCheckNow,     ///< the check button: checks now, ignoring the 24 hour cache (the caller handles it)
+    UpdateInstall,      ///< the first press of Update: only switches to the confirmation
+    UpdateConfirmYes,   ///< the confirmation's Update: starts the install (the caller handles it)
+    UpdateConfirmNo,    ///< the confirmation's Cancel
+    UpdateRetry,        ///< "Try again" after a failure (the caller handles it)
+    UpdateDismiss,      ///< closes the "installed" / "failed" message (the caller handles it)
     // Dashboard pages
     PageLayout,      ///< show the layout editor (handled inside the panel)
     PagePlacement,   ///< show the placement cards (handled inside the panel)
@@ -107,30 +108,36 @@ enum class SettingsAction {
     // The Options page (redux)
     PageOptions,
     BatteryNimh, BatteryAlkaline,
+    PopoutsHover, PopoutsStay,
+    ToolsClose, ToolsStay,
+    BallDistance0, BallDistanceLast = BallDistance0 + 4,  ///< the touch ball's slider, 10 mm a notch
+    ColorCpu, ColorGpu, ColorFrame, ColorBall,  ///< open the color box (inside the panel)
+    ColorField, ColorReset, ColorDone,       ///< in the box: the caller polls takeColor()
 };
 
 /** Which page the dashboard tab shows. */
 enum class SettingsPage { Layout, Placement, Profiles, Alerts, Options };
 
 /**
- * 操作を設定に反映する（Quit と None は何もしない）。位置と向きのボタンは、今の固定先（頭・左手・右手）の値を動かす。
- * @param action 操作
- * @param config 書き換える設定
- * @param angleStepDeg 向きのボタン（左右・上下・回す）の刻み（度。1 か 5）。その刻みの目盛りに寄せて動かす
- * @return 設定が変わったら true
+ * Applies an action to the settings (Quit and None do nothing). Position and facing buttons change the current attachment's values.
+ * @param action the action
+ * @param config the settings to change
+ * @param angleStepDeg the facing buttons' step (degrees, 1 or 5). They move to that step's marks
+ * @return true if the settings changed
  */
 bool applySettingsAction(SettingsAction action, Config& config, double angleStepDeg = 1.0);
 
 /**
- * 設定パネルの画像を描き、レーザーポインターの位置からボタンを判定する係。
+ * Draws the settings panel's image and finds the button under the laser pointer.
  */
 class SettingsPanel {
+    friend struct SettingsPanelTestAccess;  // tests read the button labels
 public:
-    /** 「アプリを終了」を 1 回押してから、確定の 2 回目を待つ秒数。 */
+    /** How long "Quit app" waits for the second, confirming press (s). */
     static constexpr double kQuitConfirmSec = 3.0;
 
     /**
-     * @param fonts 使うフォント（このオブジェクトより長く生きていること）
+     * @param fonts the fonts to use (must outlive this object)
      */
     explicit SettingsPanel(const FontSet& fonts);
     ~SettingsPanel();
@@ -138,10 +145,10 @@ public:
     SettingsPanel& operator=(const SettingsPanel&) = delete;
 
     /**
-     * 今の設定と、ポインターが乗っている・押しているボタンの状態でパネルを描く。
-     * @param config 今の設定（言語もここから）
-     * @param autostart 自動起動の今の状態
-     * @param update 新しい版の確認・インストールの今の状態
+     * Draws the panel from the settings and the hovered and pressed buttons.
+     * @param config the settings now
+     * @param autostart the state of autostart now
+     * @param update the state of the update check and install now
      */
     void render(const Config& config, const AutostartStatus& autostart, const frame_updater::UpdateStatus& update,
                 const ProfilesUiState& profiles = ProfilesUiState());
@@ -154,10 +161,10 @@ public:
     bool syncLayout(const frame_perf_overlay::Layout& layout) { return editor_.sync(layout); }
 
     /**
-     * ポインターが動いた。
-     * @param x 左端からの px
-     * @param y 上端からの px
-     * @return 乗っているボタンが変わった（描き直しが要る）なら true
+     * The pointer moved.
+     * @param x px from the left edge
+     * @param y px from the top edge
+     * @return true if the hovered button changed (needs a redraw)
      */
     bool pointerMove(double x, double y);
     /** @return the level reached by dragging a slider knob since the last call (None: nothing) */
@@ -180,6 +187,18 @@ public:
 
     /** @return true while the editor holds a press or a drag (poll the pointer at the fast rate) */
     bool editorBusy() const { return editor_.busy(); }
+
+    /**
+     * The color picked in the color box since the last call.
+     * @param which 0 CPU, 1 GPU, 2 Frame
+     * @param rgb 0xRRGGBB
+     * @return false if there is none
+     */
+    bool takeColor(int& which, unsigned& rgb);
+    /** @return true while the pointer drags through the color box (the caller saves when it lets go) */
+    bool pickingColor() const { return pressed_ == SettingsAction::ColorField; }
+    /** Opens the color box (--dump-settings-png, tests) */
+    void openColorBox(int which) { colorBox_ = which; colorPlaced_ = false; }
 
     /** Switches the page (tests, --dump-settings-png). */
     void showPage(SettingsPage page) { page_ = page; }
@@ -210,71 +229,71 @@ public:
     const LayoutEditor& editor() const { return editor_; }
 
     /**
-     * ボタンが押された。「アプリを終了」は 1 回目で確認の表示に変わり、kQuitConfirmSec 秒以内の 2 回目で Quit を返す。
-     * @param x 左端からの px
-     * @param y 上端からの px
-     * @param now 現在時刻（秒、単調増加）
-     * @return 押されたボタンの操作（ボタンの外・終了の 1 回目なら None）
+     * A button was pressed. "Quit app" first asks for confirmation, and a second press within kQuitConfirmSec returns Quit.
+     * @param x px from the left edge
+     * @param y px from the top edge
+     * @param now the time now (s, monotonic)
+     * @return the pressed button's action (None outside the buttons and for the first Quit press)
      */
     SettingsAction pointerDown(double x, double y, double now);
 
     /**
-     * ボタンが離された。Also ends an editor drag (a drop may queue an edit: takeLayoutCommit).
-     * @param x 左端からの px
-     * @param y 上端からの px
-     * @return 押している表示を消した（描き直しが要る）なら true
+     * The button was released. Also ends an editor drag (a drop may queue an edit: takeLayoutCommit).
+     * @param x px from the left edge
+     * @param y px from the top edge
+     * @return true if a pressed look was cleared (needs a redraw)
      */
     bool pointerUp(double x, double y);
 
     /**
-     * ポインターがパネルから外れた。
-     * @return 描き直しが要るなら true
+     * The pointer left the panel.
+     * @return true if it needs a redraw
      */
     bool pointerLeave();
 
     /**
-     * 時間で変わる表示（終了の確認の期限切れ）を進める。
-     * @param now 現在時刻（秒、単調増加）
-     * @return 描き直しが要るなら true
+     * Moves on what changes with time (the quit confirmation running out).
+     * @param now the time now (s, monotonic)
+     * @return true if it needs a redraw
      */
     bool tick(double now);
 
     /**
-     * 描いた画像を OpenVR 用の非乗算済み RGBA にして返す。
-     * @return width() * height() * 4 バイト
+     * Returns the drawn image as non-premultiplied RGBA for OpenVR.
+     * @return width() * height() * 4 bytes
      */
     const std::vector<uint8_t>& toRgba();
 
     /**
-     * 描いた画像を PNG で保存する。
-     * @param path 保存先
-     * @return 保存できたら true
+     * Saves the drawn image as a PNG.
+     * @param path where to save it
+     * @return true if saved
      */
     bool writePng(const std::string& path) const;
 
     /**
-     * 見た目の確認用に「もう一度押すと終了」の状態にする（--dump-settings-png 用）。
+     * Shows the "press again to quit" state, to check its look (for --dump-settings-png).
      */
     void armQuitForPreview();
 
     /**
-     * 見た目の確認用に、更新の確認（「%s に更新しますか？」）の状態にする（--dump-settings-png 用）。
+     * Shows the update confirmation ("Update to %s?"), to check its look (for --dump-settings-png).
      */
     void armUpdateConfirmForPreview();
 
-    /** @return 画像の幅（px） */
+    /** @return the image's width (px) */
     int width() const;
-    /** @return 画像の高さ（px） */
+    /** @return the image's height (px) */
     int height() const;
 
     /**
-     * 向きのボタン（左右・上下）の今の刻み。設定ファイルには保存せず、起動するたびに 1° から始まる。
-     * @return 刻み（度。1 か 5）
+     * The facing buttons' step now. Not saved in the settings file, it starts at 1° every time.
+     * @return the step (degrees, 1 or 5)
      */
     double angleStepDeg() const { return angleStepDeg_; }
 
 private:
-    /** ボタン 1 個。文言は描くときに言語の表から引く。 */
+    /** One button. Its text is looked up when it is drawn. */
     struct Button {
         SettingsAction action;
         double x, y, w, h;
@@ -286,17 +305,27 @@ private:
     std::vector<uint8_t> rgba_;
     std::vector<Button> buttons_;
     /** Which set of card buttons is laid out (was wristLayout_, a bool). */
-    enum class ButtonMode { Layout, Head, Wrist, Profiles, Alerts, Options };
-    ButtonMode mode_ = ButtonMode::Head;  ///< 今のボタンの配置（固定先・ページが変わったら render() で置き直す）
+    enum class ButtonMode { Layout, Head, Wrist, Room, Profiles, Alerts, Options };
+    ButtonMode mode_ = ButtonMode::Head;  ///< where the buttons are now (render() places them again when the attachment or page changed)
     SettingsPage page_ = SettingsPage::Placement;  ///< The tab opens on Placement, the first page
     LayoutEditor editor_;                       ///< the Layout page
     SettingsAction hover_ = SettingsAction::None;
-    bool autostartInstalled_ = true;  ///< 最後に描いたときユニットがあったか（無ければ自動起動のボタンは押せない）
+    bool autostartInstalled_ = true;  ///< whether the unit was there at the last draw (without it the autostart buttons can't be pressed)
     SettingsAction drag_ = SettingsAction::None;
+    int fadeStartNotch_ = 9, fadeEndNotch_ = 15;  ///< the fade knobs as last drawn or dragged
+    // The color box over the Options page
+    int colorBox_ = -1;                    ///< 0 CPU, 1 GPU, 2 Frame, 3 touch ball, -1 closed
+    bool colorPlaced_ = false;             ///< the ring is where the pointer put it, not worked out from the color
+    double colorX_ = 0, colorY_ = 0;       ///< the ring, in the field
+    bool colorPicked_ = false;             ///< pickedRgb_ waits for takeColor()
+    unsigned pickedRgb_ = 0;
+    cairo_surface_t* colorField_ = nullptr;  ///< every color, drawn once
+    void pickColor(double x, double y);
+    void drawColorBox(const Pen& pen, const UiText& text, const Config& config);
     SettingsAction pressed_ = SettingsAction::None;
     bool quitArmed_ = false;
     double quitArmedUntil_ = 0.0;
-    bool updateConfirmArmed_ = false;  ///< 「更新する」を 1 回押して、確認の表示を出している間
+    bool updateConfirmArmed_ = false;  ///< Update was pressed once and the confirmation is showing
     // The Profiles page
     std::string selectedProfile_;                    ///< "" = none
     std::vector<std::string> profileRowIds_;         ///< the ids of the rows as last drawn
@@ -304,80 +333,80 @@ private:
     SettingsAction profileArmed_ = SettingsAction::None;  ///< Use / Reset / Delete waiting for the second tap
     double profileArmedUntil_ = 0.0;
     std::vector<SettingsAction> profileDisabled_;    ///< Profiles page buttons drawn disabled (not hittable)
-    double angleStepDeg_ = 1.0;        ///< 向きのボタンの刻み（度）。「1° ずつ / 5° ずつ」で切り替える（起動中だけ覚える）
+    double angleStepDeg_ = 1.0;        ///< the facing buttons' step (degrees), switched by "By 1° / By 5°" (remembered only while running)
 
     /**
-     * 3 つのカードのボタンの配置を作る（起動時と、固定先が頭と手首のあいだで変わったとき。下の段と更新の帯は
-     * render() のたびに置き直す）。手首のときは、位置のボタンが「手首の標準の位置」だけになり、向きのカードの
-     * いちばん下の段が「自分に向ける / 正面向き」から「傾けると消す」「消える角度」に変わる。
+     * Places the three cards' buttons (at start, and when the attachment changes between head and wrist. The bottom row and
+     * the update bar are placed in every render()). On a wrist the only position button is "Default wrist position", and the
+     * facing card's last rows change from "Face me / Face forward" to fade on tilt and the fade slider.
      */
     void layoutButtons();
 
     /**
-     * 座標にあるボタンを探す。
-     * @param x 左端からの px
-     * @param y 上端からの px
-     * @return ボタンの操作。無ければ None
+     * Finds the button at a point.
+     * @param x px from the left edge
+     * @param y px from the top edge
+     * @return the button's action, None if there is none
      */
     SettingsAction hitTest(double x, double y) const;
 
     /**
-     * ボタンの文言を言語の表から引く。
-     * @param action ボタンの操作
-     * @param text 言語の表
-     * @return 文言
+     * Looks up a button's text.
+     * @param action the button's action
+     * @param text the texts
+     * @return the text
      */
     std::string labelOf(SettingsAction action, const UiText& text) const;
 
     /**
-     * 操作からボタンを探す。
-     * @param action 操作
-     * @return ボタン。無ければ nullptr
+     * Finds a button by its action.
+     * @param action the action
+     * @return the button, nullptr if there is none
      */
     const Button* findButton(SettingsAction action) const;
 
     /**
-     * 下の段・更新の帯のボタンを置く（文言の幅が言語や状態で変わるので、描くたびに位置を決め直す）。
-     * 既にあるボタンは位置を置き直すだけ、無ければ足す。
-     * @param action 操作
-     * @param x 左
-     * @param y 上
-     * @param w 幅
-     * @param h 高さ
+     * Places a button of the bottom row or the update bar (their width depends on text and state, so every draw places them again).
+     * A button that exists is only moved, otherwise it is added.
+     * @param action the action
+     * @param x left
+     * @param y top
+     * @param w width
+     * @param h height
      */
     void placeFooterButton(SettingsAction action, double x, double y, double w, double h);
 
     /**
-     * セグメント切り替え（丸い枠のピルの中で、選択中がアクセントの塗り ＋ ✓）を描く。2 択でも 3 択でも使う。
-     * @param pen 描画の道具
-     * @param text 言語の表
-     * @param actions 左から順の操作（ボタンとして置いてあること）
-     * @param selected 選択中の番号（0 から。-1 = どれでもない）
-     * @param usable 押せるか（押せないときは枠なし・薄い文字）
+     * Draws a switch (a rounded pill whose selected part has accent fill + check mark). For two choices or more.
+     * @param pen the drawing tools
+     * @param text the texts
+     * @param actions the actions from the left (their buttons must be placed)
+     * @param selected the selected one (from 0, -1 = none)
+     * @param usable whether it can be pressed (if not: no outline, faint text)
      */
     void drawSegmented(const Pen& pen, const UiText& text, std::initializer_list<SettingsAction> actions, int selected,
                        bool usable) const;
 
     /**
-     * 1 つのボタン（位置・微調整・− / ＋・既定に戻す）を描く。
-     * @param pen 描画の道具
-     * @param text 言語の表
-     * @param action 操作
-     * @param selected 選ばれている（位置のボタン）ならアクセントの塗り ＋ ✓
-     * @param size 文字の大きさ（入りきらなければ小さくする）
-     * @param rotateIcon 回す向きの絵（-1 = 文言の左に反時計回り ⟲、+1 = 文言の右に時計回り ⟳、0 = なし）。
-     *                   フォントに ⟲ ⟳ の字が無いので線で描く
-     * @param check selected のとき ✓ を付けるか（false なら塗りだけの強調ボタン。更新の帯の［更新する］）
+     * Draws one button (position, nudge, - / +, reset).
+     * @param pen the drawing tools
+     * @param text the texts
+     * @param action the action
+     * @param selected if selected (position buttons), accent fill + check mark
+     * @param size the text size (made smaller if it doesn't fit)
+     * @param rotateIcon the rotate icon (-1 = ⟲ counterclockwise left of the text, +1 = ⟳ clockwise right of it, 0 = none).
+     *                   The font has no ⟲ ⟳, so they are drawn with lines
+     * @param check whether selected adds a check mark (false: an accented button with fill only, the update bar's Update)
      */
     void drawButton(const Pen& pen, const UiText& text, SettingsAction action, bool selected, double size,
                     int rotateIcon = 0, bool check = true) const;
 
     /**
-     * 見出しと、右上の状態のピル（● パネル表示中 / ○ パネル非表示）を描く。
-     * @param pen 描画の道具
-     * @param text 言語の表
-     * @param config 今の設定
-     * @return 状態のピルの左端の x（新しい版の確認の帯はこの左に置く）
+     * Draws the title and the status pill at the top right (● Panel shown / ○ Panel hidden).
+     * @param pen the drawing tools
+     * @param text the texts
+     * @param config the settings now
+     * @return the x of the pill's left edge (the update bar goes left of it)
      */
     double drawHeader(const Pen& pen, const UiText& text, const Config& config) const;
 
@@ -392,65 +421,69 @@ private:
     /** The Alerts page (redux): one row per voice alert with On / Off and Test. Places its buttons. */
     void drawAlertsPage(const Pen& pen, const UiText& text, const Config& config);
 
-    /** The Options page (redux): controller batteries, center marker, autostart and language. Places its buttons. */
+    /** The Options page (redux): controller batteries, center marker, autostart, pop-outs, side panel, colors and ball. Places its buttons. */
+    /** The fade slider: where the panel begins to fade and where it is gone. Dimmed while the fade is off. */
+    void drawFadeSlider(const Pen& pen, const UiText& text, const Config& config) const;
+    void drawNotches(const Pen& pen, SettingsAction first, int at, const char* low, const char* high, double trackX,
+                     double notch, double y, double h, bool on);
     void drawOptionsPage(const Pen& pen, const UiText& text, const Config& config, const AutostartStatus& autostart);
     /** A Profiles page button; a disabled one is drawn faded and isn't hittable */
     void drawProfileButton(const Pen& pen, const UiText& text, SettingsAction action, double x, double y, double w,
                            bool enabled, bool primary);
 
     /**
-     * 左のカード「パネル」（表示・大きさ・透明度・時計・既定に戻す）を描く。
-     * @param pen 描画の道具
-     * @param text 言語の表
-     * @param config 今の設定
+     * Draws the left card, "Panel" (show, size, opacity, clock, reset).
+     * @param pen the drawing tools
+     * @param text the texts
+     * @param config the settings now
      */
     void drawPanelCard(const Pen& pen, const UiText& text, const Config& config) const;
 
     /**
-     * 真ん中のカード「位置」（固定先・位置のボタン・微調整の十字・近く / 遠く・いまの位置）を描く。
-     * 頭のときは位置のボタンが 5 つ（左上・右上・左下・中央下・右下）、手首のときは「手首の標準の位置」の 1 つ。
-     * @param pen 描画の道具
-     * @param text 言語の表
-     * @param config 今の設定
+     * Draws the middle card, "Position" (attachment, position buttons, nudge cross, Closer / Farther, the position now).
+     * The head has 5 position buttons (upper left and right, lower left, center and right), a wrist only "Default wrist position".
+     * @param pen the drawing tools
+     * @param text the texts
+     * @param config the settings now
      */
     void drawPositionCard(const Pen& pen, const UiText& text, const Config& config) const;
 
     /**
-     * 右のカード「向き」（回す・上下・左右の十字、刻みの 1° / 5°、いまの向き）を描く。いちばん下の段は、頭のときは
-     * 自分に向ける / 正面向き、手首のときは「傾けると消す」と「消える角度」。
-     * @param pen 描画の道具
-     * @param text 言語の表
-     * @param config 今の設定
+     * Draws the right card, "Facing" (rotate, up and down, left and right, the 1° / 5° step, the facing now). The last rows are
+     * "Face me / Face forward" for the head, and fade on tilt with the fade slider for a wrist.
+     * @param pen the drawing tools
+     * @param text the texts
+     * @param config the settings now
      */
     void drawFacingCard(const Pen& pen, const UiText& text, const Config& config) const;
 
     /**
-     * 下の段（言語・自動起動・終了）と、いちばん下の 1 行の説明を描く。
-     * @param pen 描画の道具
-     * @param text 言語の表
-     * @param config 今の設定
-     * @param autostart 自動起動の今の状態
+     * Draws the bottom row (quit) and the one-line note.
+     * @param pen the drawing tools
+     * @param text the texts
+     * @param config the settings now
+     * @param autostart the state of autostart now
      */
     void drawFooter(const Pen& pen, const UiText& text, const Config& config, const AutostartStatus& autostart);
 
     /**
-     * 見出しの行の、見出しと状態のピルの間に出す、新しい版の確認・インストールの帯（いつも見えている 1 行 ＋ 右のボタン）。
-     * @param pen 描画の道具
-     * @param text 言語の表
-     * @param config 今の設定
-     * @param update 新しい版の確認・インストールの今の状態
-     * @param left 帯の左端の x
-     * @param right 帯の右端の x
+     * The update check and install bar between the title and the status pill (always one line + buttons on the right).
+     * @param pen the drawing tools
+     * @param text the texts
+     * @param config the settings now
+     * @param update the state of the update check and install now
+     * @param left the x of the bar's left edge
+     * @param right the x of the bar's right edge
      */
-    void drawUpdateBar(const Pen& pen, const UiText& text, const Config& config, const frame_updater::UpdateStatus& update,
+    void drawUpdateBar(const Pen& pen, const UiText& text, const frame_updater::UpdateStatus& update,
                        double left, double right);
 };
 
 /**
- * ダッシュボードの下に並ぶサムネイル（アイコン）を描く。言語によらず同じ（「Perf」の文字とグラフ）。
- * @param fonts 使うフォント
- * @param size 一辺の px
- * @param rgba 非乗算済み RGBA の書き込み先
- * @param pngPath 空でなければ PNG にも保存する
+ * Draws the thumbnail (icon) for the row below the dashboard (the word "Perf" and a graph).
+ * @param fonts the fonts to use
+ * @param size the length of a side (px)
+ * @param rgba where the non-premultiplied RGBA goes
+ * @param pngPath also saved as a PNG here, unless empty
  */
 void renderThumbnail(const FontSet& fonts, int size, std::vector<uint8_t>& rgba, const std::string& pngPath = "");

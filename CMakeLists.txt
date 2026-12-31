@@ -7,8 +7,8 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# SteamVR に同梱の OpenVR ライブラリ（Frame の SteamOS 上のパス）
-set(OPENVR_LIB_DIR "/opt/steamvr/bin/linuxarm64" CACHE PATH "libopenvr_api.so のあるディレクトリ")
+# The OpenVR library that comes with SteamVR (its path on the Frame's SteamOS)
+set(OPENVR_LIB_DIR "/opt/steamvr/bin/linuxarm64" CACHE PATH "the directory with libopenvr_api.so")
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET cairo)
@@ -45,6 +45,12 @@ target_compile_options(frame-perf-render PRIVATE -Wall -Wextra)
 add_executable(fp-redux
   headset/main.cpp
   headset/placement.cpp
+  headset/detached.cpp
+  headset/touch_card.cpp
+  headset/touch_bench.cpp
+  headset/pop_data.cpp
+  headset/mic_control.cpp
+  headset/mic_levels.cpp
   headset/clock.cpp
   headset/config.cpp
   headset/sensors.cpp
@@ -74,8 +80,8 @@ add_executable(fp-redux
 )
 target_include_directories(fp-redux PRIVATE headset third_party/openvr vendor/frame-updater/cpp)
 target_compile_options(fp-redux PRIVATE -Wall -Wextra)
-# Release の最適化。例外や浮動小数点の扱いは変えない（OFF にすると速さ優先の -O3 ＋ LTO）。
-# 静的ライブラリ（core/・core/render/）にも同じものをかける（かけないと gc と LTO がその分を落とせない）
+# Release optimization. Exceptions and floating point behave as usual (OFF: -O3 + LTO, for speed first).
+# The static libraries (core/, core/render/) get the same (otherwise gc and LTO can't drop their unused parts)
 option(FRAME_PERF_OPTIMIZE_SIZE "Optimize the release overlay for installed size" ON)
 include(CheckIPOSupported)
 check_ipo_supported(RESULT PERF_IPO_SUPPORTED OUTPUT PERF_IPO_ERROR)
@@ -90,7 +96,7 @@ foreach(target fp-redux frame-perf-core frame-perf-render)
   endif()
 endforeach()
 target_link_options(fp-redux PRIVATE $<$<CONFIG:Release>:-Wl,--gc-sections>)
-# --version で出すバージョン（上の project(VERSION) から）
+# The version --version prints (from project(VERSION) above)
 target_compile_definitions(fp-redux PRIVATE FRAME_PERF_OVERLAY_VERSION="${PROJECT_VERSION}")
 target_link_libraries(fp-redux PRIVATE
   frame-perf-render
@@ -100,9 +106,9 @@ target_link_libraries(fp-redux PRIVATE
   PkgConfig::LIBNL
   "${OPENVR_LIB_DIR}/libopenvr_api.so"
 )
-# 実行時も SteamVR 同梱のライブラリを使う
-# （ビルドした時点から INSTALL_RPATH だけにする。ビルド用の RPATH だと末尾に空の要素が付き、
-#   空の要素はカレントディレクトリからもライブラリを探す意味になるため）
+# Uses SteamVR's own library at run time too
+# (INSTALL_RPATH only, from the build on. The build RPATH ends in an empty element,
+#   and an empty element means libraries are also looked for in the current folder)
 set_target_properties(fp-redux PROPERTIES
   BUILD_WITH_INSTALL_RPATH TRUE
   INSTALL_RPATH "${OPENVR_LIB_DIR}"
@@ -110,14 +116,15 @@ set_target_properties(fp-redux PROPERTIES
 
 install(TARGETS fp-redux RUNTIME DESTINATION bin)
 
-# テスト（手首への固定の計算・時計・設定ファイル・性能パネル・設定パネルの当たり判定・センサー・画素の変換、
-# ウィジェットのレイアウトと編集・読み取りの予定）。ctest --test-dir build で動かす。
-# リリースのビルド（scripts/package.sh）は -DBUILD_TESTING=OFF でテストを作らない
+# Tests (wrist attachment math, clock, config file, performance panel, settings panel hit test, sensors, pixel conversion,
+# widget layout and editing, read scheduling). Run with ctest --test-dir build.
+# Release builds (scripts/package.sh) leave the tests out with -DBUILD_TESTING=OFF
 include(CTest)
 if(BUILD_TESTING)
   # The dashboard tab and everything it pulls in (the settings panel, the layout editor, the config)
   set(PERF_DASHBOARD_SOURCES
     headset/placement.cpp
+    headset/detached.cpp
     headset/clock.cpp
     headset/config.cpp
     headset/settings_panel.cpp
@@ -135,7 +142,7 @@ if(BUILD_TESTING)
   add_executable(runtime-test tests/runtime_test.cpp headset/placement.cpp headset/config.cpp headset/i18n.cpp)
   target_include_directories(runtime-test PRIVATE headset core/render third_party/openvr)
   target_compile_options(runtime-test PRIVATE -Wall -Wextra)
-  target_link_libraries(runtime-test PRIVATE frame-perf-core PkgConfig::VULKAN)
+  target_link_libraries(runtime-test PRIVATE frame-perf-core PkgConfig::VULKAN PkgConfig::CAIRO)
   add_test(NAME runtime COMMAND runtime-test)
 
   add_executable(sensors-test tests/sensors_test.cpp headset/sensors.cpp headset/sensor_math.cpp headset/wifi_link.cpp)
@@ -163,12 +170,18 @@ if(BUILD_TESTING)
   target_link_libraries(no-waiting-test PRIVATE frame-perf-core)
   add_test(NAME no-waiting COMMAND no-waiting-test)
 
-  add_executable(pc-link-test tests/pc_link_test.cpp headset/pc_link.cpp headset/stream_finder.cpp)
+  add_executable(pc-link-test tests/pc_link_test.cpp headset/mic_levels.cpp headset/pc_link.cpp headset/stream_finder.cpp)
   target_include_directories(pc-link-test PRIVATE headset)
   target_compile_definitions(pc-link-test PRIVATE FRAME_PERF_OVERLAY_VERSION="${PROJECT_VERSION}")
   target_compile_options(pc-link-test PRIVATE -Wall -Wextra)
   target_link_libraries(pc-link-test PRIVATE frame-perf-core)
   add_test(NAME pc-link COMMAND pc-link-test)
+
+  add_executable(touch-card-test tests/touch_card_test.cpp headset/touch_card.cpp headset/touch_bench.cpp
+                 headset/pop_data.cpp headset/process_scan.cpp headset/hide_rules.cpp)
+  target_include_directories(touch-card-test PRIVATE headset)
+  target_link_libraries(touch-card-test PRIVATE frame-perf-render)
+  add_test(NAME touch-card COMMAND touch-card-test)
 
   add_executable(retired-test tests/retired_test.cpp)
   target_include_directories(retired-test PRIVATE headset)

@@ -227,10 +227,8 @@ void testCompactHeights() {
 
 void testTitles() {
     for (const W type : {W::Frame, W::Cpu, W::GpuRam, W::Power, W::Battery, W::Temp, W::Network, W::General}) {
-        for (const WidgetLanguage language : {WidgetLanguage::En, WidgetLanguage::Ja}) {
-            const char* title = widgetTitle(inst(type), language);
-            CHECK(title != nullptr && title[0] != '\0');
-        }
+        const char* title = widgetTitle(inst(type));
+        CHECK(title != nullptr && title[0] != '\0');
     }
 }
 
@@ -286,24 +284,6 @@ void testClockOffHidesTime() {
     // Off (0): the Time row is gone, so the time no longer matters
     CHECK(renderGeneral(a, 0) == renderGeneral(b, 0));
     CHECK(renderGeneral(a, 0) != renderGeneral(a, 24));
-}
-
-void testLanguageChangesTitles() {
-    MetricStore store;
-    const Layout layout = defaultLayout();
-    GridRenderer renderer(fonts());
-    renderer.setLayout(layout);
-    WidgetContext ctx;
-    ctx.store = &store;
-    ctx.now = kNow;
-    ctx.language = WidgetLanguage::En;
-    CHECK(renderer.render(ctx));
-    const uint64_t builds = renderer.staticBuilds();
-    CHECK(!renderer.render(ctx));
-    // a new language rebuilds the static layer (the titles) and repaints
-    ctx.language = WidgetLanguage::Ja;
-    CHECK(renderer.render(ctx));
-    CHECK(renderer.staticBuilds() == builds + 1);
 }
 
 // ---- Change detection ----
@@ -472,7 +452,7 @@ void testCompactToggleKeepsGraphHistory() {
 // ---- Background recording: the graphs fill while hidden, as if the panel had been drawn all along ----
 
 void testBackgroundHistoryMatchesDrawn() {
-    const Layout layout = oneWidget(inst(W::Overview, false));
+    const Layout layout = oneWidget(inst(W::FramePerf, false));
     GridRenderer drawn(fonts());
     GridRenderer hidden(fonts());
     drawn.setLayout(layout);
@@ -519,16 +499,16 @@ void testBackgroundHistorySkipsOtherGraphs() {
     CHECK(!pushBackgroundHistory(inst(W::Temp, false), ctx, h));
     CHECK(!pushBackgroundHistory(inst(W::Power, false), ctx, h));
     CHECK(h.a.points().empty() && h.b.points().empty());
-    CHECK(pushBackgroundHistory(inst(W::Overview, false), ctx, h));
+    CHECK(pushBackgroundHistory(inst(W::FramePerf, false), ctx, h));
     CHECK(h.c.points().size() == 1 && h.d.points().size() == 1);
     WidgetHistory s;
     CHECK(pushBackgroundHistory(inst(W::Streaming, false), ctx, s));  // the latency graph
     CHECK(s.a.points().size() == 1);
 }
 
-// The clock tile's text stays inside it: nothing left of the tile changes with the 12-hour clock or a long title
+// A long title or the 12-hour clock changes nothing else: the clock beside a title and the card's right margin
 void testClockTileKeepsToItself() {
-    const Layout layout = oneWidget(inst(W::Overview, false));
+    const Layout layout = oneWidget(inst(W::TimeGame, false));
     const auto draw = [&](int clockFormat, const std::string& game, const char* png) {
         MetricStore store;
         store.setText(metric::kClock, "2026-01-01 12:59:07", kNow);
@@ -545,22 +525,29 @@ void testClockTileKeepsToItself() {
         const WidgetSlot slot = renderer.geometry().slots[0];
         const int stride = renderer.geometry().textureWidth * 4;
         const std::vector<uint8_t>& rgba = renderer.toRgba();
-        Pixels left, right;
-        const int edge = slot.x + slot.w - 148;  // the tile is 148 px wide with the card's padding
+        const int textEnd = 494;  // the card's right text edge (kR) is 493
+        CHECK(slot.w > textEnd);
+        struct Parts { Pixels clock, title, margin; } parts;
         for (int row = slot.y; row < slot.y + slot.h; ++row) {
-            left.insert(left.end(), rgba.begin() + row * stride + slot.x * 4, rgba.begin() + row * stride + edge * 4);
-            right.insert(right.end(), rgba.begin() + row * stride + edge * 4,
-                         rgba.begin() + row * stride + (slot.x + slot.w) * 4);
+            const auto add = [&](Pixels& to, int from, int until) {
+                to.insert(to.end(), rgba.begin() + row * stride + (slot.x + from) * 4,
+                          rgba.begin() + row * stride + (slot.x + until) * 4);
+            };
+            add(parts.clock, 0, 146);
+            add(parts.title, 146, textEnd);
+            add(parts.margin, textEnd, slot.w);
         }
-        return std::make_pair(left, right);
+        return parts;
     };
     const auto plain = draw(24, "Game", "clock-24.png");
-    for (const auto& other : {draw(12, "Game", "clock-12.png"),
-                              draw(24, "ANameWithoutAnySpacesThatIsFarTooWideForTheTile", "title-one-word.png"),
+    const auto twelve = draw(12, "Game", "clock-12.png");
+    CHECK(twelve.title == plain.title && twelve.clock != plain.clock);
+    for (const auto& other : {draw(24, "ANameWithoutAnySpacesThatIsFarTooWideForTheTileEvenOnTwoWholeLines", "title-one-word.png"),
                               draw(24, "選ばれし運命の炎の物語選ばれし運命の炎の物語選ばれし運命の炎の物語", "title-ja.png"),
-                              draw(24, "A title of many words that needs a lot more than three lines to show", "title-long.png")}) {
-        CHECK(other.first == plain.first);
-        CHECK(other.second != plain.second);
+                              draw(24, "The Walking Dead: Saints & Sinners - Chapter 2: Retribution", "title-two-lines.png"),
+                              draw(24, "A title of many words that needs a lot more than the two lines there are to show", "title-long.png")}) {
+        CHECK(other.clock == plain.clock && other.margin == plain.margin);
+        CHECK(other.title != plain.title);
     }
 }
 
@@ -572,7 +559,7 @@ void testClockOffHidesTheTime() {
         if (*game) store.setText(metric::kSceneAppName, game, kNow);
         if (*game) store.setI32(metric::kSessionSeconds, 42 * 60, kNow);
         GridRenderer renderer(fonts());
-        renderer.setLayout(oneWidget(inst(W::Overview, false)));
+        renderer.setLayout(oneWidget(inst(W::TimeGame, false)));
         WidgetContext ctx;
         ctx.store = &store;
         ctx.now = kNow;
@@ -590,6 +577,95 @@ void testClockOffHidesTheTime() {
     CHECK(draw(0, t1, longTitle, "clock-off-long.png") != draw(0, t1, "Game", "clock-off.png"));
 }
 
+// The widest figures stay inside their tiles, and the global setting reads as it is known
+void testFpsResolutionFits() {
+    const auto draw = [&](double fps, double hz, double vr, double autoPct, double game, int dropped, const char* png) {
+        MetricStore store;
+        store.setF32(metric::kPcFps, fps, kNow);
+        store.setF32(metric::kPcDisplayHz, hz, kNow);
+        store.setF32(metric::kPcRenderW, 4096, kNow);
+        store.setF32(metric::kPcRenderH, 4096, kNow);
+        store.setF32(metric::kPcRenderVrPct, vr, kNow);
+        if (autoPct > 0) store.setF32(metric::kPcRenderAutoPct, autoPct, kNow);
+        store.setF32(metric::kPcRenderGamePct, game, kNow);
+        store.setF32(metric::kPcReprojPct, 12, kNow);
+        store.setI32(metric::kPcDropped, dropped, kNow);
+        GridRenderer renderer(fonts());
+        renderer.setSlim();
+        renderer.setLayout(oneWidget(inst(W::Overview, false)));
+        WidgetContext ctx;
+        ctx.store = &store;
+        ctx.now = kNow;
+        renderer.render(ctx);
+        renderer.writePng(pngDir() + "/" + png);
+        return slotPixels(renderer, 0);
+    };
+    const Pixels wide = draw(120, 120, 150, 0, 278, 12639, "figures-wide.png");
+    const Pixels plain = draw(90, 90, -1, 150, 100, 1, "figures-auto.png");
+    CHECK(wide.size() == plain.size() && !wide.empty());
+    // The last pixels of the first two tiles are plain card whatever the numbers, and the gaps the ground
+    const size_t rows = 70, width = wide.size() / 4 / rows;
+    for (const Pixels* px : {&wide, &plain}) {
+        for (const auto& span : {std::make_pair(139, 144), std::make_pair(317, 324), std::make_pair(495, 504)}) {
+            for (size_t row = 10; row < 60; ++row) {
+                const size_t first = (row * width + static_cast<size_t>(span.first)) * 4;
+                for (int c = span.first; c < span.second; ++c) {
+                    const size_t at = (row * width + static_cast<size_t>(c)) * 4;
+                    CHECK(std::equal(px->begin() + at, px->begin() + at + 4, px->begin() + first));
+                }
+            }
+        }
+    }
+    // An older helper says only that it is Auto
+    CHECK(draw(90, 90, -1, 0, 100, 1, "figures-auto-old.png") != plain);
+    CHECK(draw(90, 90, 150, 0, 100, 1, "figures-manual.png") != plain);
+}
+
+// Without a VR game only the resolution is left, centered in its tile, although SteamVR still gives the default
+// multiplier of 100 %
+void testNoGameNoMultiplier() {
+    const auto draw = [&](bool game, bool pct, const char* png) {
+        MetricStore store;
+        store.setF32(metric::kFrameDisplayHz, 90, kNow);
+        store.setF32(metric::kRenderW, 1728, kNow);
+        store.setF32(metric::kRenderH, 1728, kNow);
+        if (pct) store.setF32(metric::kRenderGamePct, 100, kNow);
+        if (game) store.setI32(metric::kSessionDropped, 3, kNow);
+        GridRenderer renderer(fonts());
+        renderer.setSlim();
+        renderer.setLayout(oneWidget(inst(W::Overview, false)));
+        WidgetContext ctx;
+        ctx.store = &store;
+        ctx.now = kNow;
+        renderer.render(ctx);
+        renderer.writePng(pngDir() + "/" + png);
+        return slotPixels(renderer, 0);
+    };
+    const Pixels idle = draw(false, true, "figures-no-game.png");
+    CHECK(idle == draw(false, false, "figures-no-game-b.png"));
+    // The rows of the slot with anything drawn between two columns
+    const size_t height = 70, width = idle.size() / 4 / height;
+    const auto drawn = [&](const Pixels& px, size_t from, size_t to) {
+        std::vector<size_t> rows;
+        for (size_t row = 6; row < height - 6; ++row) {
+            const auto first = px.begin() + static_cast<std::ptrdiff_t>((row * width + from) * 4);
+            for (size_t c = from; c < to; ++c) {
+                if (!std::equal(first, first + 4, px.begin() + static_cast<std::ptrdiff_t>((row * width + c) * 4))) {
+                    rows.push_back(row);
+                    break;
+                }
+            }
+        }
+        return rows;
+    };
+    const std::vector<size_t> size = drawn(idle, 158, 317);
+    CHECK(!size.empty() && size.back() - size.front() < 14);            // one row
+    CHECK(!size.empty() && std::abs(static_cast<int>(size.front() + size.back()) - 69) <= 3);  // in the middle
+    CHECK(drawn(idle, 340, 495).empty());
+    CHECK(!drawn(draw(true, true, "figures-standalone.png"), 340, 495).empty());
+    CHECK(draw(true, true, "figures-standalone.png") != draw(true, false, "figures-standalone-b.png"));
+}
+
 /** Pixels of exactly this color in the card */
 size_t countColor(const Pixels& px, Color c) {
     const auto byte = [](double v) { return static_cast<int>(std::lround(v * 255)); };
@@ -597,6 +673,24 @@ size_t countColor(const Pixels& px, Color c) {
     for (size_t k = 0; k + 3 < px.size(); k += 4)
         if (px[k] == byte(c.r) && px[k + 1] == byte(c.g) && px[k + 2] == byte(c.b)) ++n;
     return n;
+}
+
+// The amount turns dark where the bar runs under it, on the Frame's bar and the PC's
+void testMemoryAmountInvertsOverTheBar() {
+    const auto white = [](double used, double pcUsed) {
+        MetricStore store;
+        store.setF32(metric::kRamUsedGib, used, kNow);
+        store.setF32(metric::kRamTotalGib, 10.0, kNow);
+        if (pcUsed > 0) {
+            store.setF32(metric::kPcCpuPct, 10, kNow);
+            store.setF32(metric::kPcRamUsedGib, pcUsed, kNow);
+            store.setF32(metric::kPcRamTotalGib, 40.0, kNow);
+        }
+        return countColor(renderPx(oneWidget(inst(W::Memory)), store), kText);
+    };
+    const size_t apart = white(2.0, 0), partly = white(8.6, 0), full = white(9.9, 0);
+    CHECK(apart > partly && partly > full);
+    CHECK(white(2.0, 10.1) > white(2.0, 39.9));
 }
 
 // Memory numbers keep the normal colors however full it is
@@ -622,14 +716,14 @@ void testFullMemoryHasNoWarningColor() {
     CHECK(countColor(px, kWarn) == 0 && countColor(px, kDanger) == 0);
 }
 
-// The Overview's PC temperatures use desktop limits (GPU 80 / 87), the headset's keep their own (70 / 80)
+// The PC card's temperatures use desktop limits (GPU 80 / 87), the headset's keep their own (70 / 80)
 void testPcTemperatureLimits() {
     const auto draw = [&](uint16_t id, double degrees) {
         MetricStore store;
         store.setF32(metric::kPcFps, 90, kNow);
         store.setF32(id, degrees, kNow);
         GridRenderer renderer(fonts());
-        renderer.setLayout(oneWidget(inst(W::Overview, false)));
+        renderer.setLayout(oneWidget(inst(id == metric::kTempGpuC ? W::FramePerf : W::PcPerf, false)));
         WidgetContext ctx;
         ctx.store = &store;
         ctx.now = kNow;
@@ -667,6 +761,14 @@ void testStreamingCardHoldsThroughGap() {
     store.setNa(metric::kStreamTotalMs, Reason::ReadFailed, 4.0);
     store.setNa(metric::kPcFps, Reason::ReadFailed, 4.0);
     CHECK(height(kNow + 71) == 0);  // the PC went quiet: the stream is over
+    // Connected with no game on the PC: latency reads, the card stays away and comes with the game
+    store.setF32(metric::kPcCpuPct, 8, 5.0);
+    store.setF32(metric::kStreamTotalMs, 47, 5.0);
+    CHECK(height(kNow + 80) == 0);
+    store.setF32(metric::kPcFps, 90, 6.0);
+    CHECK(height(kNow + 81) > 0);
+    store.setNa(metric::kPcFps, Reason::NotConnected, 7.0);
+    CHECK(height(kNow + 82) == 0);
 }
 
 // ---- Network: the interface being down is "Not connected", not an N/A ----
@@ -690,19 +792,6 @@ void testNetworkInterfaceDown() {
     ctx.store = &down;
     ctx.now = kNow;
     CHECK(widgetHeight(inst(W::Network), &ctx) == 64);
-
-    // "Not connected" is in the card's language
-    const auto render = [&](WidgetLanguage language) {
-        GridRenderer renderer(fonts());
-        renderer.setLayout(layout);
-        WidgetContext c;
-        c.store = &down;
-        c.now = kNow;
-        c.language = language;
-        renderer.render(c);
-        return renderer.toRgba();
-    };
-    CHECK(render(WidgetLanguage::En) != render(WidgetLanguage::Ja));
 }
 
 // ---- Readouts (PR 2): compact cards stay as they were, Compact off adds rows, the lists ----
@@ -1168,7 +1257,6 @@ int main() {
     testClockOffHidesTime();
     testNetworkInterfaceDown();
     testInvalidUtf8Text();
-    testLanguageChangesTitles();
     testChangeDetection();
     testPartialRedraw();
     testCompactToggleKeepsGraphHistory();
@@ -1176,8 +1264,11 @@ int main() {
     testBackgroundHistoryMatchesDrawn();
     testBackgroundHistorySkipsOtherGraphs();
     testStreamingCardHoldsThroughGap();
+    testMemoryAmountInvertsOverTheBar();
     testClockTileKeepsToItself();
     testClockOffHidesTheTime();
+    testFpsResolutionFits();
+    testNoGameNoMultiplier();
     testFullMemoryHasNoWarningColor();
     testPcTemperatureLimits();
     if (failures == 0) std::printf("render-grid-test: all passed\n");

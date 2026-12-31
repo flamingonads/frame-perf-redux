@@ -54,8 +54,14 @@ bool parseProcStat(const char* text, size_t length, ProcStat& out) {
     return true;
 }
 
-std::string processDisplayName(const std::string& comm, const std::string& exe) {
+std::string processDisplayName(const std::string& comm, const std::string& exe, const std::string& argv0) {
     constexpr size_t kCommMax = 15;  // TASK_COMM_LEN - 1
+    // An Android app's comm is the END of its package name ("lkaboutMiniGolf"): show the package's last part
+    if (comm.size() == kCommMax && argv0.size() > kCommMax && argv0.find('/') == std::string::npos &&
+        argv0.compare(argv0.size() - kCommMax, kCommMax, comm) == 0) {
+        const size_t dot = argv0.find_last_of('.');
+        if (dot != std::string::npos && dot + 1 < argv0.size()) return argv0.substr(dot + 1);
+    }
     const bool commCut = comm.size() == kCommMax && exe.size() > kCommMax && exe.compare(0, kCommMax, comm) == 0;
     // A thread name ("vrlinkrunthread") also fills all 15. A shorter comm is its own name: pipewire-pulse runs the
     // pipewire binary through a link, and should stay pipewire-pulse
@@ -111,6 +117,19 @@ void ProcessScanner::reset() {
     previousTime_ = -1.0;
 }
 
+std::string ProcessScanner::firstArgument(int pid) const {
+    char path[512];
+    char buffer[256];
+    std::snprintf(path, sizeof(path), "%s/%d/cmdline", root_.c_str(), pid);
+    const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return {};
+    const ssize_t n = ::read(fd, buffer, sizeof(buffer) - 1);
+    ::close(fd);
+    if (n <= 0) return {};
+    buffer[n] = '\0';
+    return buffer;  // the arguments are separated by zero bytes
+}
+
 const ProcessLists& ProcessScanner::scan(double now, const ProcessListOptions& options) {
     const auto wallStart = std::chrono::steady_clock::now();
     ProcessLists lists;
@@ -151,7 +170,8 @@ const ProcessLists& ProcessScanner::scan(double now, const ProcessListOptions& o
             ProcessRow row;
             row.pid = static_cast<int>(pid);
             row.exe = exeName(row.pid, stat.starttime, stat.comm);
-            row.name = processDisplayName(stat.comm, row.exe);
+            row.name = processDisplayName(stat.comm, row.exe,
+                                          stat.comm.size() == 15 ? firstArgument(row.pid) : std::string());
             row.comm = std::move(stat.comm);
             row.rssMiB = static_cast<double>(stat.rssPages) * static_cast<double>(pageSize_) / (1024.0 * 1024.0);
             row.cpuCorePct = 0.0;

@@ -1,4 +1,4 @@
-// 描画の共通部品（色・フォント・文字や角丸の描画・OpenVR 用の画素変換）。
+// Shared drawing parts (colors, fonts, text and rounded boxes, pixel conversion for OpenVR).
 #pragma once
 
 #include <cairo.h>
@@ -7,15 +7,15 @@
 #include <string>
 #include <vector>
 
-/** RGB の色（0〜1）。 */
+/** An RGB color (0 to 1). */
 struct Color {
     double r, g, b;
 };
 
-// 色の定数は theme.h にまとめてある（コントラスト比の確認と同じ定義を使うため）
+// The colors are all in theme.h (the contrast check uses the same definitions)
 
 /**
- * 本文用と太字用の 2 つのフォント。一度読み込んで使い回す。
+ * The regular and the bold font. Loaded once and reused.
  */
 class FontSet {
 public:
@@ -25,15 +25,15 @@ public:
     FontSet& operator=(const FontSet&) = delete;
 
     /**
-     * フォントを読み込む（前と同じパスなら何もしない）。読めなければ fontconfig の "Noto Sans CJK JP" を使う。
-     * @param regularPath 本文用フォントのパス（.ttc は 0 番 = 日本語）
-     * @param boldPath 太字用フォントのパス
+     * Loads the fonts (nothing to do if the paths are the same). Falls back to fontconfig's "Noto Sans CJK JP".
+     * @param regularPath the regular font's path (.ttc: number 0 = Japanese)
+     * @param boldPath the bold font's path
      */
     void load(const std::string& regularPath, const std::string& boldPath);
 
-    /** @return 本文用フォント */
+    /** @return the regular font */
     cairo_font_face_t* regular() const { return regular_; }
-    /** @return 太字用フォント */
+    /** @return the bold font */
     cairo_font_face_t* bold() const { return bold_; }
 
 private:
@@ -44,37 +44,37 @@ private:
     std::string boldPath_;
 
     /**
-     * フォントファイルから cairo のフォントを作る。
-     * @param path フォントファイル
-     * @param bold 代わりのフォントを太字にするか
-     * @return 作ったフォント
+     * Makes a cairo font from a font file.
+     * @param path the font file
+     * @param bold whether the fallback font is bold
+     * @return the font
      */
     cairo_font_face_t* createFace(const std::string& path, bool bold);
 
-    /** 読み込んだフォントを手放す。 */
+    /** Lets go of the loaded fonts. */
     void release();
 };
 
 /**
- * 描画中に使う道具（cairo とフォント）をまとめたもの。
+ * The tools used while drawing (cairo and the fonts).
  */
 struct Pen {
     cairo_t* cr;
     const FontSet* fonts;
 
     /**
-     * 色を設定する。
-     * @param c 色
-     * @param alpha 不透明度
+     * Sets the color.
+     * @param c the color
+     * @param alpha the opacity
      */
     void color(Color c, double alpha = 1.0) const { cairo_set_source_rgba(cr, c.r, c.g, c.b, alpha); }
 
     /**
-     * 文字列の幅を測る。
-     * @param text UTF-8 の文字列
-     * @param size 文字の大きさ（px）
-     * @param isBold 太字か
-     * @return 幅（px）
+     * Measures a string's width.
+     * @param text the string, UTF-8
+     * @param size the text size (px)
+     * @param isBold whether it is bold
+     * @return the width (px)
      */
     double measure(const char* text, double size, bool isBold = false) const;
     double measure(const std::string& text, double size, bool isBold = false) const {
@@ -82,15 +82,15 @@ struct Pen {
     }
 
     /**
-     * 文字を描く。
-     * @param x 左端（alignRight なら右端）
-     * @param y ベースライン
-     * @param text UTF-8 の文字列
-     * @param size 文字の大きさ（px）
-     * @param c 色
-     * @param isBold 太字にするか
-     * @param alignRight 右揃えにするか
-     * @return 描いた文字列の幅（px）
+     * Draws text.
+     * @param x the left edge (the right edge with alignRight)
+     * @param y the baseline
+     * @param text the string, UTF-8
+     * @param size the text size (px)
+     * @param c the color
+     * @param isBold whether it is bold
+     * @param alignRight whether it is right-aligned
+     * @return the drawn text's width (px)
      */
     double text(double x, double y, const char* text, double size, Color c, bool isBold = false,
                 bool alignRight = false) const;
@@ -100,33 +100,33 @@ struct Pen {
     }
 
     /**
-     * 角の丸い四角の道筋を作る。
-     * @param x 左
-     * @param y 上
-     * @param w 幅
-     * @param h 高さ
-     * @param r 角の半径
+     * Makes the path of a box with rounded corners.
+     * @param x left
+     * @param y top
+     * @param w width
+     * @param h height
+     * @param r corner radius
      */
     void roundedRect(double x, double y, double w, double h, double r) const;
 
     /**
-     * 小さな色つきの丸（凡例用）を描く。
-     * @param x 中心 x
-     * @param y 中心 y
-     * @param c 色
+     * Draws a small colored dot (for legends).
+     * @param x center x
+     * @param y center y
+     * @param c the color
      */
     void dot(double x, double y, Color c) const;
 };
 
 /**
- * 収まる幅になるまで文字を小さくした大きさを返す。
- * @param pen 描画の道具
- * @param text 文字列
- * @param size 最初の大きさ
- * @param minSize これより小さくしない
- * @param maxWidth 収めたい幅（px）
- * @param bold 太字か
- * @return 文字の大きさ
+ * Shrinks text until it fits, and returns the size.
+ * @param pen the drawing tools
+ * @param text the string
+ * @param size the size to start with
+ * @param minSize never smaller than this
+ * @param maxWidth the width to fit in (px)
+ * @param bold whether it is bold
+ * @return the text size
  */
 double fitSize(const Pen& pen, const char* text, double size, double minSize, double maxWidth, bool bold);
 inline double fitSize(const Pen& pen, const std::string& text, double size, double minSize, double maxWidth, bool bold) {
@@ -134,23 +134,23 @@ inline double fitSize(const Pen& pen, const std::string& text, double size, doub
 }
 
 /**
- * 文字を、ある高さの帯の縦の真ん中に置いたときのベースライン。
- * @param top 帯の上
- * @param h 帯の高さ
- * @param size 文字の大きさ
- * @return ベースラインの y
+ * The baseline that puts text in the vertical middle of a band.
+ * @param top the band's top
+ * @param h the band's height
+ * @param size the text size
+ * @return the baseline's y
  */
 double centerBaseline(double top, double h, double size);
 
 /**
- * 文字を横の真ん中にそろえて描く。
- * @param pen 描画の道具
- * @param cx 真ん中の x
- * @param baseline ベースライン
- * @param text 文字列
- * @param size 大きさ
- * @param c 色
- * @param bold 太字か
+ * Draws text centered horizontally.
+ * @param pen the drawing tools
+ * @param cx the middle's x
+ * @param baseline the baseline
+ * @param text the string
+ * @param size the size
+ * @param c the color
+ * @param bold whether it is bold
  */
 void textCentered(const Pen& pen, double cx, double baseline, const char* text, double size, Color c, bool bold);
 inline void textCentered(const Pen& pen, double cx, double baseline, const std::string& text, double size, Color c, bool bold) {
@@ -158,50 +158,50 @@ inline void textCentered(const Pen& pen, double cx, double baseline, const std::
 }
 
 /**
- * カードを描く: 重ねた影で浮かせ、塗り、（あれば）枠、内側の上の縁の 1px のハイライト。
- * @param pen 描画の道具
- * @param x 左
- * @param y 上
- * @param w 幅
- * @param h 高さ
- * @param r 角の半径
- * @param fill 塗り
- * @param border 枠の色
- * @param borderWidth 枠の太さ（0 なら描かない）
+ * Draws a card: raised by layered shadows, a fill, an outline (if any), and a 1px highlight inside the top edge.
+ * @param pen the drawing tools
+ * @param x left
+ * @param y top
+ * @param w width
+ * @param h height
+ * @param r corner radius
+ * @param fill the fill
+ * @param border the outline's color
+ * @param borderWidth the outline's width (0: none)
  */
 void drawCard(const Pen& pen, double x, double y, double w, double h, double r, Color fill, Color border,
               double borderWidth);
 
 /**
- * 枠の線を描く（角丸）。
- * @param pen 描画の道具
- * @param x 左
- * @param y 上
- * @param w 幅
- * @param h 高さ
- * @param r 角の半径
- * @param c 色
- * @param width 線の太さ
+ * Draws an outline (rounded corners).
+ * @param pen the drawing tools
+ * @param x left
+ * @param y top
+ * @param w width
+ * @param h height
+ * @param r corner radius
+ * @param c the color
+ * @param width the line's width
  */
 void strokeRounded(const Pen& pen, double x, double y, double w, double h, double r, Color c, double width);
 
 /**
- * ✓ を線で描く（フォントに頼らない）。
+ * Draws a check mark with lines (no font needed).
  * @param cr cairo
- * @param cx 真ん中の x
- * @param cy 真ん中の y
- * @param s 大きさ（px）
- * @param c 色
+ * @param cx the middle's x
+ * @param cy the middle's y
+ * @param s the size (px)
+ * @param c the color
  */
 void drawCheck(cairo_t* cr, double cx, double cy, double s, Color c);
 
 /**
- * 塗りつぶしの丸を描く。
+ * Draws a filled circle.
  * @param cr cairo
- * @param cx 真ん中の x
- * @param cy 真ん中の y
- * @param r 半径
- * @param c 色
+ * @param cx the middle's x
+ * @param cy the middle's y
+ * @param r the radius
+ * @param c the color
  */
 void drawDisc(cairo_t* cr, double cx, double cy, double r, Color c);
 
@@ -225,8 +225,8 @@ void drawSegmentedPill(const Pen& pen, double x, double y, double w, double h, c
                        int selected, bool usable, double size = 24);
 
 /**
- * cairo の画像（乗算済み ARGB）を OpenVR 用の非乗算済み RGBA に変換する。
- * @param surface cairo の画像（CAIRO_FORMAT_ARGB32）
- * @param out 書き込み先（幅 * 高さ * 4 バイトに合わせる）
+ * Converts a cairo image (premultiplied ARGB) to non-premultiplied RGBA for OpenVR.
+ * @param surface the cairo image (CAIRO_FORMAT_ARGB32)
+ * @param out where it goes (resized to width * height * 4 bytes)
  */
 void surfaceToRgba(cairo_surface_t* surface, std::vector<uint8_t>& out);

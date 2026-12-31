@@ -5,33 +5,33 @@
 #include <limits>
 
 /**
- * 時刻つきの値を一定時間ぶんだけ持つ時系列。グラフ描画に使う。
+ * A time series that keeps values for a set time. Used for graphs.
  */
 class History {
 public:
-    /** 時刻と値の組。 */
+    /** A time and a value. */
     struct Point {
-        double t;  ///< 秒（単調増加の時計）
-        double v;  ///< 値（NaN は線を途切れさせる）
+        double t;  ///< seconds (monotonic clock)
+        double v;  ///< the value (NaN breaks the line)
     };
 
     /**
-     * 値を追加し、古いものを捨てる。
-     * @param t 時刻（秒）
-     * @param v 値
-     * @param keepSeconds 残す秒数
+     * Adds a value and drops the old ones.
+     * @param t the time (s)
+     * @param v the value
+     * @param keepSeconds how many seconds to keep
      */
     void push(double t, double v, double keepSeconds) {
         points_.push_back({t, v});
         while (!points_.empty() && points_.front().t < t - keepSeconds) points_.pop_front();
     }
 
-    /** @return 保持している点 */
+    /** @return the points held */
     const std::deque<Point>& points() const { return points_; }
 
     /**
-     * 保持している値の最大（NaN は無視）。
-     * @return 最大値。値が無ければ NaN
+     * The largest value held (NaN is ignored).
+     * @return the maximum, NaN if there are no values
      */
     double maxValue() const {
         double best = std::numeric_limits<double>::quiet_NaN();
@@ -42,8 +42,8 @@ public:
     }
 
     /**
-     * 保持している値の最小（NaN は無視）。
-     * @return 最小値。値が無ければ NaN
+     * The smallest value held (NaN is ignored).
+     * @return the minimum, NaN if there are no values
      */
     double minValue() const {
         double best = std::numeric_limits<double>::quiet_NaN();
@@ -53,7 +53,7 @@ public:
         return best;
     }
 
-    /** 全部捨てる。 */
+    /** Drops everything. */
     void clear() { points_.clear(); }
 
 private:

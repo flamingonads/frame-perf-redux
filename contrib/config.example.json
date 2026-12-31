@@ -18,14 +18,21 @@
   "alert_unstable_charger_volume": 100,
   "background_graphs": true,
   "update_check": true,
-  "language": "en",
   "attachment": "head",
   "position": { "x": -0.15, "y": -0.12, "z": -0.5 },
   "rotation": { "yaw": 0, "pitch": 0, "roll": 0 },
   "controller_battery": "alkaline",
+  "popouts": "hover",
+  "side_panel": "stay",
+  "color_cpu": "#e27dfd",
+  "color_gpu": "#58a6ff",
+  "color_frame": "#39c5bb",
+  "color_ball": "#58a6ff",
+  "touch_ball_mm": 10,
   "left_wrist": { "x": 0, "y": 0.05, "z": 0.08, "pitch": -90, "yaw": 0, "roll": 0 },
   "right_wrist": { "x": 0, "y": 0.05, "z": 0.08, "pitch": -90, "yaw": 0, "roll": 0 },
   "wrist_fade": true,
+  "wrist_fade_start_deg": 45,
   "wrist_fade_end_deg": 75,
   "clock_format": 24,
   "width_m": 0.2,
@@ -60,7 +67,8 @@
   "layout": {
     "version": 1,
     "columns": [
-      [ { "type": "overview" }, { "type": "memory" }, { "type": "pc_stream" }, { "type": "link_audio" }, { "type": "power_battery" } ]
-    ]
+      [ { "type": "time_game" }, { "type": "fps_resolution" }, { "type": "frame_perf" }, { "type": "pc_perf" }, { "type": "memory" }, { "type": "pc_stream" }, { "type": "link_audio" }, { "type": "power_battery" } ]
+    ],
+    "hidden": [ { "type": "benchmark" }, { "type": "countdown" }, { "type": "stopwatch" }, { "type": "volume" }, { "type": "mic_global" }, { "type": "mic_game" } ]
   }
 }

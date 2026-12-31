@@ -31,6 +31,7 @@ enum class AlertSound {
     ThermalLimit,
     WeakCharger,
     ChargerUnstable,  ///< the input keeps coming and going
+    TimerDone,        ///< the countdown timer reached zero (a plain beep, contrib/sounds/TimerDone.mp3)
 };
 
 /** The six switches on the Alerts page. */

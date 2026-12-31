@@ -1,8 +1,9 @@
 // Layout profiles. A profile is a named copy of the layout (columns, widget order, every per-widget setting, in
 // core/layout's own JSON), one file each in ~/.config/frame-perf-overlay/profiles/ (next to config.json), written
-// atomically. Placement and app settings aren't part of it. Files are only read at start and written on a button press.
+// atomically. The panel's placement and size are kept beside it; app settings aren't part of it. Files are only read at start and written on a button press.
 #pragma once
 
+#include "config.h"
 #include "layout.h"
 
 #include <cstddef>
@@ -14,6 +15,8 @@ struct Profile {
     std::string id;      ///< "profile-3": the file name without .json; stays the same through renames
     std::string name;    ///< shown on the tab ("Profile 3" until renamed)
     frame_perf_overlay::Layout layout;  ///< its version field is meaningless (Use gives the live layout a new version)
+    bool hasPlacement = false;  ///< false in a profile saved before placement was remembered: Use leaves it alone, and it shows as unsaved
+    Placement placement;
 };
 
 /** The profiles folder. Single-threaded (the main loop). */
@@ -45,7 +48,8 @@ public:
      * @param live the live layout
      * @param activeId config.activeProfile ("" or an id that's gone = no active profile)
      */
-    bool unsaved(const frame_perf_overlay::Layout& live, const std::string& activeId) const;
+    bool unsaved(const frame_perf_overlay::Layout& live, const std::string& activeId,
+                 const Placement* placement = nullptr) const;
 
     /**
      * Saves layout as a new profile, "Profile N" with N the lowest free number. A number whose file couldn't be read
@@ -53,9 +57,11 @@ public:
      * @param id the new profile's id
      * @return false with error if all 8 are used or the file can't be written
      */
-    bool create(const frame_perf_overlay::Layout& layout, std::string& id, std::string& error);
-    /** Overwrites a profile's layout. @return false with error if it doesn't exist or can't be written */
-    bool save(const std::string& id, const frame_perf_overlay::Layout& layout, std::string& error);
+    bool create(const frame_perf_overlay::Layout& layout, std::string& id, std::string& error,
+                const Placement* placement = nullptr);
+    /** Overwrites a profile's layout (and placement, when given). @return false with error if it doesn't exist or can't be written */
+    bool save(const std::string& id, const frame_perf_overlay::Layout& layout, std::string& error,
+              const Placement* placement = nullptr);
     /** Renames a profile (trimmed, cut to kMaxNameBytes; empty = unchanged). @return false with error as above */
     bool rename(const std::string& id, const std::string& name, std::string& error);
     /** Deletes a profile's file. @return false with error if it doesn't exist or can't be deleted */

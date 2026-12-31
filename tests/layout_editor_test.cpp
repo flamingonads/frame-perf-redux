@@ -1,12 +1,14 @@
 // The dashboard layout editor. Drives LayoutEditor (and, for the close path, SettingsPanel) with pointer events:
 // drag / drop hit-testing and the drop marker, palette add / remove, the selected widget's settings buttons.
 // No SteamVR; the only drawing is one render() to make sure the cards' hit boxes sit where they're painted.
+#include "layout_edit.h"
 #include "config.h"
 #include "draw.h"
 #include "i18n.h"
 #include "layout_editor.h"
 #include "layout_edit.h"
 #include "settings_panel.h"
+#include "touch_ball.h"
 #include "widgets.h"
 
 #include <cairo.h>
@@ -107,7 +109,7 @@ struct Rig {
     }
     /** The "new column" lane (the last one while there's room for another column). */
     Pt newLane() const {
-        const EditorRect& lane = ed.lanes().back();
+        const EditorRect& lane = ed.lanes()[ed.lanes().size() - 2];  // before Hidden
         return {lane.x + lane.w / 2, lane.y + 40};
     }
     Pt palette() const { return {kPaletteCard.x + kPaletteCard.w / 2, kPaletteCard.y + kPaletteCard.h / 2}; }
@@ -186,7 +188,7 @@ void checkFitsWithoutScrolling(const Rig& rig) {
 void testGeometry() {
     Rig rig(baseLayout());
     checkFitsWithoutScrolling(rig);
-    CHECK(rig.ed.lanes().size() == 3);  // two columns + the "new column" lane
+    CHECK(rig.ed.lanes().size() == 4);  // two columns, the "new column" lane and Hidden
     CHECK(rig.ed.cards().size() == 6);
     // Cards sit inside their lane and don't overlap
     for (const auto& c : rig.ed.cards()) {
@@ -198,18 +200,18 @@ void testGeometry() {
         CHECK(a.y + a.h <= b.y);
     }
     // One chip per type, all inside the palette card
-    CHECK(rig.ed.chips().size() == 15);  // the fifteen offered widgets; reserved numbers and PC have no chip
+    CHECK(rig.ed.chips().size() == 18);  // eighteen widgets (the tools are off here); reserved numbers and PC have no chip
     for (const auto& c : rig.ed.chips()) {
         CHECK(c.second.x >= kPaletteCard.x && c.second.x + c.second.w <= kPaletteCard.x + kPaletteCard.w);
         CHECK(c.second.y >= kPaletteCard.y && c.second.y + c.second.h <= kPaletteCard.y + kPaletteCard.h);
     }
     // 8 columns: no "new column" lane
     Rig wide(make({{W::Frame}, {W::Cpu}, {W::Power}, {W::Battery}, {W::Temp}, {W::General}, {W::GpuRam}, {W::Network}}));
-    CHECK(wide.ed.lanes().size() == 8);
+    CHECK(wide.ed.lanes().size() == 9);
     CHECK(wide.ed.cards().size() == 8);
     // Empty layout: just the one lane to drop into
     Rig empty((Layout()));
-    CHECK(empty.ed.lanes().size() == 1 && empty.ed.cards().empty());
+    CHECK(empty.ed.lanes().size() == 2 && empty.ed.cards().empty());
 }
 
 // ---- Drag within a column ----
@@ -330,7 +332,7 @@ void testNewColumnAndColumnRemoval() {
     rig.ed.commitResult(Outcome::Applied);
     rig.ed.sync(rig.layout);
     CHECK(rig.ed.selected() == WidgetRef({2, 0}));
-    CHECK(rig.ed.lanes().size() == 4);  // 3 columns + the new-column lane
+    CHECK(rig.ed.lanes().size() == 5);  // 3 columns, the new-column lane and Hidden
 
     // A column's only widget moved out: the column goes, and the selection still lands on the moved card
     rig.set(make({{W::Frame}, {W::Power, W::Battery}}, 9));
@@ -665,7 +667,7 @@ void testLimitsInEditor() {
         packed.columns.push_back(column);
     }
     Rig rig(packed);
-    CHECK(rig.ed.lanes().size() == frame_perf_overlay::kMaxColumns);
+    CHECK(rig.ed.lanes().size() == frame_perf_overlay::kMaxColumns + 1);
     rig.tap(rig.chip(W::Frame));
     CHECK(rig.nothingQueued());
     rig.tap(rig.chip(W::Network));
@@ -721,7 +723,8 @@ void testSettingsButtons() {
         // They all sit inside the palette card and don't overlap the chips
         for (const auto& b : rig.ed.settingButtons()) {
             CHECK(b.second.x >= kPaletteCard.x && b.second.x + b.second.w <= kPaletteCard.x + kPaletteCard.w);
-            CHECK(b.second.y + b.second.h <= kPaletteCard.y + kPaletteCard.h);
+            // (the process lists have more rows, and are never offered next to every other chip)
+            CHECK(list || b.second.y + b.second.h <= kPaletteCard.y + kPaletteCard.h);
             for (const auto& chip : rig.ed.chips()) CHECK(b.second.y >= chip.second.y + chip.second.h);
         }
         // pressing flips only that field; a no-op press queues nothing
@@ -790,7 +793,6 @@ void testSettingsButtons() {
 
 void testRenderMatchesHitBoxes() {
     Config cfg;
-    cfg.language = Language::En;
     FontSet fonts;
     fonts.load(cfg.fontPath, cfg.boldFontPath);
     cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1600, 700);
@@ -799,7 +801,7 @@ void testRenderMatchesHitBoxes() {
         Rig rig(baseLayout());
         rig.tap(rig.centre({0, 1}));
         const Pen pen {cr, &fonts};
-        rig.ed.render(pen, uiText(Language::En));
+        rig.ed.render(pen, uiText());
         cairo_surface_flush(surface);
         const unsigned char* data = cairo_image_surface_get_data(surface);
         const int stride = cairo_image_surface_get_stride(surface);
@@ -822,7 +824,6 @@ void testRenderMatchesHitBoxes() {
 
 void testPanelLeaveCancelsDrag() {
     Config cfg;
-    cfg.language = Language::En;
     FontSet fonts;
     fonts.load(cfg.fontPath, cfg.boldFontPath);
     SettingsPanel panel(fonts);
@@ -884,7 +885,6 @@ void testPanelLeaveCancelsDrag() {
 // press, even one that returns early (Quit, a page tab), cancels a pending second tap
 void testProfilesReviewFixes() {
     Config cfg;
-    cfg.language = Language::En;
     FontSet fonts;
     fonts.load(cfg.fontPath, cfg.boldFontPath);
     SettingsPanel panel(fonts);
@@ -930,7 +930,6 @@ void testProfilesReviewFixes() {
 
 void testProfilesPanel() {
     Config cfg;
-    cfg.language = Language::En;
     FontSet fonts;
     fonts.load(cfg.fontPath, cfg.boldFontPath);
     SettingsPanel panel(fonts);
@@ -1186,7 +1185,7 @@ void testChipLabelSizes() {
     cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 8, 8);
     cairo_t* cr = cairo_create(surface);
     const Pen pen {cr, &fonts};
-    const UiText& text = uiText(Language::En);
+    const UiText& text = uiText();
     Rig rig(make({{W::Frame}}));
     for (const auto& chip : rig.ed.chips()) {
         const W type = chip.first;
@@ -1196,7 +1195,7 @@ void testChipLabelSizes() {
         } else {
             WidgetInstance w;
             w.type = type;
-            label = frame_perf_overlay::widgetTitle(w, frame_perf_overlay::WidgetLanguage::En);
+            label = frame_perf_overlay::widgetTitle(w);
         }
         // a present chip: check mark + bold
         CHECK(fitSize(pen, label, 17, 11, chip.second.w - 20 - 20, true) > 11);
@@ -1251,7 +1250,105 @@ void testCompactSwitch() {
 
 }  // namespace
 
+// ---- Hidden and the tools ----
+
+void testToolsOnEitherSide() {
+    frame_perf_overlay::allowAllWidgets(false);
+    Layout layout = frame_perf_overlay::reduxLayout();
+    Rig rig(layout);
+    CHECK(rig.ed.chips().size() == 14);   // eight widgets and six tools
+    // No chip lies on another, and the widgets come before the tools
+    for (size_t a = 0; a < rig.ed.chips().size(); ++a) {
+        for (size_t b = a + 1; b < rig.ed.chips().size(); ++b) {
+            const EditorRect& p = rig.ed.chips()[a].second;
+            const EditorRect& q = rig.ed.chips()[b].second;
+            CHECK(p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y);
+            CHECK(!frame_perf_overlay::isTool(rig.ed.chips()[a].first) || frame_perf_overlay::isTool(rig.ed.chips()[b].first));
+        }
+    }
+    CHECK(rig.ed.lanes().size() == 3);    // the column, the "new column" lane and Hidden
+    const int hidden = frame_perf_overlay::kHiddenColumn;
+    const EditorRect first = rig.cardRect({hidden, 0}), second = rig.cardRect({hidden, 1});
+    CHECK(first.x == second.x && first.y + first.h <= second.y);  // full strips, one under the other
+    // The second dragged above the first: they swap
+    rig.drag({second.x + second.w / 2, second.y + second.h / 2}, {first.x + first.w / 2, first.y + 4});
+    uint32_t base = 0;
+    Layout edited;
+    CHECK(rig.take(base, edited));
+    CHECK(edited.hidden[0].type == W::Countdown && edited.hidden[1].type == W::Benchmark);
+    // A tool dragged to the visible side, and a widget to the hidden one
+    Rig across(layout);
+    const EditorRect mic = across.cardRect({hidden, 4}), top = across.cardRect({0, 0});
+    across.drag({mic.x + mic.w / 2, mic.y + mic.h / 2}, {top.x + 10, top.y + 4});
+    CHECK(across.take(base, edited));
+    CHECK(edited.columns[0].widgets[0].type == W::MicGlobal && edited.hidden.size() == 5);
+    Rig back(layout);
+    const EditorRect memory = back.cardRect({0, 4}), last = back.cardRect({hidden, 5});
+    back.drag({memory.x + memory.w / 2, memory.y + memory.h / 2}, {last.x + last.w / 2, last.y + last.h - 2});
+    CHECK(back.take(base, edited));
+    CHECK(edited.hidden.back().type == W::Memory && edited.columns[0].widgets.size() == 7);
+    frame_perf_overlay::allowAllWidgets(true, false);
+}
+
+/** The color box: opens on a color, covers the page, gives colors while dragged, goes back to the default */
+void testColorBox() {
+    FontSet fonts;
+    SettingsPanel panel(fonts);
+    panel.showPage(SettingsPage::Options);
+    Config config;
+    const auto draw = [&]() { panel.render(config, {AutostartStatus::State::Enabled, false, false}, frame_updater::UpdateStatus()); };
+    const auto press = [&](SettingsAction a) {
+        double x = 0, y = 0;
+        CHECK(panel.buttonCenter(a, x, y));
+        const SettingsAction got = panel.pointerDown(x, y, 1);
+        panel.pointerUp(x, y);
+        draw();
+        return got;
+    };
+    draw();
+    int which = -1;
+    unsigned rgb = 0;
+    CHECK(press(SettingsAction::PopoutsStay) == SettingsAction::PopoutsStay);
+    CHECK(config.toolsStay && press(SettingsAction::ToolsClose) == SettingsAction::ToolsClose);
+    CHECK(applySettingsAction(SettingsAction::ToolsClose, config, 5) && !config.toolsStay);
+    CHECK(press(SettingsAction::ToolsStay) == SettingsAction::ToolsStay);
+    CHECK(applySettingsAction(SettingsAction::ToolsStay, config, 5) && config.toolsStay);
+    CHECK(press(SettingsAction::ColorGpu) == SettingsAction::None && !panel.takeColor(which, rgb));
+    CHECK(press(SettingsAction::PopoutsStay) == SettingsAction::None);  // under the box
+    double x = 0, y = 0;
+    CHECK(panel.buttonCenter(SettingsAction::ColorField, x, y));
+    panel.pointerDown(x, y, 2);
+    CHECK(panel.pickingColor() && panel.takeColor(which, rgb) && which == 1 && rgb != config.colorGpu);
+    const unsigned middle = rgb;
+    CHECK(panel.pointerMove(x - 5000, y + 5000));  // past the corner: the last color of the edge
+    CHECK(panel.takeColor(which, rgb) && rgb != middle && (rgb >> 16) > 200 && (rgb & 0xffff) == 0);
+    panel.pointerUp(x, y);
+    CHECK(!panel.pickingColor() && !panel.takeColor(which, rgb));
+    press(SettingsAction::ColorReset);
+    CHECK(panel.takeColor(which, rgb) && which == 1 && rgb == 0x58a6ff);
+    press(SettingsAction::ColorDone);
+    CHECK(press(SettingsAction::PopoutsHover) == SettingsAction::PopoutsHover);
+    // The touch ball has a color of its own, and a slider that a drag moves
+    press(SettingsAction::ColorBall);
+    press(SettingsAction::ColorReset);
+    CHECK(panel.takeColor(which, rgb) && which == 3 && rgb == 0x58a6ff);
+    press(SettingsAction::ColorDone);
+    const auto notch = [](int k) { return static_cast<SettingsAction>(static_cast<int>(SettingsAction::BallDistance0) + k); };
+    CHECK(press(notch(2)) == notch(2));
+    CHECK(applySettingsAction(notch(2), config, 5) && config.touchBallMm == 30);
+    CHECK(!applySettingsAction(notch(2), config, 5));
+    CHECK(applySettingsAction(notch(4), config, 5) && config.touchBallMm == 50);
+    // Each notch is 10 mm of travel, mirrored between the hands, and the first one is the old place
+    const TouchTip near = touchTip(1, 10), far = touchTip(1, 50), left = touchTip(0, 50);
+    CHECK(near.x == -0.0179 && near.y == -0.0323 && near.z == 0.0020);
+    CHECK(std::abs(std::hypot(far.x - near.x, far.y - near.y, far.z - near.z) - 0.040) < 0.0001);
+    CHECK(left.x == -far.x && left.y == far.y && left.z == far.z);
+}
+
 int main() {
+    testColorBox();
+    frame_perf_overlay::allowAllWidgets(true, false);  // the engine is tested with every widget; the tools have their own test
+    testToolsOnEitherSide();
     testCompactSwitch();
     testPaletteAddIsCompact();
     testSyncReportsChange();

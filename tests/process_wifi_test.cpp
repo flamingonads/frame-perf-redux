@@ -373,6 +373,9 @@ void displayNameFromCapturedList(const std::string& fixtureDir) {
     }
     CHECK(processDisplayName("UnityMain", "app_process64") == "UnityMain");
     CHECK(processDisplayName("exact", "exact") == "exact");
+    CHECK(processDisplayName("lkaboutMiniGolf", "app_process64", "com.MightyCoconut.WalkaboutMiniGolf") ==
+          "WalkaboutMiniGolf");
+    CHECK(processDisplayName("vrlinkrunthread", "vrserver", "/opt/steamvr/bin/vrserver") == "vrlinkrunthread");
 }
 
 /** A process whose exe link points at <dir>/<exeName>. */

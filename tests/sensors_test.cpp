@@ -1,4 +1,4 @@
-// センサーのテスト。作り物の /proc/stat などだけを使い、機器や PC のセンサーには触らない。
+// Sensor tests. They use only made-up files such as /proc/stat and never touch the device's or PC's sensors.
 #include "sensors.h"
 
 #include <unistd.h>
@@ -65,7 +65,7 @@ void usageAndTopology() {
     auto sample = SensorsTestAccess::cpu(sensors);
     check(std::isnan(sample.cpuUsagePct) && std::isnan(sample.cpuMaxCorePct), "first sample needs a baseline");
 
-    // guest は user / nice に含まれているので 2 回数えない
+    // guest is already in user / nice, so it isn't counted twice
     const std::string second = "cpu 250 10 20 850 50 5 15 0 100000 100000\n"
                                "cpu0 150 5 10 400 25 2 8 0 100000 100000\n"
                                "cpu1 100 5 10 450 25 3 7 0 0 0\n";
@@ -77,7 +77,7 @@ void usageAndTopology() {
     near(sample.cpuUsagePct, 0);
     near(sample.cpuMaxCorePct, 0);
 
-    // CPU の数が変わったら、違う行どうしを比べずに基準を取り直す
+    // If the number of CPUs changes, start from a new base instead of comparing different lines
     stat.write("cpu 150 5 10 400 25 2 8 0\ncpu0 150 5 10 400 25 2 8 0\n");
     sample = SensorsTestAccess::cpu(sensors);
     check(std::isnan(sample.cpuUsagePct) && std::isnan(sample.cpuMaxCorePct), "CPU hotplug needs a baseline");
@@ -90,12 +90,12 @@ void usageAndTopology() {
     near(sample.cpuMaxCorePct, 25);
 }
 
-// 1 行 = "cpuN busy 0 0 idle ..."（busy は user、idle は idle）
+// one line = "cpuN busy 0 0 idle ..." (busy is user, idle is idle)
 std::string cpuLine(const char* name, unsigned busy, unsigned idle) {
     return std::string(name) + " " + std::to_string(busy) + " 0 0 " + std::to_string(idle) + " 0 0 0 0\n";
 }
 
-// オフラインのコアは行ごと消える: 並びが詰まらず、そのコアの欄だけ NaN になる
+// An offline core's line disappears: the others don't move up, only that core is NaN
 void offlineCoreKeepsItsSlot() {
     StatFile stat;
     Sensors sensors;
@@ -167,17 +167,17 @@ void description() {
     Sensors sensors;
     SensorsTestAccess::setDescriptionSources(sensors, stat.fd);
     check(sensors.describe() ==
-              "CPU 温度: 2 個 cpu0-thermal cpu1-thermal\n"
-              "GPU 温度: 1 個 gpuss-thermal\n"
-              "DDR 温度: （見つからない）\n"
-              "CPU クロック: 0 policy / 大コア （見つからない）\n"
-              "GPU クロック: /synthetic/gpu/cur_freq\n"
-              "消費電力: 1 ch\n  max34417_10/vph -> /synthetic/power1_input\n"
-              "ファン: （見つからない）\n"
-              "バッテリー: （見つからない）\n"
-              "充電器: （見つからない）\n"
-              "iio 温度: （見つからない） / （見つからない） / （見つからない）\n"
-              "熱制限: CPU 1 個 cpufreq-cpu0 / GPU 1 個 devfreq-gpu",
+              "CPU temperature: 2 found cpu0-thermal cpu1-thermal\n"
+              "GPU temperature: 1 found gpuss-thermal\n"
+              "DDR temperature: (not found)\n"
+              "CPU clock: 0 policies / big core (not found)\n"
+              "GPU clock: /synthetic/gpu/cur_freq\n"
+              "Power: 1 ch\n  max34417_10/vph -> /synthetic/power1_input\n"
+              "Fan: (not found)\n"
+              "Battery: (not found)\n"
+              "Charger: (not found)\n"
+              "iio temperature: (not found) / (not found) / (not found)\n"
+              "Thermal limit: CPU 1 found cpufreq-cpu0 / GPU 1 found devfreq-gpu",
           "sensor description changed");
 }
 

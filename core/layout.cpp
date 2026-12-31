@@ -27,12 +27,22 @@ const KeyName kKeys[] = {
     {WidgetType::RamItems, "ram_items"},
     {WidgetType::Network, "network"},
     {WidgetType::General, "general"},
-    {WidgetType::Overview, "overview"},
+    // Before they were split: "fps_time" was the first two, "overview" all four (layoutFromJson)
+    {WidgetType::TimeGame, "time_game"},
+    {WidgetType::Overview, "fps_resolution"},
+    {WidgetType::FramePerf, "frame_perf"},
+    {WidgetType::PcPerf, "pc_perf"},
     {WidgetType::Memory, "memory"},
     {WidgetType::LinkAudio, "link_audio"},
     {WidgetType::PowerBattery, "power_battery"},
     {WidgetType::PcStats, "pc_stats"},
     {WidgetType::Streaming, "pc_stream"},
+    {WidgetType::MicGlobal, "mic_global"},
+    {WidgetType::MicGame, "mic_game"},
+    {WidgetType::Countdown, "countdown"},
+    {WidgetType::Benchmark, "benchmark"},
+    {WidgetType::Stopwatch, "stopwatch"},
+    {WidgetType::Volume, "volume"},
 };
 
 WidgetInstance instance(WidgetType type, bool compact = true) {
@@ -43,6 +53,35 @@ WidgetInstance instance(WidgetType type, bool compact = true) {
 }
 
 }  // namespace
+
+bool isTool(WidgetType type) {
+    switch (type) {
+        case WidgetType::MicGlobal:
+        case WidgetType::MicGame:
+        case WidgetType::Countdown:
+        case WidgetType::Benchmark:
+        case WidgetType::Stopwatch:
+        case WidgetType::Volume: return true;
+        default: return false;
+    }
+}
+
+// Every tool is a full strip since they got slim. The grid and the Layout page can still pair two half cards
+bool isHalfWidth(WidgetType) { return false; }
+
+Layout hiddenColumn(const Layout& layout) {
+    Layout out;
+    out.version = layout.version;
+    out.columns.resize(1);
+    out.columns[0].widgets = layout.hidden;
+    return out;
+}
+
+std::vector<WidgetInstance> defaultTools() {
+    using W = WidgetType;
+    return {instance(W::Benchmark), instance(W::Countdown), instance(W::Stopwatch), instance(W::Volume),
+            instance(W::MicGlobal), instance(W::MicGame)};
+}
 
 bool compactWhenMissing(WidgetType type) {
     return type != WidgetType::Battery && type != WidgetType::Temp;
@@ -85,8 +124,11 @@ Layout reduxLayout() {
     layout.version = 1;
     layout.columns.resize(1);
     // Streaming takes no space while nothing streams, so the panel looks the same without a PC
-    layout.columns[0].widgets = {instance(W::Overview), instance(W::Memory), instance(W::Streaming),
-                                 instance(W::LinkAudio), instance(W::PowerBattery)};
+    layout.columns[0].widgets = {instance(W::TimeGame),  instance(W::Overview),  instance(W::FramePerf), instance(W::PcPerf),
+                                 instance(W::Memory),    instance(W::Streaming), instance(W::LinkAudio),
+                                 instance(W::PowerBattery)};
+    layout.hidden = defaultTools();
+    layout.hasHidden = true;
     return layout;
 }
 
@@ -95,6 +137,7 @@ std::vector<WidgetType> enabledWidgets(const Layout& layout) {
     for (const LayoutColumn& column : layout.columns) {
         for (const WidgetInstance& w : column.widgets) out.push_back(w.type);
     }
+    for (const WidgetInstance& w : layout.hidden) out.push_back(w.type);
     return out;
 }
 
@@ -103,6 +146,7 @@ std::vector<bool> enabledCompact(const Layout& layout) {
     for (const LayoutColumn& column : layout.columns) {
         for (const WidgetInstance& w : column.widgets) out.push_back(hasCompactView(w.type) && w.compact);
     }
+    for (const WidgetInstance& w : layout.hidden) out.push_back(hasCompactView(w.type) && w.compact);
     return out;
 }
 
@@ -132,9 +176,8 @@ std::string layoutToJson(const Layout& layout, int indent) {
     const std::string sp = pretty ? " " : "";
     std::string out = "{" + nl + in1 + "\"version\":" + sp + std::to_string(layout.version) + "," + nl + in1 +
                       "\"columns\":" + sp + "[";
-    for (size_t c = 0; c < layout.columns.size(); ++c) {
-        out += (c ? "," : "") + nl + in2 + "[";
-        const std::vector<WidgetInstance>& widgets = layout.columns[c].widgets;
+    const auto list = [&](const std::vector<WidgetInstance>& widgets) {
+        out += "[";
         for (size_t i = 0; i < widgets.size(); ++i) {
             const WidgetInstance& w = widgets[i];
             const char* key = widgetKey(w.type);
@@ -152,8 +195,17 @@ std::string layoutToJson(const Layout& layout, int indent) {
             out += sp + "}";
         }
         out += (widgets.empty() ? "" : sp) + "]";
+    };
+    for (size_t c = 0; c < layout.columns.size(); ++c) {
+        out += (c ? "," : "") + nl + in2;
+        list(layout.columns[c].widgets);
     }
-    out += nl + in1 + "]" + nl + pad + "}";
+    out += nl + in1 + "]";
+    if (layout.hasHidden || !layout.hidden.empty()) {
+        out += "," + nl + in1 + "\"hidden\":" + sp;
+        list(layout.hidden);
+    }
+    out += nl + pad + "}";
     return out;
 }
 
@@ -177,24 +229,13 @@ bool layoutFromJson(const JsonValue& value, Layout& out, std::vector<std::string
         }
     }
     for (const auto& member : value.members) {
-        if (member.first != "version" && member.first != "columns") {
+        if (member.first != "version" && member.first != "columns" && member.first != "hidden") {
             warnings.push_back("unknown key: layout." + member.first);
         }
     }
-    std::vector<WidgetType> seen;  // a widget that can't repeat is kept the first time only, like the editor
     bool listed = false;           // the file named at least one widget (an emptied layout names none)
-    for (size_t c = 0; c < columns->items.size(); ++c) {
-        const JsonValue& column = columns->items[c];
-        const std::string where = "layout.columns[" + std::to_string(c) + "]";
-        if (layout.columns.size() >= kMaxColumns) {
-            warnings.push_back(where + ": more than " + std::to_string(kMaxColumns) + " columns, the rest are skipped");
-            break;
-        }
-        if (column.type != JsonValue::Type::Array) {
-            warnings.push_back(where + " must be an array of widgets, skipped");
-            continue;
-        }
-        LayoutColumn out1;
+    std::vector<WidgetType> seen;  // a widget that can't repeat is kept the first time only, like the editor
+    const auto readList = [&](const JsonValue& column, const std::string& where, LayoutColumn& out1) {
         if (!column.items.empty()) listed = true;
         for (size_t i = 0; i < column.items.size(); ++i) {
             const JsonValue& item = column.items[i];
@@ -206,6 +247,17 @@ bool layoutFromJson(const JsonValue& value, Layout& out, std::vector<std::string
             }
             const JsonValue* type = item.isObject() ? item.get("type") : nullptr;
             WidgetInstance w;
+            if (type != nullptr && type->isString() && (type->text == "overview" || type->text == "fps_time")) {  // from before they were split
+                const bool two = type->text == "fps_time";
+                for (const WidgetType part : {WidgetType::TimeGame, WidgetType::Overview, WidgetType::FramePerf, WidgetType::PcPerf}) {
+                    if (two && (part == WidgetType::FramePerf || part == WidgetType::PcPerf)) continue;
+                    if (std::find(seen.begin(), seen.end(), part) != seen.end()) continue;
+                    if (out1.widgets.size() >= kMaxWidgetsPerColumn) break;
+                    seen.push_back(part);
+                    out1.widgets.push_back(instance(part));
+                }
+                continue;
+            }
             if (type == nullptr || !type->isString() || !parseWidgetKey(type->text, w.type)) {
                 warnings.push_back(at + ": unknown widget" +
                                    (type != nullptr && type->isString() ? " \"" + type->text + "\"" : "") + ", skipped");
@@ -248,15 +300,39 @@ bool layoutFromJson(const JsonValue& value, Layout& out, std::vector<std::string
             }
             out1.widgets.push_back(w);
         }
+    };
+    for (size_t c = 0; c < columns->items.size(); ++c) {
+        const JsonValue& column = columns->items[c];
+        const std::string where = "layout.columns[" + std::to_string(c) + "]";
+        if (layout.columns.size() >= kMaxColumns) {
+            warnings.push_back(where + ": more than " + std::to_string(kMaxColumns) + " columns, the rest are skipped");
+            break;
+        }
+        if (column.type != JsonValue::Type::Array) {
+            warnings.push_back(where + " must be an array of widgets, skipped");
+            continue;
+        }
+        LayoutColumn out1;
+        readList(column, where, out1);
         if (out1.widgets.empty()) {  // it would be a blank column on the panel
             warnings.push_back(where + " has no widgets, dropped");
             continue;
         }
         layout.columns.push_back(std::move(out1));
     }
+    if (const JsonValue* hidden = value.get("hidden")) {
+        if (hidden->type == JsonValue::Type::Array) {
+            LayoutColumn out1;
+            readList(*hidden, "layout.hidden", out1);
+            layout.hidden = std::move(out1.widgets);
+            layout.hasHidden = true;
+        } else {
+            warnings.push_back("layout.hidden must be an array of widgets, skipped");
+        }
+    }
     // Every listed widget was unusable: a blank panel would look broken. Removing every card in the editor saves
     // no widgets at all, and that stays empty
-    if (layout.columns.empty() && listed) {
+    if (layout.columns.empty() && layout.hidden.empty() && listed) {
         warnings.push_back("layout has no usable widgets: using the default layout");
         const uint32_t version = layout.version;
         layout = reduxLayout();

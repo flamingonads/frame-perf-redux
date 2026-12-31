@@ -1,4 +1,4 @@
-// 機器基準の変換を手首の確認のたびではなく設定の反映時に作るようにした変更の回帰テスト。
+// Regression tests for making the device transform when settings are applied, not at every wrist check.
 #include "placement.h"
 #include "vr_overlay.h"
 
@@ -16,7 +16,7 @@ void check(bool condition, const char* message) {
     }
 }
 
-// 作り置きにする前の頭固定の計算。float の全成分が完全に一致するか比べるために残す
+// The head attachment as it was before that. Kept to compare every float exactly
 vr::HmdMatrix34_t headReference(const Config& config) {
     double rotation[3][3];
     panelRotation(config, rotation);
@@ -87,7 +87,7 @@ void eventReuse() {
           "new event data was lost");
 }
 
-// GPU 負荷の目安（1 枚あたりの GPU 時間 × 毎秒の枚数）。値は作者の Frame で測ったもの
+// GPU load estimate (GPU time per frame x frames per second). The values were measured on the original author's Frame
 void gpuBusyFromFrames() {
     const auto near = [](double actual, double expected) { return std::fabs(actual - expected) < 1e-9; };
     check(near(estimateGpuBusyPct(16.5, 58.6), 96.69), "Half-Life: Alyx at 72Hz should be about 97%");

@@ -1,5 +1,6 @@
 // core/layout_edit tests: palette rules, insert / move / remove, limits, shortest column, drop slots (no platform code).
 #include "layout_edit.h"
+#include "layout_edit.h"
 
 #include <cstdio>
 #include <vector>
@@ -69,7 +70,7 @@ void testPaletteRules() {
     }
     CHECK(!isOfferedInPalette(W::None));
     CHECK(!isOfferedInPalette(static_cast<W>(10)));
-    CHECK(!isOfferedInPalette(W::PcStats));  // redundant with the Overview's PC lanes
+    CHECK(!isOfferedInPalette(W::PcStats));  // redundant with the PC performance card
 
     const Layout layout = make({{W::Frame, W::Network}, {W::Network, W::Cpu}});
     CHECK(countType(layout, W::Network) == 2);  // a hand-written layout may repeat; edits won't add more
@@ -318,6 +319,7 @@ void testDropSlot() {
 }  // namespace
 
 int main() {
+    frame_perf_overlay::allowAllWidgets(true);  // the engine is tested with every widget
     testPaletteRules();
     testNewInstance();
     testInsert();

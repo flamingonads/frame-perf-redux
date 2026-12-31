@@ -569,7 +569,7 @@ void testRecomputeCount() {
 // Hidden but worn, with background_graphs on: only the frame timing is read, for the graphs
 void testBackgroundGraphs() {
     Scheduler sched;
-    sched.setEnabledWidgets({W::Overview});
+    sched.setEnabledWidgets({W::FramePerf});
     DemandInputs d;
     d.hmdInUse = true;
     d.backgroundGraphs = true;

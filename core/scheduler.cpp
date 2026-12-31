@@ -45,7 +45,7 @@ Scheduler::Scheduler(const std::vector<MetricDef>& defs) {
         const double sec = d.intervalMs / 1000.0;
         if (s.interval == 0.0 || sec < s.interval) s.interval = sec;
         if (d.intervalMs == kPerUpdateMs) s.perUpdate = true;
-        if (static_cast<size_t>(d.owner) < kWidgetTypeCount) s.ownerMask |= 1u << static_cast<unsigned>(d.owner);
+        if (static_cast<size_t>(d.owner) < kWidgetTypeCount) s.ownerMask |= uint64_t{1} << static_cast<unsigned>(d.owner);
     }
 }
 
@@ -88,20 +88,21 @@ void Scheduler::recompute() {
     for (size_t i = 0; i < kSourceCount; ++i) {
         SourceState& s = sources_[i];
         uint32_t refs = 0;
-        // While recording in the background only the frame timing and the PC link are read (they feed the
-        // frame-time graphs; the PC link only drains a socket)
+        // While recording in the background only the frame timing, the PC link and the Wi-Fi are read (they feed the
+        // graphs; the PC link only drains a socket)
         const bool wanted = looking || (recording && (i == indexOf(SourceId::FrameTiming) ||
-                                                      i == indexOf(SourceId::PcLink)));
+                                                      i == indexOf(SourceId::PcLink) ||
+                                                      i == indexOf(SourceId::Network)));
         if (wanted && s.interval > 0.0) {
             for (size_t k = 0; k < widgets_.size(); ++k) {
                 const WidgetType w = widgets_[k];
                 if (compact_[k] && fullCardOnly(i)) continue;
-                if (static_cast<size_t>(w) < kWidgetTypeCount && (s.ownerMask & (1u << static_cast<unsigned>(w)))) {
+                if (static_cast<size_t>(w) < kWidgetTypeCount && (s.ownerMask & (uint64_t{1} << static_cast<unsigned>(w)))) {
                     ++refs;
                     continue;
                 }
                 for (const WidgetType b : borrowedOwners(w)) {
-                    if (s.ownerMask & (1u << static_cast<unsigned>(b))) {
+                    if (s.ownerMask & (uint64_t{1} << static_cast<unsigned>(b))) {
                         ++refs;
                         break;
                     }

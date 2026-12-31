@@ -246,6 +246,7 @@ const std::vector<MetricDef> kRegistry = {
     {metric::kPcRenderW, "pc.render_width_px", "px", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
     {metric::kPcRenderH, "pc.render_height_px", "px", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
     {metric::kPcRenderVrPct, "pc.render_steamvr_pct", "%", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
+    {metric::kPcRenderAutoPct, "pc.render_auto_pct", "%", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
     {metric::kPcRenderGamePct, "pc.render_game_pct", "%", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
     {metric::kPcHelperVersion, "pc.helper_version", "", W::PcStats, S::PcLink, kPcLinkMs, T::ShortString},
     {metric::kPcHelperMismatch, "pc.helper_mismatch", "", W::PcStats, S::PcLink, kPcLinkMs, T::Enum},
@@ -268,11 +269,15 @@ const std::vector<MetricDef> kRegistry = {
 const std::vector<WidgetType>& borrowedOwners(WidgetType type) {
     static const std::vector<WidgetType> kNone;
     static const std::vector<WidgetType> kOverview = {W::Frame, W::Cpu, W::GpuRam, W::Temp, W::General, W::PcStats};
+    static const std::vector<WidgetType> kTimeGame = {W::Overview, W::General, W::PcStats};
     static const std::vector<WidgetType> kMemory = {W::GpuRam};
     static const std::vector<WidgetType> kLinkAudio = {W::Network};
     static const std::vector<WidgetType> kPowerBattery = {W::Power, W::Battery, W::General};
     switch (type) {
-        case W::Overview: return kOverview;
+        case W::TimeGame: return kTimeGame;
+        case W::Overview:
+        case W::FramePerf:
+        case W::PcPerf: return kOverview;
         case W::Memory: return kMemory;
         case W::LinkAudio: return kLinkAudio;
         case W::PowerBattery: return kPowerBattery;
@@ -340,12 +345,21 @@ const char* widgetName(WidgetType type) {
         case WidgetType::RamItems: return "RAM items";
         case WidgetType::Network: return "Network";
         case WidgetType::General: return "General";
-        case WidgetType::Overview: return "Overview";
+        case WidgetType::Overview: return "FPS/Resolution";
+        case WidgetType::TimeGame: return "Time/Game";
+        case WidgetType::FramePerf: return "Frame performance";
+        case WidgetType::PcPerf: return "PC performance";
         case WidgetType::Memory: return "Memory";
         case WidgetType::LinkAudio: return "Wi-Fi & audio";
         case WidgetType::PowerBattery: return "Power & batteries";
         case WidgetType::PcStats: return "PC";
         case WidgetType::Streaming: return "Streaming";
+        case WidgetType::MicGlobal: return "Frame mic";
+        case WidgetType::MicGame: return "Game mic";
+        case WidgetType::Countdown: return "Countdown";
+        case WidgetType::Benchmark: return "Benchmark";
+        case WidgetType::Stopwatch: return "Stopwatch";
+        case WidgetType::Volume: return "Volume";
     }
     return "unknown";
 }

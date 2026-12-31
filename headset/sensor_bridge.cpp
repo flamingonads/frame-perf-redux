@@ -36,7 +36,10 @@ std::vector<WidgetType> SensorBridge::allWidgets() {
     return {WidgetType::Frame,    WidgetType::Cpu,      WidgetType::GpuRam,  WidgetType::Power,
             WidgetType::Battery,  WidgetType::Temp,     WidgetType::CpuItems, WidgetType::RamItems,
             WidgetType::Network,  WidgetType::General,  WidgetType::Overview, WidgetType::Memory,
-            WidgetType::LinkAudio, WidgetType::PowerBattery, WidgetType::PcStats, WidgetType::Streaming};
+            WidgetType::LinkAudio, WidgetType::PowerBattery, WidgetType::PcStats, WidgetType::Streaming,
+            WidgetType::MicGlobal, WidgetType::MicGame, WidgetType::Countdown, WidgetType::Benchmark, WidgetType::Stopwatch,
+            WidgetType::Volume,    WidgetType::FramePerf, WidgetType::PcPerf,
+            WidgetType::TimeGame};
 }
 
 void SensorBridge::registerSources(frame_perf_overlay::Scheduler& scheduler) {

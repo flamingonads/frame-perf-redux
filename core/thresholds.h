@@ -1,29 +1,29 @@
-// 色を変えるしきい値。設定ファイル（headset/config.h）とウィジェットで共通に使う。
+// The thresholds that change colors. Shared by the settings file (headset/config.h) and the widgets.
 #pragma once
 
 /**
- * 色を変えるしきい値。warn で黄色、crit で赤。
+ * The thresholds that change colors. warn is yellow, crit is red.
  */
 struct Thresholds {
-    double fpsWarnRatio = 0.95;    ///< アプリの fps がリフレッシュレートのこの割合を下回ったら黄
-    double fpsCritRatio = 0.75;    ///< 同じく赤
-    double frameWarnRatio = 0.9;   ///< GPU フレーム時間が目標時間のこの倍率を超えたら黄
-    double frameCritRatio = 1.0;   ///< 同じく赤
-    double reprojWarnPct = 5.0;    ///< 再投影の割合（%）
+    double fpsWarnRatio = 0.95;    ///< yellow when the app's fps falls below this share of the refresh rate
+    double fpsCritRatio = 0.75;    ///< the same for red
+    double frameWarnRatio = 0.9;   ///< yellow when the GPU frame time passes this multiple of the target
+    double frameCritRatio = 1.0;   ///< the same for red
+    double reprojWarnPct = 5.0;    ///< reprojected share (%)
     double reprojCritPct = 20.0;
-    double tempWarnC = 70.0;       ///< CPU・GPU 温度（℃）
+    double tempWarnC = 70.0;       ///< CPU and GPU temperature (C)
     double tempCritC = 80.0;
-    double batteryWarnPct = 30.0;  ///< バッテリー残量（%）。これ以下で色が変わる
+    double batteryWarnPct = 30.0;  ///< battery level (%). The color changes at or below it
     double batteryCritPct = 15.0;
-    double powerWarnW = 13.0;      ///< 本体の消費電力（vph、W）
+    double powerWarnW = 13.0;      ///< the headset's power draw (vph, W)
     double powerCritW = 16.0;
-    double cpuWarnPct = 85.0;      ///< CPU 使用率（最も忙しいコア、%）
+    double cpuWarnPct = 85.0;      ///< CPU load (the busiest core, %)
     double cpuCritPct = 97.0;
-    double gpuWarnPct = 85.0;      ///< GPU 負荷の目安（%）
+    double gpuWarnPct = 85.0;      ///< GPU load estimate (%)
     double gpuCritPct = 95.0;
-    double wifiWarnDbm = -70.0;    ///< 直通回線の電波（dBm）。これ以下で色が変わる
+    double wifiWarnDbm = -70.0;    ///< the direct link's signal (dBm). The color changes at or below it
     double wifiCritDbm = -78.0;
-    double controllerWarnPct = 20.0;  ///< コントローラーの電池（%）。これ以下で色が変わる
+    double controllerWarnPct = 20.0;  ///< the controllers' batteries (%). The color changes at or below it
     double controllerCritPct = 10.0;
 };
 

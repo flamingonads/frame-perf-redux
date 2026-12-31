@@ -142,7 +142,7 @@ private:
         bool perUpdate = false;     ///< a metric of it is read every update (kPerUpdateMs): setUpdateInterval moves it
         ReadFn read;
         /** Widgets owning at least one metric from this source (bit per WidgetType). */
-        uint32_t ownerMask = 0;
+        uint64_t ownerMask = 0;
     };
 
     std::array<SourceState, kSourceCount> sources_ {};

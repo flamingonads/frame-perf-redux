@@ -1,4 +1,4 @@
-// 時計の文字列の実装。
+// The clock's text.
 #include "clock.h"
 
 #include <cstdio>
@@ -6,7 +6,7 @@
 std::string formatClock(const std::tm& local, int format) {
     char text[32];
     if (format == 12) {
-        // 0 時と 12 時は 12 と書く（12:00 AM が真夜中、12:00 PM が正午）
+        // Hours 0 and 12 are written as 12 (12:00 AM is midnight, 12:00 PM is noon)
         const int hour = local.tm_hour % 12;
         std::snprintf(text, sizeof(text), "%d:%02d %s", hour != 0 ? hour : 12, local.tm_min,
                       local.tm_hour < 12 ? "AM" : "PM");

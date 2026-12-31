@@ -1,5 +1,7 @@
 #include "pc_link.h"
 
+#include "sane_ms.h"
+
 #include "json.h"
 #include "metric_registry.h"
 
@@ -36,7 +38,7 @@ const NumKey kNumbers[] = {
     {"lat_network", metric::kStreamNetworkMs}, {"lat_decode", metric::kStreamDecodeMs},
     {"lat_wait", metric::kStreamWaitMs}, {"ping", metric::kStreamPingMs},     {"mbps", metric::kStreamMbps},
     {"gpu_fan", metric::kPcGpuFanRpm},   {"render_w", metric::kPcRenderW},    {"render_h", metric::kPcRenderH},
-    {"vr_pct", metric::kPcRenderVrPct},  {"game_pct", metric::kPcRenderGamePct},
+    {"vr_pct", metric::kPcRenderVrPct},  {"vr_auto_pct", metric::kPcRenderAutoPct},  {"game_pct", metric::kPcRenderGamePct},
     {"game_sec", metric::kPcGameSeconds},
 };
 
@@ -64,6 +66,66 @@ void setPcNa(MetricStore& store, Reason reason, double now) {
     store.setNa(metric::kPcDropRecent, reason, now);
 }
 
+bool readPcFrames(const std::string& packet, double at, std::vector<PcFrame>& frames) {
+    JsonValue root;
+    std::string error;
+    if (packet.size() > 4096 || !parseJson(packet, root, error) || !root.isObject()) return false;
+    const JsonValue* magic = root.get("redux_pc");
+    const JsonValue* list = root.get("frames");
+    if (magic == nullptr || !magic->isNumber() || magic->number != 1) return false;
+    if (list == nullptr || list->type != JsonValue::Type::Array) return false;
+    for (size_t i = 0; i + 3 < list->items.size(); i += 4) {
+        double v[4];
+        bool ok = true;
+        for (int k = 0; k < 4; ++k) {
+            const JsonValue& n = list->items[i + k];
+            ok = ok && n.isNumber() && std::isfinite(n.number);
+            v[k] = ok ? n.number : 0;
+        }
+        if (ok) frames.push_back({at, v[0] / 100, v[1] / 100, v[2] / 100, v[3] != 0});
+    }
+    return true;
+}
+
+void readPcTop(const std::string& packet, PcTop& top) {
+    if (packet.find("\"top_ram\"") == std::string::npos) return;
+    JsonValue root;
+    std::string error;
+    if (packet.size() > 4096 || !parseJson(packet, root, error) || !root.isObject()) return;
+    const JsonValue* magic = root.get("redux_pc");
+    if (magic == nullptr || !magic->isNumber() || magic->number != 1) return;
+    const auto take = [&](const char* key, std::vector<std::pair<std::string, double>>& out) {
+        const JsonValue* list = root.get(key);
+        if (list == nullptr || list->type != JsonValue::Type::Array) return;
+        out.clear();
+        for (const JsonValue& row : list->items) {
+            if (row.type != JsonValue::Type::Array || row.items.size() < 2) continue;
+            const JsonValue &name = row.items[0], &value = row.items[1];
+            if (name.isString() && value.isNumber() && std::isfinite(value.number)) out.push_back({name.text, value.number});
+        }
+    };
+    take("top_cpu", top.cpu);
+    take("top_ram", top.ram);
+    const JsonValue* own = root.get("own_mic");
+    top.ownMic = own != nullptr && own->isNumber() && own->number != 0;
+    ++top.version;
+}
+
+bool readPcMic(const std::string& packet, PcMic& mic) {
+    if (packet.rfind("{\"redux_mic\":1,", 0) != 0) return false;
+    JsonValue root;
+    std::string error;
+    if (packet.size() > 4096 || !parseJson(packet, root, error) || !root.isObject()) return true;
+    const JsonValue* game = root.get("game");
+    if (game != nullptr && game->isNumber()) mic.game = game->number > 0 ? 1 : game->number < 0 ? -1 : 0;
+    const JsonValue* peaks = root.get("peaks");
+    if (peaks == nullptr || peaks->type != JsonValue::Type::Array) return true;
+    for (const JsonValue& v : peaks->items)
+        if (v.isNumber() && std::isfinite(v.number)) mic.peaks.push_back(static_cast<float>(std::clamp(v.number / 1000, 0.0, 1.0)));
+    if (mic.peaks.size() > 200) mic.peaks.erase(mic.peaks.begin(), mic.peaks.end() - 200);  // nobody took them
+    return true;
+}
+
 bool applyPcPacket(const std::string& packet, MetricStore& store, double now) {
     JsonValue root;
     std::string error;
@@ -72,6 +134,9 @@ bool applyPcPacket(const std::string& packet, MetricStore& store, double now) {
     if (magic == nullptr || !magic->isNumber() || magic->number != 1) return false;
     for (const NumKey& k : kNumbers) {
         const JsonValue* v = root.get(k.key);
+        const bool time = k.id == metric::kPcCpuFrameMs || k.id == metric::kPcGpuFrameMs ||
+                          k.id == metric::kStreamTotalMs || k.id == metric::kStreamTotalP95Ms;
+        if (time && v != nullptr && v->isNumber() && v->number > kMaxSaneMs) continue;  // keep the reading before it
         if (v != nullptr && v->isNumber() && std::isfinite(v->number)) store.setF32(k.id, v->number, now);
         else store.setNa(k.id, Reason::NotConnected, now);
     }
@@ -138,11 +203,13 @@ double bootSeconds() {
 }
 
 /** Reads one waiting packet. @param age seconds since it arrived @return false if none is waiting */
-bool receive(int fd, std::string& packet, double& age) {
+bool receive(int fd, std::string& packet, double& age, sockaddr_in& from) {
     char buf[4097];
     alignas(cmsghdr) char control[128];
     iovec part{buf, sizeof(buf) - 1};
     msghdr msg{};
+    msg.msg_name = &from;
+    msg.msg_namelen = sizeof(from);
     msg.msg_iov = &part;
     msg.msg_iovlen = 1;
     msg.msg_control = control;
@@ -163,15 +230,38 @@ bool receive(int fd, std::string& packet, double& age) {
 
 }  // namespace
 
+void PcLink::askForMic() {
+    if (fd_ < 0 || !active_ || helperAddress_ == 0) return;
+    static constexpr char kAsk[] = "{\"redux_panel\":1,\"mic\":1}";
+    sockaddr_in to{};
+    to.sin_family = AF_INET;
+    to.sin_addr.s_addr = helperAddress_;
+    to.sin_port = helperPort_;
+    ::sendto(fd_, kAsk, sizeof(kAsk) - 1, 0, reinterpret_cast<const sockaddr*>(&to), sizeof(to));
+}
+
 void PcLink::poll(MetricStore& store, double now) {
     if (open(now)) {
         // All of it: a few minutes of standby queue up hundreds. Once the queue is full the system drops the new
         // ones, so even the last one can be old
         std::string packet, newest;
         double age = 0.0;
-        for (int n = 0; n < 4096 && receive(fd_, packet, age); ++n) newest.swap(packet);
+        sockaddr_in from{}, sender{};
+        for (int n = 0; n < 4096 && receive(fd_, packet, age, from); ++n) {
+            if (packet.rfind("{\"redux_mic\"", 0) == 0) {
+                if (age <= kExpireSec && from.sin_addr.s_addr == helperAddress_) readPcMic(packet, mic_);
+                continue;
+            }
+            sender = from;
+            // Every packet's frames count, not just the newest's. Kept to about a run's worth if nobody takes them
+            if (age <= kExpireSec && frames_.size() < 20000) sendsFrames_ = readPcFrames(packet, now - age, frames_);
+            if (age <= kExpireSec) readPcTop(packet, top_);
+            newest.swap(packet);
+        }
         if (!newest.empty() && age <= kExpireSec && applyPcPacket(newest, store, now)) {
             if (!active_) std::fprintf(stderr, "[pc] PC helper connected\n");
+            helperAddress_ = sender.sin_addr.s_addr;
+            helperPort_ = sender.sin_port;
             heard_ = now - age;
             heardBoot_ = bootSeconds() - age;
             active_ = true;
@@ -182,6 +272,7 @@ void PcLink::poll(MetricStore& store, double now) {
     if (bootSeconds() - heardBoot_ > kExpireSec) {
         if (active_) std::fprintf(stderr, "[pc] PC helper went quiet\n");
         active_ = false;
+        if (!top_.cpu.empty() || !top_.ram.empty()) top_ = {{}, {}, false, top_.version + 1};
         setPcNa(store, Reason::NotConnected, now);
     }
     updateMissing(store, now);

@@ -1,17 +1,17 @@
 [Unit]
 Description=FPR, fp-redux (frame-perf-redux performance panel for Steam Frame)
-# OpenVR のオーバーレイなので SteamVR が動いている間だけ動かす
+# An OpenVR overlay, so it runs only while SteamVR does
 After=steamvr.service
 PartOf=steamvr.service
 
 [Service]
-# 設定は ~/.config/frame-perf-overlay/config.json（無ければ既定値）
+# Settings are in ~/.config/frame-perf-overlay/config.json (defaults when there is none)
 ExecStart=%h/.local/bin/fp-redux
-# SteamVR だけ再起動したとき（steamvr.service は動いたまま）も戻ってくるよう、正常終了でも再起動する。
-# steamvr.service が止まるときは PartOf で一緒に止まるので再起動はされない
+# Restarts after a normal exit too, so it comes back when only SteamVR restarted (steamvr.service kept running).
+# When steamvr.service stops, PartOf stops this one with it, so it isn't restarted
 Restart=always
 RestartSec=5
-# 設定パネルの「アプリを終了」で終わったときは終了コード 3 になる。ユーザーが自分で止めたので起動し直さない
+# "Quit app" in the settings panel ends with exit code 3. The user stopped it, so it isn't started again
 RestartPreventExitStatus=3
 
 [Install]

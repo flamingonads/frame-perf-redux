@@ -1,20 +1,20 @@
-// 性能パネルに出す時計の文字列（本体のタイムゾーンの時刻）。
+// The clock on the performance panel (the headset's time zone).
 #pragma once
 
 #include <ctime>
 #include <string>
 
 /**
- * 時刻を時計の文字列にする。
- * @param local 本体のタイムゾーンでの時刻
- * @param format 12（例: "3:05 PM"）か 24（例: "15:05"）。それ以外は空
- * @return 文字列
+ * Writes a time as clock text.
+ * @param local the time in the headset's time zone
+ * @param format 12 (such as "3:05 PM") or 24 (such as "15:05"). Empty for anything else
+ * @return the text
  */
 std::string formatClock(const std::tm& local, int format);
 
 /**
- * 今の時刻を時計の文字列にする。
- * @param format 12 か 24（formatClock と同じ）
- * @return 文字列。時刻を読めなければ "--:--"
+ * Writes the current time as clock text.
+ * @param format 12 or 24 (as formatClock)
+ * @return the text, "--:--" if the time can't be read
  */
 std::string localClock(int format);

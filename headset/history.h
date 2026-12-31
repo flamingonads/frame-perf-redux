@@ -1,4 +1,4 @@
-// フレーム時間の集計結果と、グラフ用の時系列バッファ。
+// Frame time figures, and the time series buffers for graphs.
 #pragma once
 
 #include "series.h"  // History: in core/ so the widgets share it
@@ -9,54 +9,54 @@
 #include <limits>
 
 /**
- * 1 回の更新間隔ぶんのフレーム時間の集計。
+ * The frame times of one update interval, summed up.
  */
 struct FrameStats {
-    bool valid = false;           ///< OpenVR からフレームの情報が取れたら true
-    bool haveTimes = false;       ///< この間隔に新しいフレームがあり、ms の値が入っている
-    double appFps = std::numeric_limits<double>::quiet_NaN();  ///< アプリが新しく出して、表示されたフレームの数（毎秒）
-    double displayHz = 0.0;       ///< HMD のリフレッシュレート
-    double targetMs = 0.0;        ///< 1 フレームの目標時間（1000 / Hz）
-    double gpuMs = 0.0;           ///< GPU 時間の平均（m_flTotalRenderGpuMs）
-    double gpuMaxMs = 0.0;        ///< GPU 時間の最大
-    double cpuMs = 0.0;           ///< CPU 時間の平均（アプリ + コンポジタ）
+    bool valid = false;           ///< true if OpenVR gave frame data
+    bool haveTimes = false;       ///< this interval has a new frame with ms values
+    double appFps = std::numeric_limits<double>::quiet_NaN();  ///< new frames from the app that were shown (per second)
+    double displayHz = 0.0;       ///< the HMD's refresh rate
+    double targetMs = 0.0;        ///< the target time for one frame (1000 / Hz)
+    double gpuMs = 0.0;           ///< average GPU time (m_flTotalRenderGpuMs)
+    double gpuMaxMs = 0.0;        ///< largest GPU time
+    double cpuMs = 0.0;           ///< average CPU time (app + compositor)
     double cpuMaxMs = 0.0;
-    uint32_t frames = 0;          ///< 集計したフレーム数
-    double reprojectedPct = 0.0;  ///< 再投影の割合（直近 1 秒の表示回数に対する、同じフレームの 2 回目以降の %）
-    uint32_t dropped = 0;         ///< 落ちたフレーム数（直近 1 秒ぶん、m_nNumDroppedFrames の合計）
-    int throttledFrames = 0;      ///< SteamVR がアプリを抑えている段数（1 = リフレッシュレートの半分、2 = 1/3）
-    double gpuBusyPct = std::numeric_limits<double>::quiet_NaN();  ///< GPU 負荷の目安（estimateGpuBusyPct）
+    uint32_t frames = 0;          ///< the number of frames counted
+    double reprojectedPct = 0.0;  ///< reprojected share (% of the last second's displayed frames that showed a frame again)
+    uint32_t dropped = 0;         ///< dropped frames (last second, the sum of m_nNumDroppedFrames)
+    int throttledFrames = 0;      ///< how far SteamVR holds the app back (1 = half the refresh rate, 2 = a third)
+    double gpuBusyPct = std::numeric_limits<double>::quiet_NaN();  ///< GPU load estimate (estimateGpuBusyPct)
 };
 
 /**
- * GPU 負荷の目安を、SteamVR のフレーム計測から出す（1 枚あたりの GPU 時間 × 1 秒あたりの枚数）。
- * カーネルの DRM fdinfo（drm-engine-gpu・drm-cycles-gpu）は SteamOS 0.5.6 の msm では重いゲームの分を
- * 正しく数えないので使わない。数えるのは VR のアプリとコンポジタの分だけ。
- * @param gpuMs 1 枚あたりの GPU 時間の平均（ms、m_flTotalRenderGpuMs）
- * @param fps アプリの新しいフレームの数（毎秒）
- * @return 使用率（%、0〜100）。どちらかが取れなければ NaN
+ * Estimates the GPU load from SteamVR's frame timing (GPU time per frame x frames per second).
+ * The kernel's DRM fdinfo (drm-engine-gpu, drm-cycles-gpu) isn't used: on SteamOS 0.5.6 msm
+ * counts heavy games wrongly. This covers only the VR app and the compositor.
+ * @param gpuMs average GPU time per frame (ms, m_flTotalRenderGpuMs)
+ * @param fps new frames from the app (per second)
+ * @return the load (%, 0 to 100), NaN if either is missing
  * @example
- * estimateGpuBusyPct(16.5, 58.6) // 96.69（Half-Life: Alyx を 72Hz で動かしたとき）
+ * estimateGpuBusyPct(16.5, 58.6) // 96.69 (Half-Life: Alyx at 72 Hz)
  */
 inline double estimateGpuBusyPct(double gpuMs, double fps) {
     if (!std::isfinite(gpuMs) || !std::isfinite(fps) || gpuMs < 0 || fps < 0) {
         return std::numeric_limits<double>::quiet_NaN();
     }
-    // GPU の仕事が重なって次のフレームの分まで食い込むと 100% を超えるので止める
+    // GPU work that overlaps into the next frame would pass 100%, so it stops there
     return std::clamp(gpuMs * fps / 10.0, 0.0, 100.0);
 }
 
 /**
- * コントローラー 1 本ぶんの電池。
+ * One controller's battery.
  */
 struct ControllerBattery {
-    bool present = false;                                         ///< つながっている
-    double pct = std::numeric_limits<double>::quiet_NaN();        ///< 残量（%）。取れなければ NaN
-    bool charging = false;                                        ///< 充電中
+    bool present = false;                                         ///< connected
+    double pct = std::numeric_limits<double>::quiet_NaN();        ///< level (%), NaN if unknown
+    bool charging = false;                                        ///< charging
 };
 
 /**
- * 左右のコントローラーの電池。
+ * Both controllers' batteries.
  */
 struct ControllerStatus {
     ControllerBattery left;

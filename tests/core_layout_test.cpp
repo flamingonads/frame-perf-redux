@@ -327,7 +327,29 @@ void testReadoutSettings() {
     CHECK(isProcessList(W::CpuItems) && isProcessList(W::RamItems) && !isProcessList(W::Cpu));
 }
 
+// The overview was one card before it became three: an old layout gets all three where it was
+void testOldOverview() {
+    Layout out;
+    std::vector<std::string> warnings;
+    std::string error;
+    CHECK(parseLayoutText(R"({"columns":[[{"type":"memory"},{"type":"overview"},{"type":"pc_stream"}]]})", out, warnings, error));
+    CHECK(warnings.empty() && out.columns.size() == 1 && out.columns[0].widgets.size() == 6);
+    CHECK(out.columns[0].widgets[1].type == W::TimeGame && out.columns[0].widgets[2].type == W::Overview);
+    CHECK(out.columns[0].widgets[3].type == W::FramePerf && out.columns[0].widgets[4].type == W::PcPerf);
+    CHECK(out.columns[0].widgets[5].type == W::Streaming);
+    // Saved again it stays split, and one taken out stays out
+    out.columns[0].widgets.erase(out.columns[0].widgets.begin() + 4);
+    Layout again;
+    CHECK(parseLayoutText(layoutToJson(out, 2), again, warnings, error) && warnings.empty() && again.sameWidgets(out));
+    // The clock and the frame rate were one card after that: both, where it was
+    CHECK(parseLayoutText(R"({"columns":[[{"type":"memory"},{"type":"fps_time"},{"type":"pc_perf"}]]})", out, warnings, error));
+    CHECK(warnings.empty() && out.columns[0].widgets.size() == 4);
+    CHECK(out.columns[0].widgets[1].type == W::TimeGame && out.columns[0].widgets[2].type == W::Overview);
+    CHECK(out.columns[0].widgets[3].type == W::PcPerf);
+}
+
 int main() {
+    testOldOverview();
     testReadoutSettings();
     testDefaultLayout();
     testRoundTrip();

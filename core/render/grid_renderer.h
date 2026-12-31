@@ -45,11 +45,14 @@ struct GridGeometry {
  * @param layout the layout
  * @return the geometry
  */
-GridGeometry layoutGrid(const Layout& layout, const WidgetContext* ctx = nullptr);
+GridGeometry layoutGrid(const Layout& layout, const WidgetContext* ctx = nullptr, bool slim = false);
 bool sameGridGeometry(const GridGeometry& a, const GridGeometry& b);
 
 class GridRenderer {
 public:
+    /** The panel's own look: 3 px round and between the cards. The hidden tools keep the roomier one. */
+    void setSlim() { slim_ = true; }
+
     /** @param fonts fonts (must outlive this object) */
     explicit GridRenderer(const FontSet& fonts);
     ~GridRenderer();
@@ -94,6 +97,17 @@ public:
     /** @return widgets redrawn by the last render (tests, debug dump) */
     size_t lastRedrawn() const { return lastRedrawn_; }
 
+    /** @return the graphs of the first card of a type, or nullptr */
+    const WidgetHistory* history(WidgetType type) const {
+        for (size_t k = 0; k < geometry_.slots.size() && k < histories_.size(); ++k) {
+            if (geometry_.slots[k].widget.type == type) return &histories_[k];
+        }
+        return nullptr;
+    }
+
+    /** @return the last render itself, for drawing it into another picture (nullptr before the first) */
+    cairo_surface_t* surface() const { return surface_; }
+
     /** @return the last render as non-premultiplied RGBA, textureWidth × textureHeight × 4 bytes */
     const std::vector<uint8_t>& toRgba();
 
@@ -122,14 +136,21 @@ private:
     cairo_surface_t* surface_ = nullptr;
     cairo_t* cr_ = nullptr;
     cairo_surface_t* static_ = nullptr;
+    bool slim_ = false;
     bool staticDirty_ = true;
     uint64_t staticBuilds_ = 0;
     std::vector<uint8_t> rgba_;
-    WidgetLanguage staticLanguage_ = WidgetLanguage::En;  ///< the titles' language in the static layer
 
     void ensureSurfaces();
     void buildStatic();
     void applyGeometry(const GridGeometry& next);
 };
+
+/** Puts a layout on the panel and on the hidden tools. Every change of layout goes through here, so the two can't
+ *  drift apart. @return true if either changed */
+inline bool showLayout(const Layout& layout, GridRenderer& panel, GridRenderer& tray) {
+    const bool trayChanged = tray.setLayout(hiddenColumn(layout));
+    return panel.setLayout(layout) || trayChanged;
+}
 
 }  // namespace frame_perf_overlay

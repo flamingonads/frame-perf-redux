@@ -1,4 +1,4 @@
-// 描画の共通部品の実装。
+// The shared drawing parts.
 #include "draw.h"
 
 #include "json.h"   // isValidUtf8 / makeValidUtf8
@@ -16,7 +16,7 @@
 namespace {
 
 /**
- * cairo の決まりに沿って、フォントが要らなくなったら FT_Face を閉じるための後始末。
+ * Cleanup by cairo's rules: closes the FT_Face once the font isn't needed any more.
  * @param face FT_Face
  */
 void destroyFtFace(void* face) {
@@ -34,7 +34,7 @@ FontSet::FontSet() {
 
 FontSet::~FontSet() {
     release();
-    // FT_Face は cairo が持っている間は生きている必要があるので、FT_Library は閉じない（終了時に OS が片付ける）
+    // The FT_Face must live as long as cairo holds it, so the FT_Library is never closed (the OS cleans up at exit)
 }
 
 cairo_font_face_t* FontSet::createFace(const std::string& path, bool bold) {
@@ -47,13 +47,13 @@ cairo_font_face_t* FontSet::createFace(const std::string& path, bool bold) {
         cairo_font_face_destroy(cairoFace);
         FT_Done_Face(face);
     }
-    std::fprintf(stderr, "[描画] フォント %s を読めないので Noto Sans CJK JP を探して使います\n", path.c_str());
+    std::fprintf(stderr, "[render] can't read the font %s, using Noto Sans CJK JP\n", path.c_str());
     return cairo_toy_font_face_create("Noto Sans CJK JP", CAIRO_FONT_SLANT_NORMAL,
                                       bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
 }
 
 void FontSet::release() {
-    // cairo_t が参照を持っていれば、そちらが手放すまでフォントは生きている
+    // If a cairo_t still holds a reference, the font lives until that lets go
     if (regular_ != nullptr) cairo_font_face_destroy(regular_);
     if (bold_ != nullptr) cairo_font_face_destroy(bold_);
     regular_ = nullptr;
@@ -72,11 +72,11 @@ void FontSet::load(const std::string& regularPath, const std::string& boldPath) 
 namespace {
 
 /**
- * 壊れた UTF-8 を描かない: cairo は一度 CAIRO_STATUS_INVALID_STRING になるとその cairo_t で二度と描けないので、
- * 渡す前に U+FFFD に置き換える。正しい文字列（ほとんど全部）は確かめるだけで、そのまま返す。
- * @param text 文字列
- * @param storage 置き換えたときの置き場所
- * @return 正しい UTF-8 の文字列
+ * Never draws broken UTF-8: once cairo hits CAIRO_STATUS_INVALID_STRING, that cairo_t can never draw again,
+ * so it is replaced by U+FFFD first. A valid string (nearly all of them) is only checked and returned as it is.
+ * @param text the string
+ * @param storage holds the text if it had to be replaced
+ * @return a valid UTF-8 string
  */
 const char* validUtf8(const char* text, std::string& storage) {
     if (isValidUtf8(text, std::strlen(text))) return text;
@@ -97,18 +97,28 @@ double Pen::measure(const char* text, double size, bool isBold) const {
     return extents.x_advance;
 }
 
+/** The baseline on a whole pixel row: between two rows a letter's top bar is spread over both and looks cut off */
+static double wholeRow(cairo_t* cr, double y) {
+    double dx = 0, dy = y;
+    cairo_user_to_device(cr, &dx, &dy);
+    dy = std::round(dy);
+    cairo_device_to_user(cr, &dx, &dy);
+    return dy;
+}
+
 double Pen::text(double x, double y, const char* text, double size, Color c, bool isBold,
                  bool alignRight) const {
     std::string fixed;
     text = validUtf8(text, fixed);
     color(c);
+    y = wholeRow(cr, y);
     if (alignRight) {
         const double width = measure(text, size, isBold);
         cairo_move_to(cr, x - width, y);
         cairo_show_text(cr, text);
         return width;
     }
-    // 左揃えは先に幅を測らず、描いたあとの現在位置から幅を出す（文字の組み立てを 1 回で済ませる）
+    // Left-aligned text isn't measured first: its width comes from the position after drawing (the text is shaped only once)
     cairo_set_font_face(cr, isBold ? fonts->bold() : fonts->regular());
     cairo_set_font_size(cr, size);
     cairo_move_to(cr, x, y);
@@ -150,7 +160,7 @@ void textCentered(const Pen& pen, double cx, double baseline, const char* text, 
 void drawCard(const Pen& pen, double x, double y, double w, double h, double r, Color fill, Color border,
               double borderWidth) {
     cairo_t* cr = pen.cr;
-    // 影（下にずらした黒を 2 段重ねる）
+    // Shadow (two layers of black, moved down)
     cairo_set_source_rgba(cr, 0, 0, 0, 0.22);
     pen.roundedRect(x - 2, y + 5, w + 4, h + 4, r + 2);
     cairo_fill(cr);
@@ -161,7 +171,7 @@ void drawCard(const Pen& pen, double x, double y, double w, double h, double r, 
     pen.roundedRect(x, y, w, h, r);
     cairo_fill(cr);
     if (borderWidth > 0) strokeRounded(pen, x, y, w, h, r, border, borderWidth);
-    // 内側のハイライト（上の縁だけ少し明るく）
+    // Inner highlight (only the top edge, a little lighter)
     cairo_set_source_rgba(cr, 1, 1, 1, 0.07);
     cairo_set_line_width(cr, 1);
     const double inset = borderWidth + 0.5;
@@ -200,7 +210,7 @@ void drawSegmentedPill(const Pen& pen, double x, double y, double w, double h, c
     if (parts.empty()) return;
     cairo_t* cr = pen.cr;
     const double r = h / 2;
-    // 地のピル。押せるときは枠（3:1 以上）で部品の形を見せる。押せないときは枠なし
+    // The pill's ground. When it can be pressed, an outline (3:1 or more) shows its shape. Otherwise no outline
     pen.color(kControl);
     pen.roundedRect(x, y, w, h, r);
     cairo_fill(cr);
@@ -216,7 +226,7 @@ void drawSegmentedPill(const Pen& pen, double x, double y, double w, double h, c
         const bool hovered = usable && parts[i].hovered;
         const bool isSelected = selected == static_cast<int>(i);
         if (isSelected) {
-            // 選択中の部分: アクセントの塗り（押している間は少し濃く）＋ ✓ ＋ 太字。押せないときは薄く残す
+            // The selected part: accent fill (a little deeper while pressed) + check mark + bold. Faint when it can't be pressed
             pen.color(pressed ? kAccentPressed : kAccent, usable ? 1.0 : 0.35);
             pen.roundedRect(sx, sy, part, sh, sh / 2);
             cairo_fill(cr);
@@ -237,8 +247,8 @@ void drawSegmentedPill(const Pen& pen, double x, double y, double w, double h, c
 }
 
 void surfaceToRgba(cairo_surface_t* surface, std::vector<uint8_t>& out) {
-    // 乗算済みを戻す計算（c * 255 / a）を前もって表にしておく（割り算を画素ごとにしない）。
-    // 表は初回にメモリ上で作るので、実行ファイルには 64 KiB の表を持たない
+    // A table for undoing the premultiplication (c * 255 / a), so that there is no division per pixel.
+    // It is made in memory the first time, so the program file doesn't carry a 64 KiB table
     static const auto table = [] {
         std::vector<uint8_t> values(256 * 256);
         for (unsigned a = 1; a < 256; ++a)
@@ -257,8 +267,8 @@ void surfaceToRgba(cairo_surface_t* surface, std::vector<uint8_t>& out) {
     for (int y = 0; y < height; ++y) {
         const auto* row = reinterpret_cast<const uint32_t*>(data + static_cast<size_t>(y) * stride);
         int x = 0;
-        // cairo は乗算済みの ARGB（ネイティブエンディアンの 32bit）なので、戻して RGBA に並べ替える。
-        // 透明度は 4 画素まとめて見る（全部不透明・全部透明なら表を引かない。半透明の画像でも遅くしない）
+        // cairo's ARGB is premultiplied (32 bit, native endian): this undoes that and reorders to RGBA.
+        // Alpha is checked four pixels at a time (all opaque or all clear needs no table, and half clear images aren't slower)
         for (; x <= width - 4; x += 4) {
             const uint32_t p0 = row[x], p1 = row[x + 1], p2 = row[x + 2], p3 = row[x + 3];
             if (((p0 & p1 & p2 & p3) >> 24) == 255) {

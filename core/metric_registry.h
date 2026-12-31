@@ -31,16 +31,26 @@ enum class WidgetType : uint8_t {
     Network = 9,
     General = 11,
     // redux panel (local additions, numbered well past upstream's so they never collide)
-    Overview = 20,      ///< fps, clock, game, CPU and GPU strips
+    Overview = 20,      ///< FPS/Resolution: the frame rate and its figures
     Memory = 21,        ///< RAM with the GPU's share
     LinkAudio = 22,     ///< Wi-Fi link and audio devices
     PowerBattery = 23,  ///< power draw, USB-C input, all batteries
     PcStats = 24,       ///< redux PC column: the PC's CPU, GPU and memory while it streams
     Streaming = 25,     ///< redux PC column: stream delay and where it goes
+    // Tools: the cards that are pressed. They read no metrics
+    MicGlobal = 26,
+    MicGame = 27,
+    Countdown = 28,
+    Benchmark = 29,
+    Stopwatch = 30,
+    Volume = 31,
+    FramePerf = 32,  ///< the headset's CPU and GPU lanes
+    PcPerf = 33,     ///< the PC's, while it streams
+    TimeGame = 35,   ///< Time/Game: the clock, the game and its play time
 };
 
 /** Number of WidgetType values including None and the reserved gaps (for arrays indexed by type). */
-constexpr size_t kWidgetTypeCount = 26;
+constexpr size_t kWidgetTypeCount = 36;
 
 /**
  * A source is one thing that gets read (a sysfs file group, a /proc file, an nl80211 query, an OpenVR call).
@@ -296,6 +306,7 @@ constexpr uint16_t kPcRenderGamePct = 2422;
 constexpr uint16_t kPcHelperVersion = 2423;  ///< short string, the helper's version ("ver"; 1.1.0 and later)
 constexpr uint16_t kPcHelperMismatch = 2424; ///< enum: 0 matches, 1 helper older or unknown, 2 helper newer (major.minor)
 constexpr uint16_t kPcHelperMissing = 2425;  ///< enum: 1 while the Frame streams and no helper has been heard
+constexpr uint16_t kPcRenderAutoPct = 2427;  ///< what SteamVR's Auto comes to, % (kPcRenderVrPct is -1 then)
 constexpr uint16_t kPcGameSeconds = 2426;    ///< how long the streamed game has run (helpers after 1.1.3)
 // Streaming (widget 25): averages over the last second, ms
 constexpr uint16_t kStreamTotalMs = 2500;   ///< game frame submitted to shown in the headset

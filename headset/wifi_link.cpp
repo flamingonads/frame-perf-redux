@@ -1,4 +1,4 @@
-// 無線（直通回線と家の Wi-Fi）の読み取りの実装。
+// Reading the wireless links (the direct link and the home Wi-Fi).
 #include "wifi_link.h"
 
 #include <arpa/inet.h>
@@ -17,19 +17,19 @@
 namespace {
 
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
-// インターフェースを探し直す間隔（秒）。直通回線のインターフェースは SteamVR が作り直すことがある
+// How often the interfaces are looked for again (s). SteamVR sometimes makes the direct link's interface anew
 constexpr double kDiscoverIntervalSec = 10.0;
 
-/** ステーションのダンプを受け取る間の入れ物。 */
+/** Holds what a station dump brings in. */
 struct StationResult {
-    bool managed = false;  ///< 子機側（家の Wi-Fi）なら true。電波の選び方が変わる
+    bool managed = false;  ///< true on the client side (home Wi-Fi). Changes which signal value is used
     bool found = false;
     double signalDbm = kNaN;
     double txLinkMbps = kNaN;
     double rxLinkMbps = kNaN;
 };
 
-/** インターフェースのダンプを受け取る間の入れ物。 */
+/** Holds what an interface dump brings in. */
 struct InterfaceResult {
     unsigned apIndex = 0;
     std::string apName;
@@ -42,28 +42,28 @@ struct InterfaceResult {
 };
 
 /**
- * NL80211_STA_INFO_TX_BITRATE / RX_BITRATE の入れ子からリンク速度（Mbps）を取り出す。
- * @param attr ビットレートの属性
- * @return Mbps。取れなければ NaN
+ * Gets the link rate (Mbps) out of a nested NL80211_STA_INFO_TX_BITRATE / RX_BITRATE.
+ * @param attr the bitrate attribute
+ * @return Mbps, NaN if unknown
  */
 double parseBitrate(nlattr* attr) {
     if (attr == nullptr) return kNaN;
     nlattr* rate[NL80211_RATE_INFO_MAX + 1] = {};
     if (nla_parse_nested(rate, NL80211_RATE_INFO_MAX, attr, nullptr) != 0) return kNaN;
-    // どちらも 100kbps 単位
+    // both in units of 100kbps
     if (rate[NL80211_RATE_INFO_BITRATE32] != nullptr) return nla_get_u32(rate[NL80211_RATE_INFO_BITRATE32]) / 10.0;
     if (rate[NL80211_RATE_INFO_BITRATE] != nullptr) return nla_get_u16(rate[NL80211_RATE_INFO_BITRATE]) / 10.0;
     return kNaN;
 }
 
 /**
- * 電波の強さを 1 つ選ぶ（0 dBm は「取れていない」扱いで飛ばす）。
- * - AP 側（直通回線）: signal が 0 dBm になって使えないので、ack signal の平均を優先する
- * - 子機側（家の Wi-Fi）: AP から届く電波の signal を優先する。実機では signal −49、beacon signal avg −48 に対し
- *   avg ack signal は −59 と 10dB 低く、signal avg は 0 だった。OS の表示と同じ signal にそろえる
- * @param info NL80211_STA_INFO_* の配列
- * @param managed 子機側なら true
- * @return dBm。取れなければ NaN
+ * Picks one signal strength (0 dBm counts as "not read" and is skipped).
+ * - AP side (direct link): signal is a useless 0 dBm, so the average ack signal comes first
+ * - client side (home Wi-Fi): the signal of the AP comes first. On the headset signal was -49 and beacon signal avg -48,
+ *   while avg ack signal was 10dB lower at -59 and signal avg was 0. The system shows signal too, so this matches it
+ * @param info the NL80211_STA_INFO_* array
+ * @param managed true on the client side
+ * @return dBm, NaN if unknown
  */
 double pickSignal(nlattr** info, bool managed) {
     const int apOrder[] = {NL80211_STA_INFO_ACK_SIGNAL_AVG, NL80211_STA_INFO_ACK_SIGNAL, NL80211_STA_INFO_SIGNAL_AVG,
@@ -79,9 +79,9 @@ double pickSignal(nlattr** info, bool managed) {
 }
 
 /**
- * nl80211 のメッセージの属性を読む。
- * @param message 受け取ったメッセージ
- * @param attrs NL80211_ATTR_MAX + 1 個の書き込み先
+ * Reads the attributes of an nl80211 message.
+ * @param message the message
+ * @param attrs where NL80211_ATTR_MAX + 1 entries go
  */
 void parseAttributes(nl_msg* message, nlattr** attrs) {
     auto* header = static_cast<genlmsghdr*>(nlmsg_data(nlmsg_hdr(message)));
@@ -89,10 +89,10 @@ void parseAttributes(nl_msg* message, nlattr** attrs) {
 }
 
 /**
- * GET_STATION のダンプで 1 ステーションごとに呼ばれる。最初のステーションだけ使う（MAC アドレスは読まない）。
- * @param message 受け取ったメッセージ
+ * Called for each station in a GET_STATION dump. Uses only the first one (never reads MAC addresses).
+ * @param message the message
  * @param arg StationResult
- * @return NL_SKIP（続きも受け取る）
+ * @return NL_SKIP (goes on to the next)
  */
 int onStation(nl_msg* message, void* arg) {
     auto* result = static_cast<StationResult*>(arg);
@@ -110,16 +110,16 @@ int onStation(nl_msg* message, void* arg) {
 }
 
 /**
- * GET_INTERFACE のダンプで 1 インターフェースごとに呼ばれる。種類・番号・名前だけ読む（MAC アドレスと SSID は読まない）。
- * @param message 受け取ったメッセージ
+ * Called for each interface in a GET_INTERFACE dump. Reads only type, index and name (no MAC address, no SSID).
+ * @param message the message
  * @param arg InterfaceResult
- * @return NL_SKIP（続きも受け取る）
+ * @return NL_SKIP (goes on to the next)
  */
 int onInterface(nl_msg* message, void* arg) {
     auto* result = static_cast<InterfaceResult*>(arg);
     nlattr* attrs[NL80211_ATTR_MAX + 1] = {};
     parseAttributes(message, attrs);
-    // P2P-device などネットワークのインターフェースを持たないものには IFINDEX が無い
+    // Those without a network interface, such as P2P-device, have no IFINDEX
     if (attrs[NL80211_ATTR_IFTYPE] == nullptr || attrs[NL80211_ATTR_IFINDEX] == nullptr ||
         attrs[NL80211_ATTR_IFNAME] == nullptr) {
         return NL_SKIP;
@@ -248,7 +248,7 @@ bool WifiLink::dump(int command, unsigned ifindex, int (*callback)(struct nl_msg
     const bool ok = nl_send_auto(socket_, message) >= 0 && nl_recvmsgs_default(socket_) >= 0;
     nlmsg_free(message);
     if (!ok) {
-        // ソケットがおかしくなったら次回作り直す
+        // If the socket went bad, make a new one next time
         nl_socket_free(socket_);
         socket_ = nullptr;
     }
@@ -257,7 +257,7 @@ bool WifiLink::dump(int command, unsigned ifindex, int (*callback)(struct nl_msg
 
 void WifiLink::discoverInterfaces() {
     InterfaceResult found;
-    if (!dump(NL80211_CMD_GET_INTERFACE, 0, onInterface, &found)) return;  // 失敗したら前の結果のまま
+    if (!dump(NL80211_CMD_GET_INTERFACE, 0, onInterface, &found)) return;  // On failure the last result stays
     ap_ = {found.apIndex, found.apName, found.apFreq, found.apWidth, ""};
     station_ = {found.stationIndex, found.stationName, found.stationFreq, found.stationWidth, ""};
     ifaddrs* list = nullptr;
@@ -302,7 +302,7 @@ void WifiLink::updateCounters(Counters& counters, const std::string& name, doubl
     unsigned long long rx = 0;
     unsigned long long tx = 0;
     if (!readCounter(counters.rxFd, rx) || !readCounter(counters.txFd, tx)) {
-        closeCounters(counters);  // インターフェースが作り直されたなどで読めないときは、次回開き直す
+        closeCounters(counters);  // If it can't be read (the interface was made anew, for example), open it again next time
         return;
     }
     const double elapsed = now - counters.lastTime;
@@ -324,14 +324,14 @@ WifiInfo WifiLink::read(double now) {
 
 WifiAdapters WifiLink::readAdapters(double now) {
     WifiAdapters out;
-    // インターフェースは種類で探す（ときどき探し直す。番号が消えていたらすぐ探し直す）
+    // Interfaces are found by type (looked for again now and then, and at once if the index is gone)
     const bool gone = (ap_.ifindex != 0 && if_nametoindex(ap_.name.c_str()) != ap_.ifindex) ||
                       (station_.ifindex != 0 && if_nametoindex(station_.name.c_str()) != station_.ifindex);
     if (lastDiscover_ < 0 || now - lastDiscover_ >= kDiscoverIntervalSec || gone) {
         lastDiscover_ = now;
         discoverInterfaces();
     }
-    // 流量は両方とも毎回数える（切り替わった直後もすぐ出せるように）
+    // Both links' traffic is always counted (so it can be shown right after a switch)
     updateCounters(apCounters_, ap_.name, now);
     updateCounters(stationCounters_, station_.name, now);
 

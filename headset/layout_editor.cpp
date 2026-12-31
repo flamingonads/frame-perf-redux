@@ -26,11 +26,30 @@ constexpr double kBoxMaxH = 260;
 constexpr double kAutoScrollEdge = 40;  // dragging this close to the lanes' top / bottom scrolls them
 constexpr double kAutoScrollStep = 18;
 constexpr double kScrollPxPerUnit = 120;  // VREvent_ScrollSmooth ydelta → px (verify on device)
-constexpr int kChipColumns = 4;
+constexpr int kChipColumns = 3;  // wide enough for "FPS/Resolution"
 constexpr double kChipH = 40;
 constexpr double kChipGap = 8;
 constexpr double kRowH = 44;          // settings rows
 constexpr double kRowGap = 8;
+constexpr double kSideGap = 28;       // between the visible lanes and the hidden one, with the divider in it
+constexpr double kToolsHeadH = 30;    // the "Tools" heading over the tool chips
+using frame_perf_overlay::kHiddenColumn;
+
+/** Widgets are pink, the tools (which are pressed) blue. */
+Color kindColor(frame_perf_overlay::WidgetType type) { return frame_perf_overlay::isTool(type) ? kGpu : kAccent; }
+
+/** @return where the one instance of a type is */
+frame_perf_overlay::WidgetRef refOf(const frame_perf_overlay::Layout& layout, frame_perf_overlay::WidgetType type) {
+    for (size_t c = 0; c < layout.columns.size(); ++c) {
+        for (size_t i = 0; i < layout.columns[c].widgets.size(); ++i) {
+            if (layout.columns[c].widgets[i].type == type) return {static_cast<int>(c), static_cast<int>(i)};
+        }
+    }
+    for (size_t i = 0; i < layout.hidden.size(); ++i) {
+        if (layout.hidden[i].type == type) return {kHiddenColumn, static_cast<int>(i)};
+    }
+    return {};
+}
 
 /** Card height in the lanes. */
 double boxHeight(const frame_perf_overlay::WidgetInstance& w) {
@@ -38,12 +57,11 @@ double boxHeight(const frame_perf_overlay::WidgetInstance& w) {
 }
 
 /** Palette label of a type. */
-std::string chipLabel(frame_perf_overlay::WidgetType type, const UiText& text,
-                      frame_perf_overlay::WidgetLanguage language) {
+std::string chipLabel(frame_perf_overlay::WidgetType type, const UiText& text) {
     if (type == frame_perf_overlay::WidgetType::Network) return text.paletteNetwork;
     frame_perf_overlay::WidgetInstance w;
     w.type = type;
-    return frame_perf_overlay::widgetTitle(w, language);
+    return frame_perf_overlay::widgetTitle(w);
 }
 
 }  // namespace
@@ -72,42 +90,67 @@ void LayoutEditor::relayout() {
     cards_.clear();
     const int columns = static_cast<int>(layout_.columns.size());
     const int n = std::max(1, columns + (layout_.columns.size() < frame_perf_overlay::kMaxColumns ? 1 : 0));
-    const double laneW = std::min(kMaxLaneW, (viewport_.w - (n - 1) * kLaneGap) / n);
-    // Measure → clamp → place: a layout that got shorter (fewer rows, a card moved out) must not keep a scroll
-    // offset that only the old height allowed, or its cards would sit clipped above the view
-    contentH_ = 0.0;
-    for (const frame_perf_overlay::LayoutColumn& column : layout_.columns) {
+    // The visible columns (and the new one), then the divider and the hidden lane
+    const double laneW = std::min(kMaxLaneW, (viewport_.w - (n - 1) * kLaneGap - kSideGap) / (n + 1));
+    // Places one list in a lane, two half-width cards side by side. @return the lane content's height
+    const auto place = [&](const std::vector<frame_perf_overlay::WidgetInstance>& widgets, int column, double x, bool add) {
         double y = kLaneInset;
-        for (const frame_perf_overlay::WidgetInstance& w : column.widgets) y += boxHeight(w) + kBoxGap;
-        contentH_ = std::max(contentH_, y);
-    }
-    clampScroll();
-    for (int i = 0; i < n; ++i) {
-        const EditorRect lane {viewport_.x + i * (laneW + kLaneGap), viewport_.y, laneW, viewport_.h};
-        lanes_.push_back(lane);
-        if (i >= columns) continue;
-        double y = kLaneInset;
-        const std::vector<frame_perf_overlay::WidgetInstance>& widgets =
-            layout_.columns[static_cast<size_t>(i)].widgets;
+        double besideY = -1;
+        const double w = laneW - 2 * kLaneInset, half = (w - 4) / 2;
         for (size_t k = 0; k < widgets.size(); ++k) {
             const double h = boxHeight(widgets[k]);
-            cards_.push_back({{i, static_cast<int>(k)},
-                              {lane.x + kLaneInset, viewport_.y + y - scrollY_, lane.w - 2 * kLaneInset, h}});
-            y += h + kBoxGap;
+            const bool isHalf = frame_perf_overlay::isHalfWidth(widgets[k].type);
+            const bool beside = isHalf && besideY >= 0;
+            const double top = beside ? besideY : y;
+            if (add) {
+                cards_.push_back({{column, static_cast<int>(k)},
+                                  {x + kLaneInset + (beside ? half + 4 : 0), viewport_.y + top - scrollY_,
+                                   isHalf ? half : w, h}});
+            }
+            besideY = isHalf && !beside ? y : -1;
+            if (!beside) y += h + kBoxGap;
         }
+        return y;
+    };
+    // Measure → clamp → place: a layout that got shorter (fewer rows, a card moved out) must not keep a scroll
+    // offset that only the old height allowed, or its cards would sit clipped above the view
+    contentH_ = place(layout_.hidden, kHiddenColumn, 0, false);
+    for (const frame_perf_overlay::LayoutColumn& column : layout_.columns) {
+        contentH_ = std::max(contentH_, place(column.widgets, 0, 0, false));
+    }
+    clampScroll();
+    for (int i = 0; i <= n; ++i) {
+        const double x = viewport_.x + i * (laneW + kLaneGap) + (i == n ? kSideGap - kLaneGap : 0);
+        lanes_.push_back({x, viewport_.y, laneW, viewport_.h});
+        if (i < columns) place(layout_.columns[static_cast<size_t>(i)].widgets, i, x, true);
+        if (i == n) place(layout_.hidden, kHiddenColumn, x, true);
     }
 
-    // Palette: one chip per type, WidgetType order (the reserved numbers have none)
+    // Palette: one chip per type, WidgetType order (the reserved numbers have none), Time/Game before FPS/Resolution
+    // as on the panel
     chips_.clear();
     const double chipX = paletteCard_.x + kCardPad;
-    const double chipW = (paletteCard_.w - 2 * kCardPad - (kChipColumns - 1) * kChipGap) / kChipColumns;
+    const int perRow = kChipColumns;
+    const double chipW = (paletteCard_.w - 2 * kCardPad - (perRow - 1) * kChipGap) / perRow;
     const double chipY = paletteCard_.y + kHeaderH;
+    using frame_perf_overlay::WidgetType;
+    std::vector<WidgetType> order;
     for (int t = 1; t < static_cast<int>(frame_perf_overlay::kWidgetTypeCount); ++t) {
-        if (!frame_perf_overlay::isOfferedInPalette(static_cast<frame_perf_overlay::WidgetType>(t))) continue;
-        const int i = static_cast<int>(chips_.size());
-        chips_.push_back({static_cast<frame_perf_overlay::WidgetType>(t),
-                          {chipX + (i % kChipColumns) * (chipW + kChipGap), chipY + (i / kChipColumns) * (kChipH + kChipGap),
-                           chipW, kChipH}});
+        const auto type = static_cast<WidgetType>(t);
+        if (type == WidgetType::Overview) order.push_back(WidgetType::TimeGame);
+        if (type != WidgetType::TimeGame) order.push_back(type);
+    }
+    // Every widget before the first tool: the tools' rows start below the last of the widgets'
+    std::stable_partition(order.begin(), order.end(), [](WidgetType t) { return !frame_perf_overlay::isTool(t); });
+    int widgets = 0, tools = 0;
+    for (const WidgetType type : order) {
+        if (!frame_perf_overlay::isOfferedInPalette(type)) continue;
+        // Widgets first, then the tools under their own heading
+        const bool tool = frame_perf_overlay::isTool(type);
+        const int i = tool ? tools++ : widgets++;
+        const int row = i / perRow + (tool ? (widgets + perRow - 1) / perRow : 0);
+        chips_.push_back({type, {chipX + (i % perRow) * (chipW + kChipGap),
+                                 chipY + row * (kChipH + kChipGap) + (tool ? kToolsHeadH : 0), chipW, kChipH}});
     }
 
     // The selected widget's settings: [title ......... Remove] / row A / row B
@@ -116,7 +159,7 @@ void LayoutEditor::relayout() {
     if (w == nullptr) return;
     const double sx = paletteCard_.x + kCardPad;
     const double sw = paletteCard_.w - 2 * kCardPad;
-    const double sy = chipY + chipRows() * (kChipH + kChipGap) + 4;
+    const double sy = chipY + chipRows() * (kChipH + kChipGap) + (std::any_of(chips_.begin(), chips_.end(), [](const auto& c) { return frame_perf_overlay::isTool(c.first); }) ? kToolsHeadH : 0.0) + 4;
     const double removeW = 130;
     settings_.push_back({Setting::Remove, {sx + sw - removeW, sy, removeW, kRowH}});
     const double controlW = 270;
@@ -139,7 +182,10 @@ void LayoutEditor::relayout() {
 }
 
 int LayoutEditor::chipRows() const {
-    return (static_cast<int>(chips_.size()) + kChipColumns - 1) / kChipColumns;
+    int widgets = 0, tools = 0;
+    for (const auto& chip : chips_) (frame_perf_overlay::isTool(chip.first) ? tools : widgets)++;
+    const int perRow = kChipColumns;
+    return (widgets + perRow - 1) / perRow + (tools + perRow - 1) / perRow;
 }
 
 void LayoutEditor::clampScroll() {
@@ -192,12 +238,21 @@ void LayoutEditor::updateDrop(double x, double y) {
     for (size_t i = 0; i < lanes_.size(); ++i) {
         const EditorRect& lane = lanes_[i];
         if (x < lane.x || x > lane.x + lane.w) continue;
-        std::vector<double> centers;
+        const int column = static_cast<int>(i) == static_cast<int>(lanes_.size()) - 1 ? kHiddenColumn : static_cast<int>(i);
+        // A half-width card is also placed left or right of another one
+        const frame_perf_overlay::WidgetInstance* lifted =
+            press_ == Press::Card ? frame_perf_overlay::widgetAt(layout_, pressedCard_) : nullptr;
+        const bool half = frame_perf_overlay::isHalfWidth(lifted != nullptr ? lifted->type : pressedChip_);
+        int slot = 0;
         for (const CardBox& c : cards_) {
-            if (c.ref.column == static_cast<int>(i)) centers.push_back(c.rect.y + c.rect.h / 2);
+            if (c.ref.column != column) continue;
+            const frame_perf_overlay::WidgetInstance* there = frame_perf_overlay::widgetAt(layout_, c.ref);
+            if (half && there != nullptr && frame_perf_overlay::isHalfWidth(there->type)) {
+                if (y > c.rect.y + c.rect.h || (y >= c.rect.y - kBoxGap && x > c.rect.x + c.rect.w / 2)) ++slot;
+            } else if (y > c.rect.y + c.rect.h / 2) {
+                ++slot;
+            }
         }
-        const int column = static_cast<int>(i);
-        const int slot = frame_perf_overlay::dropSlot(centers, y);
         // Only show a marker where the drop would change something
         frame_perf_overlay::Layout trial = layout_;
         const bool changes = press_ == Press::Card
@@ -252,7 +307,8 @@ void LayoutEditor::applySetting(Setting setting) {
         return;
     }
     frame_perf_overlay::WidgetInstance& e =
-        edited.columns[static_cast<size_t>(selected_.column)].widgets[static_cast<size_t>(selected_.index)];
+        (selected_.column == kHiddenColumn ? edited.hidden : edited.columns[static_cast<size_t>(selected_.column)].widgets)
+            [static_cast<size_t>(selected_.index)];
     switch (setting) {
         case Setting::CompactOn: e.compact = true; break;
         case Setting::CompactOff: e.compact = false; break;
@@ -342,14 +398,8 @@ bool LayoutEditor::pointerUp(double x, double y) {
             return true;
         }
         if (column < 0 || !frame_perf_overlay::moveWidget(edited, pressedCard_, column, slot)) return true;
-        // Where it landed: its source column may have been removed (it was alone there) before the target
-        const int columns = static_cast<int>(layout_.columns.size());
-        const bool sourceGone =
-            layout_.columns[static_cast<size_t>(pressedCard_.column)].widgets.size() == 1 && column != pressedCard_.column;
-        frame_perf_overlay::WidgetRef landed {column, slot};
-        if (column == pressedCard_.column && slot > pressedCard_.index) landed.index = slot - 1;
-        if (column == columns) landed.index = 0;
-        if (sourceGone && pressedCard_.column < column) landed.column -= 1;
+        const frame_perf_overlay::WidgetInstance* moved = frame_perf_overlay::widgetAt(layout_, pressedCard_);
+        const frame_perf_overlay::WidgetRef landed = refOf(edited, moved->type);
         queueCommit(edited, landed);
         return true;
     }
@@ -358,7 +408,7 @@ bool LayoutEditor::pointerUp(double x, double y) {
         const frame_perf_overlay::WidgetInstance widget = frame_perf_overlay::newInstance(pressedChip_, layout_);
         if (dragged) {
             if (column >= 0 && frame_perf_overlay::insertWidget(edited, widget, column, slot)) {
-                queueCommit(edited, {column, std::min(slot, static_cast<int>(edited.columns[static_cast<size_t>(column)].widgets.size()) - 1)});
+                queueCommit(edited, refOf(edited, pressedChip_));
             }
             return true;
         }
@@ -379,9 +429,13 @@ bool LayoutEditor::pointerUp(double x, double y) {
         // Tap to add: below the selected widget if its column has room, else at the end of the shortest column
         int target = -1;
         int at = 0;
-        if (selected_.valid() &&
-            layout_.columns[static_cast<size_t>(selected_.column)].widgets.size() <
-                frame_perf_overlay::kMaxWidgetsPerColumn) {
+        const bool tool = frame_perf_overlay::isTool(pressedChip_);
+        if (tool) {  // a tool starts hidden
+            target = kHiddenColumn;
+            at = static_cast<int>(layout_.hidden.size());
+        } else if (selected_.valid() && selected_.column != kHiddenColumn &&
+                   layout_.columns[static_cast<size_t>(selected_.column)].widgets.size() <
+                       frame_perf_overlay::kMaxWidgetsPerColumn) {
             target = selected_.column;
             at = selected_.index + 1;
         } else {
@@ -393,7 +447,7 @@ bool LayoutEditor::pointerUp(double x, double y) {
                      : 0;
         }
         if (target >= 0 && frame_perf_overlay::insertWidget(edited, widget, target, at)) {
-            queueCommit(edited, {target, at});
+            queueCommit(edited, refOf(edited, pressedChip_));
         }
         return true;
     }
@@ -453,13 +507,22 @@ void LayoutEditor::drawLanes(const Pen& pen, const UiText& text) const {
     const double lineSize = fitSize(pen, line, 18, 13, card.w - 2 * kCardPad - titleW - 16, bold);
     pen.text(card.x + card.w - kCardPad, card.y + 40, line, lineSize, color, bold, true);
 
+    // The two sides and the line between them
+    const EditorRect& hidden = lanes_.back();
+    const double headY = viewport_.y - 4;
+    pen.text(viewport_.x, headY, "Always visible", 16, kTextMuted, true);
+    pen.text(hidden.x, headY, "Side panel", 16, kTextMuted, true);
+    pen.color(kBorder);
+    cairo_rectangle(cr, hidden.x - kSideGap / 2 - 1, viewport_.y - 16, 2, viewport_.h + 16);
+    cairo_fill(cr);
+
     cairo_save(cr);
     cairo_rectangle(cr, viewport_.x, viewport_.y, viewport_.w, viewport_.h);
     cairo_clip(cr);
     const int columns = static_cast<int>(layout_.columns.size());
     for (size_t i = 0; i < lanes_.size(); ++i) {
         const EditorRect& lane = lanes_[i];
-        if (static_cast<int>(i) < columns) {
+        if (static_cast<int>(i) < columns || i + 1 == lanes_.size()) {
             pen.color(kBg);
             pen.roundedRect(lane.x, lane.y, lane.w, lane.h, 14);
             cairo_fill(cr);
@@ -481,34 +544,45 @@ void LayoutEditor::drawLanes(const Pen& pen, const UiText& text) const {
         pen.color(kControl, lifted ? 0.35 : 1.0);
         pen.roundedRect(c.rect.x, c.rect.y, c.rect.w, c.rect.h, 10);
         cairo_fill(cr);
-        strokeRounded(pen, c.rect.x, c.rect.y, c.rect.w, c.rect.h, 10, selected ? kAccent : kBorder, selected ? 3 : 1.5);
-        const std::string title = frame_perf_overlay::widgetTitle(*w, language_);
+        strokeRounded(pen, c.rect.x, c.rect.y, c.rect.w, c.rect.h, 10, selected ? kText : kindColor(w->type),
+                      selected ? 3 : 2);
+        const std::string title = frame_perf_overlay::widgetTitle(*w);
         const double size = fitSize(pen, title, 20, 13, c.rect.w - 24, true);
-        const double titleW = pen.text(c.rect.x + 12, c.rect.y + 32, title, size, lifted ? kTextDisabled : kText, true);
-        // a card this fork adds: "Redux" after the name, when there's room
-        if (frame_perf_overlay::isReduxCard(w->type) &&
-            12 + titleW + pen.measure(" Redux", size) + 12 <= c.rect.w)
-            pen.text(c.rect.x + 12 + titleW, c.rect.y + 32, " Redux", size, kTextMuted);
+        pen.text(c.rect.x + 12, c.rect.y + 32, title, size, lifted ? kTextDisabled : kText, true);
     }
-    // Drop marker
-    if (dragging_ && dropColumn_ >= 0 && dropColumn_ < static_cast<int>(lanes_.size())) {
-        const EditorRect& lane = lanes_[static_cast<size_t>(dropColumn_)];
+    // Drop marker: a line across the lane, or upright beside a half-width card
+    if (dragging_ && dropColumn_ >= 0) {
+        const EditorRect& lane = dropColumn_ == kHiddenColumn ? lanes_.back() : lanes_[static_cast<size_t>(dropColumn_)];
+        const frame_perf_overlay::WidgetInstance* lifted =
+            press_ == Press::Card ? frame_perf_overlay::widgetAt(layout_, pressedCard_) : nullptr;
+        const bool half = frame_perf_overlay::isHalfWidth(lifted != nullptr ? lifted->type : pressedChip_);
         double y = lane.y + kLaneInset / 2 - scrollY_;
-        int k = 0;
+        const CardBox* at = nullptr;
+        const CardBox* before = nullptr;
         for (const CardBox& c : cards_) {
             if (c.ref.column != dropColumn_) continue;
-            if (k == dropSlot_) {
-                y = c.rect.y - kBoxGap / 2;
-                break;
-            }
-            y = c.rect.y + c.rect.h + kBoxGap / 2;
-            ++k;
+            if (c.ref.index == dropSlot_) at = &c;
+            if (c.ref.index == dropSlot_ - 1) before = &c;
+            if (c.ref.index < dropSlot_) y = std::max(y, c.rect.y + c.rect.h + kBoxGap / 2);
         }
+        const auto isHalfCard = [&](const CardBox* c) {
+            const frame_perf_overlay::WidgetInstance* w = c != nullptr ? frame_perf_overlay::widgetAt(layout_, c->ref) : nullptr;
+            return w != nullptr && frame_perf_overlay::isHalfWidth(w->type);
+        };
         pen.color(kAccent);
-        pen.roundedRect(lane.x + 4, y - 3, lane.w - 8, 6, 3);
-        cairo_fill(cr);
-        drawDisc(cr, lane.x + 6, y, 7, kAccent);
-        drawDisc(cr, lane.x + lane.w - 6, y, 7, kAccent);
+        if (half && isHalfCard(at)) {
+            pen.roundedRect(at->rect.x - 5, at->rect.y, 6, at->rect.h, 3);
+            cairo_fill(cr);
+        } else if (half && isHalfCard(before)) {
+            pen.roundedRect(before->rect.x + before->rect.w - 1, before->rect.y, 6, before->rect.h, 3);
+            cairo_fill(cr);
+        } else {
+            if (at != nullptr) y = at->rect.y - kBoxGap / 2;
+            pen.roundedRect(lane.x + 4, y - 3, lane.w - 8, 6, 3);
+            cairo_fill(cr);
+            drawDisc(cr, lane.x + 6, y, 7, kAccent);
+            drawDisc(cr, lane.x + lane.w - 6, y, 7, kAccent);
+        }
     }
     // Scroll bar
     if (contentH_ > viewport_.h) {
@@ -534,10 +608,10 @@ void LayoutEditor::drawLanes(const Pen& pen, const UiText& text) const {
             }
             if (const frame_perf_overlay::WidgetInstance* lifted =
                     frame_perf_overlay::widgetAt(layout_, pressedCard_)) {
-                title = frame_perf_overlay::widgetTitle(*lifted, language_);
+                title = frame_perf_overlay::widgetTitle(*lifted);
             }
         } else {
-            title = chipLabel(pressedChip_, text, language_);
+            title = chipLabel(pressedChip_, text);
         }
         const double gx = pointerX_ - w / 2;
         const double gy = pointerY_ - 20;
@@ -557,47 +631,38 @@ void LayoutEditor::drawPalette(const Pen& pen, const UiText& text) const {
              overPalette_ ? kDanger : kText, true);
 
     for (const auto& [type, r] : chips_) {
+        if (frame_perf_overlay::isTool(type)) {
+            pen.text(card.x + kCardPad, r.y - 10, "Tools", 20, kText, true);
+            break;
+        }
+    }
+    for (const auto& [type, r] : chips_) {
         const bool offered = frame_perf_overlay::isOfferedInPalette(type);
         const int count = frame_perf_overlay::countType(layout_, type);
         const bool present = count > 0 && !frame_perf_overlay::isRepeatable(type);
         const bool pressed = press_ == Press::Chip && pressedChip_ == type;
         if (present) {
-            pen.color(pressed ? kAccentPressed : kAccent);
+            pen.color(kindColor(type), pressed ? 0.75 : 1.0);
         } else {
             pen.color(pressed ? kControlHover : kControl);
         }
         pen.roundedRect(r.x, r.y, r.w, r.h, r.h / 2);
         cairo_fill(cr);
-        if (offered && !present) strokeRounded(pen, r.x, r.y, r.w, r.h, r.h / 2, kBorder, 1.5);
-        std::string label = chipLabel(type, text, language_);
+        if (offered && !present) strokeRounded(pen, r.x, r.y, r.w, r.h, r.h / 2, kindColor(type), 1.5);
+        std::string label = chipLabel(type, text);
         if (frame_perf_overlay::isRepeatable(type) && count > 0) label += " ×" + std::to_string(count);
         const double checkW = present ? 20 : 0;
-        const bool redux = frame_perf_overlay::isReduxCard(type);
         const double size = fitSize(pen, label, 17, 11, r.w - 20 - checkW, present);
         const double tw = pen.measure(label, size, present) + checkW;
         const double tx = r.x + (r.w - tw) / 2;
         if (present) drawCheck(cr, tx + 7, r.y + r.h / 2, 14, kOnAccent);
         pen.text(tx + checkW, centerBaseline(r.y, r.h, size), label, size,
                  present ? kOnAccent : (offered ? kText : kTextDisabled), present);
-        if (redux) {
-            // a card this fork adds: a small "R" badge on the chip's top-right corner (takes no room from the name)
-            // (a square, so it can't be mistaken for a registered-trademark sign)
-            const double side = 15, bx = r.x + r.w - side + 2, by = r.y - 5;
-            cairo_new_path(cr);
-            pen.roundedRect(bx, by, side, side, 3.5);
-            pen.color(kAccent);
-            cairo_fill_preserve(cr);
-            pen.color(kOnAccent);
-            cairo_set_line_width(cr, 1.5);
-            cairo_stroke(cr);
-            const double rw = pen.measure("R", 10.5, true);
-            pen.text(bx + (side - rw) / 2, by + 11.6, "R", 10.5, kOnAccent, true);
-        }
     }
 
     // The selected widget's settings
     const double sx = card.x + kCardPad;
-    const double sy = card.y + kHeaderH + chipRows() * (kChipH + kChipGap) + 4;
+    const double sy = card.y + kHeaderH + chipRows() * (kChipH + kChipGap) + (std::any_of(chips_.begin(), chips_.end(), [](const auto& c) { return frame_perf_overlay::isTool(c.first); }) ? kToolsHeadH : 0.0) + 4;
     const frame_perf_overlay::WidgetInstance* w = frame_perf_overlay::widgetAt(layout_, selected_);
     if (w == nullptr) {
         const double size = fitSize(pen, text.selectedNone, 18, 12, card.w - 2 * kCardPad, false);
@@ -632,7 +697,7 @@ void LayoutEditor::drawPalette(const Pen& pen, const UiText& text) const {
         drawSegmentedPill(pen, ra->x, ra->y, rb->x + rb->w - ra->x, ra->h, {part(a, labelA), part(b, labelB)},
                           aSelected ? 0 : 1, true, 20);
     };
-    const std::string title = frame_perf_overlay::widgetTitle(*w, language_);
+    const std::string title = frame_perf_overlay::widgetTitle(*w);
     pen.text(sx, centerBaseline(sy, kRowH, 22), title, fitSize(pen, title, 22, 14, card.w - 2 * kCardPad - 150, true), kText,
              true);
     button(Setting::Remove, text.removeWidget, false);

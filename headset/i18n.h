@@ -1,52 +1,32 @@
-// 画面に出す文言の表（日本語・英語）。描画コードの中に文言を書かず、ここから引く。
-// ログや --print の出力はここには入れない。性能パネルのウィジェットの文言は core/render/widget_text にある。
+// The texts on screen. Drawing code takes them from here and has none of its own.
+// Log and --print output isn't in here. The performance panel's widget texts are in core/render/widget_text.
 #pragma once
 
 #include "widget_text.h"  // the widgets' strings (core/render)
 
 #include <string>
 
-/** 表示の言語。 */
-enum class Language { Ja, En };
-
 /**
- * @param language the UI language
- * @return the same language for the widgets' strings (core/render/widget_text.h)
- */
-inline frame_perf_overlay::WidgetLanguage widgetLanguage(Language language) {
-    return language == Language::Ja ? frame_perf_overlay::WidgetLanguage::Ja : frame_perf_overlay::WidgetLanguage::En;
-}
-
-/**
- * Frame のシステム言語（設定ファイルに language が無いときの既定値）。
- * Steam の言語設定（~/.steam/registry.vdf の "language"、読むだけ）が日本語なら日本語、
- * 読めなければ LC_ALL / LC_MESSAGES / LANG を見て、どれでもなければ英語。結果は最初の 1 回だけ調べて覚えておく。
- * @return 言語
- */
-Language systemLanguage();
-
-/**
- * パネルと設定パネルの文言一式。
+ * All texts of the panel and the settings panel.
  */
 struct UiText {
-    // ---- 設定パネル ----
+    // ---- Settings panel ----
     const char* settingsTitle;
-    const char* cardPanel;              ///< 左のカードの見出し（パネル）
-    const char* sentenceBreak;          ///< 最下行で 2 つの文をつなぐ区切り（。/ . ）
+    const char* cardPanel;              ///< the left card's heading (panel)
+    const char* sentenceBreak;          ///< what joins two sentences in the bottom line
     const char* panelShown;
     const char* panelHidden;
     const char* rowShow;
-    const char* rowLanguage;
     const char* rowPosition;
     const char* rowNudge;
     const char* rowSize;
     const char* rowOpacity;
-    const char* rowAutostart;           ///< 自動起動
+    const char* rowAutostart;           ///< autostart
     const char* rowFloorRing;           ///< floor center ring
-    const char* autostartNextLaunch;    ///< 次回の SteamVR 起動から
-    const char* autostartNotInstalled;  ///< 未インストール
-    const char* autostartBusy;          ///< 切り替え中
-    const char* autostartFailed;        ///< 切り替えに失敗
+    const char* autostartNextLaunch;    ///< from the next SteamVR start
+    const char* autostartNotInstalled;  ///< not installed
+    const char* autostartBusy;          ///< switching
+    const char* autostartFailed;        ///< switching failed
     const char* on;
     const char* off;
     const char* bottomLeft;
@@ -61,62 +41,66 @@ struct UiText {
     const char* nearer;
     const char* farther;
     const char* reset;
-    const char* quit;           ///< アプリを終了
-    const char* quitConfirm;    ///< もう一度押すと終了
-    const char* positionNow;    ///< いまの位置（後ろに横・縦・前が続く）
+    const char* quit;           ///< quit the app
+    const char* quitConfirm;    ///< press again to quit
+    const char* positionNow;    ///< the position now (sideways, height and distance follow)
     const char* posX;
     const char* posY;
     const char* posZ;
-    const char* cardFacing;     ///< 向きのカードの見出し
-    const char* yawLeft;        ///< 面を左へ向ける
-    const char* yawRight;       ///< 面を右へ向ける
-    const char* pitchUp;        ///< 面を上へ向ける
-    const char* pitchDown;      ///< 面を下へ向ける
-    const char* rollLeft;       ///< 画面内で左に回す（反時計回り）
-    const char* rollRight;      ///< 画面内で右に回す（時計回り）
-    const char* faceMe;         ///< 自分に向ける
-    const char* faceForward;    ///< 正面向き（回転なし）
-    const char* angleStep1;     ///< 向きのボタンを 1° ずつ動かす
-    const char* angleStep5;     ///< 向きのボタンを 5° ずつ動かす
-    const char* facingNow;      ///< いまの向き（後ろに左右・上下・回転が続く）
+    const char* cardFacing;     ///< the facing card's heading
+    const char* yawLeft;        ///< turn the front to the left
+    const char* yawRight;       ///< turn the front to the right
+    const char* pitchUp;        ///< turn the front up
+    const char* pitchDown;      ///< turn the front down
+    const char* rollLeft;       ///< turn left in the plane (counterclockwise)
+    const char* rollRight;      ///< turn right in the plane (clockwise)
+    const char* faceMe;         ///< face me
+    const char* faceForward;    ///< face forward (no rotation)
+    const char* angleStep1;     ///< the facing buttons move by 1 degree
+    const char* angleStep5;     ///< the facing buttons move by 5 degrees
+    const char* facingNow;      ///< the facing now (yaw, pitch and roll follow)
     const char* yawName;
     const char* pitchName;
     const char* rollName;
-    const char* footer;         ///< 変更はすぐ反映される旨
-    // ---- 更新（vendor/frame-updater/strings.md より） ----
-    const char* rowUpdateCheck;          ///< 設定ファイルの説明用（「新しい版の確認」）
-    const char* updateUpToDateFormat;    ///< `UpToDate`（%s は版）
-    const char* updateChecking;          ///< `checking` で、まだ答えがない
-    const char* updateAvailableFormat;   ///< `Available`（%s は版）
-    const char* updateButton;            ///< 「更新する」を押す（確認へ）
-    const char* updateManual;            ///< `installable` が false のときの案内
-    const char* updateReleasePage;       ///< リリースページの URL の前
-    const char* updateConfirmFormat;     ///< 確認の質問（%s は版）
-    const char* updateConfirmHint;       ///< 確認の補足
-    const char* updateConfirmYes;        ///< 確認の実行ボタン
-    const char* updateConfirmNo;         ///< 確認のやめるボタン
-    const char* updateInstallingFormat;  ///< `Installing`（%s は下の手順の文言）
-    const char* updateInstalledFormat;   ///< `Installed`（%s は版）
-    const char* updateInstallFailed;     ///< `InstallFailed` の見出し（理由が続く）
-    const char* updateCheckFailed;       ///< `CheckFailed` の見出し（理由が続く）
-    const char* updateCheckNow;          ///< ［確認］ボタン（strings.md のまま。幅は足りている）
-    const char* updateRetry;             ///< `InstallFailed` のやり直しボタン
-    const char* updateDismiss;           ///< `Installed` / `InstallFailed` を閉じる
-    const char* updateLogHint;           ///< 失敗したときの補足（ログの場所）
-    // ---- 固定先・手首・時計 ----
-    const char* rowAttachment;    ///< 位置のカードの「固定先」
-    const char* attachHead;       ///< 固定先: 頭
-    const char* attachLeft;       ///< 固定先: 左手（のコントローラー）
-    const char* attachRight;      ///< 固定先: 右手（のコントローラー）
-    const char* wristPreset;      ///< 手首のときの位置のボタン（手首の標準の位置と向きに戻す）
-    const char* wristOffsetFormat;  ///< 手首のときの、いまの位置（%.0f は標準の位置からの距離、cm）
-    const char* rowWristFade;     ///< 傾けると消す
-    const char* rowFadeAngle;     ///< 消える角度
-    const char* fadeRangeFormat;  ///< 消える角度の値（%.0f が 2 つ: 薄くなり始める角度、消えきる角度）
-    const char* rowClock;         ///< 時計
-    const char* clock12;          ///< 12 時間制のボタン
-    const char* clock24;          ///< 24 時間制のボタン
-    const char* clockLabel;       ///< 性能パネルの時計の見出し
+    const char* footer;         ///< says that changes apply at once
+    // ---- Updates (from vendor/frame-updater/strings.md) ----
+    const char* rowUpdateCheck;          ///< explains the setting ("check for new versions")
+    const char* updateUpToDateFormat;    ///< `UpToDate` (%s is the version)
+    const char* updateChecking;          ///< `checking`, with no answer yet
+    const char* updateAvailableFormat;   ///< `Available` (%s is the version)
+    const char* updateButton;            ///< press Update (goes on to the confirmation)
+    const char* updateManual;            ///< what to do when `installable` is false
+    const char* updateReleasePage;       ///< before the release page's address
+    const char* updateConfirmFormat;     ///< the confirmation's question (%s is the version)
+    const char* updateConfirmHint;       ///< a note for the confirmation
+    const char* updateConfirmYes;        ///< the confirmation's go button
+    const char* updateConfirmNo;         ///< the confirmation's cancel button
+    const char* updateInstallingFormat;  ///< `Installing` (%s is the step's text, below)
+    const char* updateInstalledFormat;   ///< `Installed` (%s is the version)
+    const char* updateInstallFailed;     ///< `InstallFailed` heading (the reason follows)
+    const char* updateCheckFailed;       ///< `CheckFailed` heading (the reason follows)
+    const char* updateCheckNow;          ///< the check button (as in strings.md, it fits)
+    const char* updateRetry;             ///< `InstallFailed`: the retry button
+    const char* updateDismiss;           ///< closes `Installed` / `InstallFailed`
+    const char* updateLogHint;           ///< a note after a failure (where the log is)
+    // ---- Attachment, wrist, clock ----
+    const char* rowAttachment;    ///< the position card's "Attach to"
+    const char* attachHead;       ///< attach to: head
+    const char* attachLeft;       ///< attach to: left hand (its controller)
+    const char* attachRight;      ///< attach to: right hand (its controller)
+    const char* attachRoom;       ///< pinned in the room
+    const char* bringInFront;
+    const char* detachedHint;     ///< how to drag it
+    const char* notPlaced;
+    const char* wristPreset;      ///< the position button on a wrist (back to the default wrist position and facing)
+    const char* wristOffsetFormat;  ///< the position now, on a wrist (%.0f is the distance from the default, cm)
+    const char* rowWristFade;     ///< fade on tilt
+    const char* fadeStartFormat;  ///< over the fade slider, left (%.0f: degrees)
+    const char* fadeEndFormat;    ///< over the fade slider, right
+    const char* rowClock;         ///< clock
+    const char* clock12;          ///< the 12 hour button
+    const char* clock24;          ///< the 24 hour button
+    const char* clockLabel;       ///< the performance panel's clock heading
     // ---- Dashboard pages and the layout editor ----
     const char* pageLayout;          ///< page switch: the layout editor
     const char* pagePlacement;       ///< page switch: attach point, position, size, ...
@@ -187,56 +171,53 @@ struct UiText {
     const char* alertHeadsetLowDesc;
     const char* alertControllersLowDesc;
     const char* alertControllersNimhLowDesc;
+    const char* rowPopouts;
+    const char* popoutsHover;
+    const char* popoutsStay;
+    const char* popoutsDesc;
+    const char* rowTools;
+    const char* toolsClose;
+    const char* toolsStay;
+    const char* toolsDesc;
+    const char* rowColors;
+    const char* colorsDesc;
+    const char* colorTitle[4];  ///< over the color box: CPU, GPU, Frame, touch ball
+    const char* colorPreview;
+    const char* colorReset;
+    const char* colorDone;
+    const char* rowBallDistance;
+    const char* ballDistanceDesc;
 };
 
 /**
- * 言語の文言の表を返す。
- * @param language 言語
- * @return 文言の表（プログラムの終わりまで有効）
+ * Returns the texts.
+ * @return the texts (valid until the program ends)
  */
-const UiText& uiText(Language language);
+const UiText& uiText();
 
 /**
- * 更新の手順（`UpdateStatus::step`）を文言にする。知らない手順はそのまま返す。
- * @param language 言語
+ * Puts an update step (`UpdateStatus::step`) into words. An unknown step is returned as it is.
  * @param step "start" / "download" / "verify" / "extract" / "install"
- * @return 文言
+ * @return the text
  */
-std::string updateStepText(Language language, const std::string& step);
+std::string updateStepText(const std::string& step);
 
 /**
- * 更新のエラーコード（`UpdateStatus::error`）を文言にする。知らないコードは「other」の文言にする。
- * @param language 言語
- * @param error frame-update.sh / update_check.h のエラーコード
- * @return 文言
+ * Puts an update error code (`UpdateStatus::error`) into words. An unknown code gets the text of "other".
+ * @param error the error code of frame-update.sh / update_check.h
+ * @return the text
  */
-std::string updateErrorText(Language language, const std::string& error);
+std::string updateErrorText(const std::string& error);
 
 /**
- * プロファイルのページの、操作の結果の文言。
- * @param language 言語
+ * The result of an action on the Profiles page, in words.
  * @param what "saved-as" / "new-failed" / "using" / "use-failed" / "saved-to" / "save-failed" / "keyboard-failed" /
  *             "deleted" / "delete-failed" / "reset" / "reset-failed" / "renamed" / "rename-failed" / "gone"
- * @param name プロファイルの名前（使わない文言もある）
- * @param error 失敗の理由（失敗のときだけ使う）
- * @return 文言
+ * @param name the profile's name (some texts don't use it)
+ * @param error the reason (only for a failure)
+ * @return the text
  * @example
- * profileStatusText(Language::Ja, "saved-to", "Racing", "") // "Racing に上書き保存しました"
+ * profileStatusText("saved-to", "Racing", "") // "Saved to Racing"
  */
-std::string profileStatusText(Language language, const std::string& what, const std::string& name,
+std::string profileStatusText(const std::string& what, const std::string& name,
                               const std::string& error);
-
-/**
- * 設定ファイルに書く言語の名前。
- * @param language 言語
- * @return "ja" / "en"
- */
-const char* languageCode(Language language);
-
-/**
- * 設定ファイルの言語の名前を読む。
- * @param code "ja" / "en"
- * @param language 読めたときの書き込み先
- * @return 知っている名前なら true
- */
-bool parseLanguage(const std::string& code, Language& language);

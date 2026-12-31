@@ -50,6 +50,12 @@ bool compactWhenMissing(WidgetType type);
 /** @return true for CPU items and RAM items (the process lists) */
 bool isProcessList(WidgetType type);
 
+/** @return true for the cards that are pressed (the mics, countdown, benchmark, stopwatch) */
+bool isTool(WidgetType type);
+
+/** @return true for the tools that take half the width, so that two sit side by side */
+bool isHalfWidth(WidgetType type);
+
 /** One column, top to bottom. */
 struct LayoutColumn {
     std::vector<WidgetInstance> widgets;
@@ -63,9 +69,13 @@ struct Layout {
     /** Bumped on every applied edit; the editor's compare-and-set (LayoutAuthority) checks it. */
     uint32_t version = 1;
     std::vector<LayoutColumn> columns;
+    /** What only shows when an arrow at the panel's foot is tapped, top to bottom */
+    std::vector<WidgetInstance> hidden;
+    /** The layout says what is hidden, even if nothing. A layout from before the tools doesn't */
+    bool hasHidden = false;
 
     /** Same widgets in the same places (the version isn't compared). */
-    bool sameWidgets(const Layout& o) const { return columns == o.columns; }
+    bool sameWidgets(const Layout& o) const { return columns == o.columns && hidden == o.hidden; }
 };
 
 /**
@@ -76,9 +86,15 @@ struct Layout {
  * @return the layout, version 1
  */
 Layout defaultLayout();
-/** The redux panel: one column of Overview, Memory, Streaming, Wi-Fi/Audio and Batteries. What a new config
+/** The redux panel: one column of Time/Game, FPS/Resolution, the performance cards, Memory, Streaming, Wi-Fi/Audio and Batteries. What a new config
  *  starts with and what the Profiles page's Reset to default brings back (defaultLayout() is the original's). */
 Layout reduxLayout();
+
+/** @return what is hidden, as a layout of its own with one column, to lay out and draw like the panel */
+Layout hiddenColumn(const Layout& layout);
+
+/** @return the tools in their first places: hidden */
+std::vector<WidgetInstance> defaultTools();
 
 /**
  * @param layout a layout

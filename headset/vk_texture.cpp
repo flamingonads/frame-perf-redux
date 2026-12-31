@@ -1,4 +1,4 @@
-// オーバーレイ用 Vulkan テクスチャの実装。
+// The Vulkan texture for overlays.
 #include "vk_texture.h"
 
 #include "openvr.h"
@@ -12,9 +12,9 @@ namespace {
 constexpr VkFormat kFormat = VK_FORMAT_R8G8B8A8_UNORM;
 
 /**
- * 空白区切りの拡張名の文字列を分ける（OpenVR が返す形式）。
- * @param text 拡張名の並び
- * @return 拡張名の一覧
+ * Splits a space-separated list of extension names (as OpenVR returns it).
+ * @param text the extension names
+ * @return the list of names
  */
 std::vector<std::string> splitNames(const char* text) {
     std::vector<std::string> names;
@@ -30,11 +30,11 @@ std::vector<std::string> splitNames(const char* text) {
 }
 
 /**
- * 要求された拡張のうち、実際に使えるものだけ残す（使えないものはログに出す）。
- * @param wanted 要求された拡張名
- * @param available 使える拡張の一覧
- * @param kind ログ用の種類名
- * @return 有効にする拡張名
+ * Keeps only the wanted extensions that are available (the others go to the log).
+ * @param wanted the wanted extension names
+ * @param available the available extensions
+ * @param kind what kind they are, for the log
+ * @return the extension names to enable
  */
 std::vector<std::string> filterSupported(const std::vector<std::string>& wanted,
                                          const std::vector<VkExtensionProperties>& available, const char* kind) {
@@ -48,16 +48,16 @@ std::vector<std::string> filterSupported(const std::vector<std::string>& wanted,
         if (found) {
             result.push_back(name);
         } else {
-            std::fprintf(stderr, "[Vulkan] %s 拡張 %s は使えないので外します\n", kind, name.c_str());
+            std::fprintf(stderr, "[Vulkan] leaving out the %s extension %s, it is not available\n", kind, name.c_str());
         }
     }
     return result;
 }
 
 /**
- * std::string の一覧を const char* の一覧にする（Vulkan の作成情報用）。
- * @param names 名前の一覧（呼び出し中は生きていること）
- * @return ポインタの一覧
+ * Turns a list of std::string into a list of const char* (for Vulkan's create info).
+ * @param names the names (must live through the call)
+ * @return the pointers
  */
 std::vector<const char*> toPointers(const std::vector<std::string>& names) {
     std::vector<const char*> pointers;
@@ -67,13 +67,13 @@ std::vector<const char*> toPointers(const std::vector<std::string>& names) {
 }
 
 /**
- * VkResult を失敗理由の文字列にする。
- * @param what 何をしたときか
- * @param result 結果
- * @return 理由の文字列
+ * Turns a VkResult into the reason for a failure.
+ * @param what what was being done
+ * @param result the result
+ * @return the reason
  */
 std::string vkError(const char* what, VkResult result) {
-    return std::string(what) + " に失敗 (VkResult " + std::to_string(static_cast<int>(result)) + ")";
+    return std::string(what) + " failed (VkResult " + std::to_string(static_cast<int>(result)) + ")";
 }
 
 }  // namespace
@@ -85,14 +85,14 @@ VulkanContext::~VulkanContext() {
 bool VulkanContext::init(std::string& error) {
     destroy();
 
-    // インスタンス: OpenVR が要求する拡張を有効にする
+    // Instance: enables the extensions OpenVR asks for
     char buffer[4096] = {};
     vr::VRCompositor()->GetVulkanInstanceExtensionsRequired(buffer, sizeof(buffer));
     uint32_t count = 0;
     vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
     std::vector<VkExtensionProperties> instanceExts(count);
     vkEnumerateInstanceExtensionProperties(nullptr, &count, instanceExts.data());
-    const std::vector<std::string> instanceNames = filterSupported(splitNames(buffer), instanceExts, "インスタンス");
+    const std::vector<std::string> instanceNames = filterSupported(splitNames(buffer), instanceExts, "instance");
     const std::vector<const char*> instancePtrs = toPointers(instanceNames);
 
     VkApplicationInfo app {};
@@ -111,7 +111,7 @@ bool VulkanContext::init(std::string& error) {
         return false;
     }
 
-    // GPU: HMD が使っているものを OpenVR に聞く（取れなければ最初の GPU）
+    // GPU: asks OpenVR which one the HMD uses (otherwise the first GPU)
     uint64_t outputDevice = 0;
     vr::VRSystem()->GetOutputDevice(&outputDevice, vr::TextureType_Vulkan, reinterpret_cast<VkInstance_T*>(instance_));
     physicalDevice_ = reinterpret_cast<VkPhysicalDevice>(outputDevice);
@@ -122,12 +122,12 @@ bool VulkanContext::init(std::string& error) {
         physicalDevice_ = first;
     }
     if (physicalDevice_ == VK_NULL_HANDLE) {
-        error = "Vulkan の GPU が見つかりません";
+        error = "no Vulkan GPU found";
         destroy();
         return false;
     }
 
-    // キュー: グラフィックスが使えるファミリー（転送も必ずできる）
+    // Queue: a family that can do graphics (which can always transfer too)
     uint32_t familyCount = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice_, &familyCount, nullptr);
     std::vector<VkQueueFamilyProperties> families(familyCount);
@@ -141,12 +141,12 @@ bool VulkanContext::init(std::string& error) {
         }
     }
     if (!foundFamily) {
-        error = "グラフィックス用のキューがありません";
+        error = "no graphics queue";
         destroy();
         return false;
     }
 
-    // デバイス: OpenVR が要求する拡張を有効にする
+    // Device: enables the extensions OpenVR asks for
     std::memset(buffer, 0, sizeof(buffer));
     vr::VRCompositor()->GetVulkanDeviceExtensionsRequired(reinterpret_cast<VkPhysicalDevice_T*>(physicalDevice_),
                                                          buffer, sizeof(buffer));
@@ -154,7 +154,7 @@ bool VulkanContext::init(std::string& error) {
     vkEnumerateDeviceExtensionProperties(physicalDevice_, nullptr, &count, nullptr);
     std::vector<VkExtensionProperties> deviceExts(count);
     vkEnumerateDeviceExtensionProperties(physicalDevice_, nullptr, &count, deviceExts.data());
-    const std::vector<std::string> deviceNames = filterSupported(splitNames(buffer), deviceExts, "デバイス");
+    const std::vector<std::string> deviceNames = filterSupported(splitNames(buffer), deviceExts, "device");
     const std::vector<const char*> devicePtrs = toPointers(deviceNames);
 
     const float priority = 1.0f;
@@ -192,7 +192,7 @@ bool VulkanContext::init(std::string& error) {
 
     VkPhysicalDeviceProperties props {};
     vkGetPhysicalDeviceProperties(physicalDevice_, &props);
-    std::fprintf(stderr, "[Vulkan] %s を使います（インスタンス拡張 %zu 個、デバイス拡張 %zu 個）\n", props.deviceName,
+    std::fprintf(stderr, "[Vulkan] using %s (%zu instance extensions, %zu device extensions)\n", props.deviceName,
                  instanceNames.size(), deviceNames.size());
     return true;
 }
@@ -232,7 +232,7 @@ bool OverlayTexture::create(VulkanContext& context, int width, int height, std::
     height_ = height;
     const VkDevice device = context.device();
 
-    // 画像 2 枚（転送先にも転送元にもなり、コンポジタがサンプルできる）
+    // Two images (transfer target and source, and the compositor can sample them)
     for (int i = 0; i < 2; ++i) {
         VkImageCreateInfo imageInfo {};
         imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -271,7 +271,7 @@ bool OverlayTexture::create(VulkanContext& context, int width, int height, std::
         imageUsed_[i] = false;
     }
 
-    // CPU から書き込む転送用バッファ（常にマップしておく）
+    // The transfer buffer the CPU writes to (always mapped)
     const VkDeviceSize bytes = static_cast<VkDeviceSize>(width) * height * 4;
     VkBufferCreateInfo bufferInfo {};
     bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -351,7 +351,7 @@ void OverlayTexture::destroy() {
 
 bool OverlayTexture::update(uint64_t overlayHandle, const uint8_t* rgba, std::string& error) {
     if (!ready()) {
-        error = "テクスチャが作られていません";
+        error = "the texture has not been created";
         return false;
     }
     const int index = next_;
@@ -365,7 +365,7 @@ bool OverlayTexture::update(uint64_t overlayHandle, const uint8_t* rgba, std::st
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(commandBuffer_, &begin);
 
-    // 転送先のレイアウトへ（前回は TRANSFER_SRC で渡している）
+    // To the transfer target layout (it was handed over as TRANSFER_SRC last time)
     VkImageMemoryBarrier toDst {};
     toDst.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
     toDst.srcAccessMask = imageUsed_[index] ? VK_ACCESS_TRANSFER_READ_BIT : 0;
@@ -384,7 +384,7 @@ bool OverlayTexture::update(uint64_t overlayHandle, const uint8_t* rgba, std::st
     region.imageExtent = {static_cast<uint32_t>(width_), static_cast<uint32_t>(height_), 1};
     vkCmdCopyBufferToImage(commandBuffer_, staging_, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
-    // OpenVR に渡すときは TRANSFER_SRC_OPTIMAL にしておく決まり
+    // OpenVR wants it handed over as TRANSFER_SRC_OPTIMAL
     VkImageMemoryBarrier toSrc = toDst;
     toSrc.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     toSrc.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
@@ -404,7 +404,7 @@ bool OverlayTexture::update(uint64_t overlayHandle, const uint8_t* rgba, std::st
         error = vkError("vkQueueSubmit", result);
         return false;
     }
-    // 転送が終わるまで待つ（数百 µs。待っている間 CPU は眠る）
+    // Waits for the transfer (a few hundred µs, the CPU sleeps meanwhile)
     result = vkWaitForFences(context_->device(), 1, &fence_, VK_TRUE, 1000000000ull);
     if (result != VK_SUCCESS) {
         error = vkError("vkWaitForFences", result);
@@ -423,7 +423,7 @@ bool OverlayTexture::update(uint64_t overlayHandle, const uint8_t* rgba, std::st
     data.m_nHeight = static_cast<uint32_t>(height_);
     data.m_nFormat = format_;
     data.m_nSampleCount = 1;
-    // Gamma = 画素値をそのまま表示に使う（これまでの SetOverlayRaw と同じ見え方）
+    // Gamma = pixel values are shown as they are (looks the same as SetOverlayRaw did)
     vr::Texture_t texture {&data, vr::TextureType_Vulkan, vr::ColorSpace_Gamma};
     const vr::EVROverlayError overlayError = vr::VROverlay()->SetOverlayTexture(overlayHandle, &texture);
     if (overlayError != vr::VROverlayError_None) {

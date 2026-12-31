@@ -11,6 +11,7 @@
 
 namespace frame_perf_overlay {
 
+
 namespace {
 
 using namespace metric;
@@ -156,9 +157,6 @@ Reason reasonOf(const WidgetContext& ctx, uint16_t id) {
     return v == nullptr ? Reason::SensorMissing : v->reason;
 }
 
-const WidgetText& texts(const WidgetContext& ctx) {
-    return widgetText(ctx.language);
-}
 
 /** Whether the instance draws its extra rows: Compact off. */
 bool moreRows(const WidgetInstance& w) {
@@ -167,8 +165,8 @@ bool moreRows(const WidgetInstance& w) {
 
 /** "N/A: <reason>" */
 std::string naText(const WidgetContext& ctx, uint16_t id) {
-    const WidgetText& t = texts(ctx);
-    return std::string(t.naPrefix) + reasonLabel(t, reasonOf(ctx, id));
+    const WidgetText& t = widgetText();
+    return std::string(t.naPrefix) + reasonText(reasonOf(ctx, id));
 }
 
 // ---- Graphs (the fixed panel's) ----
@@ -462,12 +460,21 @@ const char* titleOf(const WidgetInstance& w, const WidgetText& t) {
         case WidgetType::RamItems: return t.ramItems;
         case WidgetType::Network: return t.network;
         case WidgetType::General: return t.general;
-        case WidgetType::Overview: return "Overview";
-        case WidgetType::Memory: return t.language == WidgetLanguage::En ? "Memory" : "メモリ";
+        case WidgetType::Overview: return "FPS/Resolution";
+        case WidgetType::TimeGame: return "Time/Game";
+        case WidgetType::FramePerf: return "Frame perf";
+        case WidgetType::PcPerf: return "PC perf";
+        case WidgetType::Memory: return "Memory";
         case WidgetType::LinkAudio: return "Wi-Fi/Audio";
-        case WidgetType::PowerBattery: return t.language == WidgetLanguage::En ? "Batteries" : "電池";
+        case WidgetType::PowerBattery: return "Power";
         case WidgetType::PcStats: return "PC";
         case WidgetType::Streaming: return "Streaming";
+        case WidgetType::MicGlobal: return "Frame mic";
+        case WidgetType::MicGame: return "Game mic";
+        case WidgetType::Countdown: return "Countdown";
+        case WidgetType::Benchmark: return "Benchmark";
+        case WidgetType::Stopwatch: return "Stopwatch";
+        case WidgetType::Volume: return "Volume";
         case WidgetType::None: break;
     }
     return "";
@@ -486,7 +493,7 @@ bool hasGraph(WidgetType type) {
 void drawFrame(const Pen& pen, double x, double y, const WidgetInstance& w, const WidgetContext& ctx,
                const WidgetHistory& h) {
     const Thresholds& th = ctx.thresholds;
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     const double cx = x + kInX;
     const double top = y + kTop;
     const double hz = f(ctx, kFrameDisplayHz);
@@ -529,7 +536,7 @@ void drawFrame(const Pen& pen, double x, double y, const WidgetInstance& w, cons
     drawSeries(pen, area, h.a, kAccent);
     const int64_t throttled = i(ctx, kFrameThrottled);
     if (ok(ctx, kFrameAppFps) && throttled > 0) {
-        drawBadge(pen, area.x + area.w - 4, area.y + 4, throttleBadgeText(t, scaleHz, static_cast<int>(throttled)),
+        drawBadge(pen, area.x + area.w - 4, area.y + 4, throttleBadgeText(scaleHz, static_cast<int>(throttled)),
                   kWarn);
     }
     if (!moreRows(w)) return;
@@ -581,7 +588,7 @@ int cpuFullHeight(const WidgetContext* ctx) {
 /** CPU's extra rows: one bar per core, then each cluster's current / max clock ("capped" under a Playtime cap). */
 void drawCpuCores(const Pen& pen, double x, double y, const WidgetContext& ctx) {
     const Thresholds& th = ctx.thresholds;
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     const double cx = x + kInX;
     const double barTop = y + kCoreBarTop;
     const double gap = 10;
@@ -622,7 +629,7 @@ void drawCpuCores(const Pen& pen, double x, double y, const WidgetContext& ctx) 
 void drawCpu(const Pen& pen, double x, double y, const WidgetInstance& w, const WidgetContext& ctx) {
     if (moreRows(w)) drawCpuCores(pen, x, y, ctx);
     const Thresholds& th = ctx.thresholds;
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     const double top = y + kTop;
     // The fixed panel's CPU line: "5%  (max core 43%)  3.05GHz" (usage, the busiest core, the fastest cluster)
     double lx = x + kInX + 8;
@@ -641,7 +648,7 @@ void drawCpu(const Pen& pen, double x, double y, const WidgetInstance& w, const 
 
 void drawGpuRam(const Pen& pen, double x, double y, const WidgetContext& ctx, const WidgetHistory& h) {
     const Thresholds& th = ctx.thresholds;
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     const double cx = x + kInX;
     const double top = y + kTop;
     const double busy = f(ctx, kGpuBusyPct);
@@ -677,7 +684,7 @@ struct Rail {
 
 /** Power's extra rows: vph, the rails under it with W + V and a share-of-vph bar, and what they don't cover. */
 void drawPowerTree(const Pen& pen, double x, double y, const WidgetContext& ctx) {
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     static const Rail kRails[] = {
         {"CPU", "apc0-2", 0},           {nullptr, "apc0", kPowerApc0W}, {nullptr, "apc1", kPowerApc1W},
         {nullptr, "apc2", kPowerApc2W}, {"GPU", "gfx", kPowerGfxW},     {"NPU", "nsp1", kPowerNsp1W},
@@ -728,7 +735,7 @@ void drawPower(const Pen& pen, double x, double y, const WidgetInstance& w, cons
                const WidgetHistory& h) {
     if (moreRows(w)) drawPowerTree(pen, x, y, ctx);
     const Thresholds& th = ctx.thresholds;
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     const double cx = x + kInX;
     const double top = y + kTop;
     const double vph = f(ctx, kPowerVphW);
@@ -751,7 +758,7 @@ void drawPower(const Pen& pen, double x, double y, const WidgetInstance& w, cons
 }
 
 std::string statusText(const WidgetContext& ctx) {
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     switch (static_cast<BatteryStatus>(i(ctx, kBatteryStatus))) {
         case BatteryStatus::Charging: return t.statusCharging;
         case BatteryStatus::Discharging: return t.statusDischarging;
@@ -787,7 +794,7 @@ BatteryRows batteryRows(const WidgetContext& ctx) {
 
 void drawBattery(const Pen& pen, double x, double y, const WidgetInstance& w, const WidgetContext& ctx) {
     const Thresholds& th = ctx.thresholds;
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     const double cx = x + kInX;
     const double right = x + kInR;
     const double top = y + kTop;
@@ -858,7 +865,7 @@ void drawBattery(const Pen& pen, double x, double y, const WidgetInstance& w, co
 void drawTemp(const Pen& pen, double x, double y, const WidgetInstance& w, const WidgetContext& ctx,
               const WidgetHistory& h) {
     const Thresholds& th = ctx.thresholds;
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     const double cx = x + kInX;
     const double top = y + kTop;
     const double cpu = f(ctx, kTempCpuC);
@@ -954,7 +961,7 @@ int networkFullHeight(const WidgetContext* ctx) {
 /** One link's block: label + interface, signal; then ↓/↑, link rate · band · ch · width, IP. @return its height */
 double drawLinkBlock(const Pen& pen, double x, double top, const char* label, uint16_t base, const WidgetContext& ctx) {
     const Thresholds& th = ctx.thresholds;
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     const double cx = x + kInX + 8;
     const double right = x + kInR;
     double lx = cx + pen.text(cx, top + 20, label, 15, kText, true);
@@ -998,7 +1005,7 @@ double drawLinkBlock(const Pen& pen, double x, double top, const char* label, ui
 
 void drawNetwork(const Pen& pen, double x, double y, const WidgetInstance& w, const WidgetContext& ctx) {
     const Thresholds& th = ctx.thresholds;
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     const double cx = x + kInX;
     const double right = x + kInR;
     const double top = y + kTop;
@@ -1073,7 +1080,7 @@ double drawController(const Pen& pen, double x, double y, const char* label, uin
 }
 
 void drawGeneral(const Pen& pen, double x, double y, const WidgetInstance& w, const WidgetContext& ctx) {
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     const double cx = x + kInX + 8;
     const double right = x + kInR;
     const double top = y + kTop;
@@ -1111,7 +1118,7 @@ void drawGeneral(const Pen& pen, double x, double y, const WidgetInstance& w, co
 }
 
 void drawProcessList(const Pen& pen, double x, double y, const WidgetInstance& w, const WidgetContext& ctx) {
-    const WidgetText& t = texts(ctx);
+    const WidgetText& t = widgetText();
     const bool cpu = w.type == WidgetType::CpuItems;
     const double cx = x + kInX;
     const double right = x + kInR;
@@ -1174,9 +1181,10 @@ uint64_t widgetSignature(const WidgetInstance& w, const WidgetContext& ctx) {
     mix(&ctx.controllerNimh, sizeof(ctx.controllerNimh));
     mix(&ctx.nimhBarsLeft, sizeof(ctx.nimhBarsLeft));
     mix(&ctx.nimhBarsRight, sizeof(ctx.nimhBarsRight));
+    const unsigned colors = panelColorsVersion();
+    mix(&colors, sizeof(colors));
     mix(&ctx.graphSeconds, sizeof(ctx.graphSeconds));
     mix(&ctx.clockFormat, sizeof(ctx.clockFormat));
-    mix(&ctx.language, sizeof(ctx.language));
     if (isProcessList(w.type) && ctx.processes != nullptr) {
         mix(&ctx.processes->generation, sizeof(ctx.processes->generation));
     }
@@ -1211,39 +1219,51 @@ int widgetHeight(const WidgetInstance& w, const WidgetContext* ctx) {
             if (more) rows += 3;  // uptime, app, HUD cost
             return static_cast<int>(kTop) + 20 + rows * static_cast<int>(kLineH) + 12;
         }
-        case WidgetType::Overview:
-            if (ctx == nullptr) return kOverviewH - kOverviewIdleShrink;
-            return (pcStreaming(*ctx)        ? kOverviewPcH
-                    : pcHelperMissing(*ctx) ? kOverviewH + static_cast<int>(kTileGap + kHelperNoticeH)
-                                            : kOverviewH) -
-                   (appRunning(*ctx) ? 0 : kOverviewIdleShrink);
+        case WidgetType::TimeGame:
+        case WidgetType::Overview: return kUnitH;
+        case WidgetType::FramePerf: return kTwoUnitH;
+        // Only while the PC streams; one line without its helper
+        case WidgetType::PcPerf:
+            return ctx == nullptr || pcStreaming(*ctx) ? kTwoUnitH : pcHelperMissing(*ctx) ? kHelperNoticeH : 0;
         case WidgetType::Memory: return ctx != nullptr && pcStreaming(*ctx) ? kMemoryPcH : kMemoryH;
         case WidgetType::LinkAudio: return kLinkAudioH;
         case WidgetType::PowerBattery: return kPowerBatteryH;
         // No height while the PC helper is silent: the cards disappear
         case WidgetType::PcStats: return ctx != nullptr && !pcActive(*ctx) ? 0 : kPcStatsH;
         case WidgetType::Streaming: return ctx != nullptr && !streamActive(*ctx) ? 0 : kStreamingH;
+        // Tools: one of the grid's units each, two for the benchmark
+        case WidgetType::Benchmark: return 143;  // 2 x 70 and a 3 px gap
+        case WidgetType::MicGlobal:
+        case WidgetType::MicGame:
+        case WidgetType::Countdown:
+        case WidgetType::Stopwatch:
+        case WidgetType::Volume: return 70;
         case WidgetType::None: break;
     }
     return 0;
 }
 
-const char* widgetTitle(const WidgetInstance& w, WidgetLanguage language) {
-    return titleOf(w, widgetText(language));
+const char* widgetTitle(const WidgetInstance& w) {
+    return titleOf(w, widgetText());
 }
 
-void drawWidgetStatic(const Pen& pen, double x, double y, const WidgetInstance& w, WidgetLanguage language,
-                      int heightOverride) {
+void drawWidgetStatic(const Pen& pen, double x, double y, const WidgetInstance& w,
+                      int heightOverride, int widthOverride) {
+    if (widthOverride > 0 && widthOverride < 496) {  // a half-width card
+        pen.roundedRect(x, y, widthOverride, heightOverride > 0 ? heightOverride : widgetHeight(w), 12);
+        pen.color(kPanelCard);
+        cairo_fill(pen.cr);
+        return;
+    }
     staticCard(pen, x, y, heightOverride > 0 ? heightOverride : widgetHeight(w));
     if (hasGraph(w.type)) staticGraphBed(pen, x, y);
     if (w.type == WidgetType::Frame && moreRows(w)) staticFrameTimesBeds(pen, x, y);
     if (w.type == WidgetType::PowerBattery) {
         // no card title: "Power" is in the card's first tile
-    } else if (w.type == WidgetType::Memory) {
-        reduxTitle(pen, x, y, titleOf(w, widgetText(language)));
-    } else if (w.type != WidgetType::Overview && w.type != WidgetType::LinkAudio && w.type != WidgetType::PcStats &&
-               w.type != WidgetType::Streaming) {
-        staticTitle(pen, x, y, titleOf(w, widgetText(language)));
+    } else if (w.type != WidgetType::TimeGame && w.type != WidgetType::Overview && w.type != WidgetType::FramePerf && w.type != WidgetType::PcPerf && w.type != WidgetType::LinkAudio && w.type != WidgetType::PcStats &&
+               w.type != WidgetType::Streaming && w.type != WidgetType::Memory && !isTool(w.type)) {
+        // (Memory draws its own heading: whether it has a device symbol depends on the stream)
+        staticTitle(pen, x, y, titleOf(w, widgetText()));
     }
 }
 
@@ -1258,18 +1278,28 @@ void pushWidgetHistory(const WidgetInstance& w, const WidgetContext& ctx, Widget
             break;
         case WidgetType::GpuRam: history.a.push(ctx.now, f(ctx, kGpuBusyPct), keep); break;
         case WidgetType::PowerBattery: history.a.push(ctx.now, f(ctx, kBatteryPowerW), 20.0); break;
-        case WidgetType::Overview:
-            history.c.push(ctx.now, f(ctx, kFrameCpuMaxMs), keep);
-            history.d.push(ctx.now, f(ctx, kFrameGpuMaxMs), keep);
-            history.a.push(ctx.now, f(ctx, kPcCpuFrameMs), keep);  // PC lanes while streaming
-            history.b.push(ctx.now, f(ctx, kPcGpuFrameMs), keep);
+        case WidgetType::FramePerf:
+            history.c.push(ctx.now, f(ctx, kFrameCpuMaxMs), std::max(keep, kPopGraphSec));
+            history.d.push(ctx.now, f(ctx, kFrameGpuMaxMs), std::max(keep, kPopGraphSec));
+            break;
+        case WidgetType::PcPerf:
+            // The card was away (no stream): a gap, not a line across it
+            if (!history.a.points().empty() && ctx.now - history.a.points().back().t > 3.0) {
+                history.a.push(ctx.now, NAN, std::max(keep, kPopGraphSec));
+                history.b.push(ctx.now, NAN, std::max(keep, kPopGraphSec));
+            }
+            history.a.push(ctx.now, f(ctx, kPcCpuFrameMs), std::max(keep, kPopGraphSec));
+            history.b.push(ctx.now, f(ctx, kPcGpuFrameMs), std::max(keep, kPopGraphSec));
             break;
         case WidgetType::Power: history.a.push(ctx.now, f(ctx, kPowerVphW), keep); break;
         case WidgetType::PcStats:
             history.c.push(ctx.now, f(ctx, kPcCpuFrameMs), keep);
             history.d.push(ctx.now, f(ctx, kPcGpuFrameMs), keep);
             break;
-        case WidgetType::Streaming: history.a.push(ctx.now, f(ctx, kStreamTotalMs), keep); break;
+        case WidgetType::Streaming:  // both kept for the pop-up's three minutes; the card draws its own window
+            history.a.push(ctx.now, f(ctx, kStreamTotalMs), std::max(keep, kPopGraphSec));
+            history.b.push(ctx.now, f(ctx, kStreamMbps), std::max(keep, kPopGraphSec));
+            break;
         case WidgetType::Temp:
             history.a.push(ctx.now, f(ctx, kTempCpuC), keep);
             history.b.push(ctx.now, f(ctx, kTempGpuC), keep);
@@ -1280,7 +1310,9 @@ void pushWidgetHistory(const WidgetInstance& w, const WidgetContext& ctx, Widget
 
 bool pushBackgroundHistory(const WidgetInstance& w, const WidgetContext& ctx, WidgetHistory& history) {
     // The latency graph too: its source (the PC link) is read in the background as well
-    if (w.type != WidgetType::Frame && w.type != WidgetType::Overview && w.type != WidgetType::Streaming) return false;
+    if (w.type != WidgetType::Frame && w.type != WidgetType::FramePerf && w.type != WidgetType::PcPerf &&
+        w.type != WidgetType::Streaming)
+        return false;
     pushWidgetHistory(w, ctx, history);
     return true;
 }
@@ -1298,14 +1330,63 @@ void drawWidgetDynamic(const Pen& pen, double x, double y, const WidgetInstance&
         case WidgetType::RamItems: drawProcessList(pen, x, y, w, ctx); break;
         case WidgetType::Network: drawNetwork(pen, x, y, w, ctx); break;
         case WidgetType::General: drawGeneral(pen, x, y, w, ctx); break;
-        case WidgetType::Overview: drawOverview(pen, x, y, ctx, history); break;
+        case WidgetType::TimeGame: drawTimeGame(pen, x, y, ctx); break;
+        case WidgetType::Overview: drawFpsResolution(pen, x, y, ctx); break;
+        case WidgetType::FramePerf: drawDeviceBox(pen, x, y, false, ctx, history.c, history.d, frameBudgetMs(ctx)); break;
+        case WidgetType::PcPerf:
+            if (pcStreaming(ctx)) drawDeviceBox(pen, x, y, true, ctx, history.a, history.b, frameBudgetMs(ctx));
+            else if (pcHelperMissing(ctx)) drawHelperNotice(pen, x, y);
+            break;
         case WidgetType::Memory: drawMemory(pen, x, y, ctx); break;
         case WidgetType::LinkAudio: drawLinkAudio(pen, x, y, ctx); break;
         case WidgetType::PowerBattery: drawPowerBattery(pen, x, y, ctx, history); break;
         case WidgetType::PcStats: drawPcStats(pen, x, y, ctx, history); break;
         case WidgetType::Streaming: drawStreaming(pen, x, y, ctx, history); break;
+        case WidgetType::MicGlobal:  // drawn by the touch overlay, on top of the card
+        case WidgetType::MicGame:
+        case WidgetType::Countdown:
+        case WidgetType::Benchmark:
+        case WidgetType::Stopwatch:
+        case WidgetType::Volume:
         case WidgetType::None: break;
     }
+}
+
+void drawDeviceIcon(const Pen& pen, bool pc, double x, double cy, Color color) {
+    if (pc) iconPc(pen, x, cy, color);
+    else iconHeadset(pen, x, cy, color);
+}
+
+void drawPopGraph(const Pen& pen, double x, double y, double w, double h, const History& history, bool gpu,
+                  double budgetMs, double now, const Thresholds& th) {
+    // Readings stop while the headset sleeps: leave that stretch empty, don't draw a line across it
+    History broken;
+    double last = -1e9;
+    for (const History::Point& p : history.points()) {
+        if (p.t - last > 1.6 && last > -1e8) broken.push(last, NAN, 1e9);
+        broken.push(p.t, p.v, 1e9);
+        last = p.t;
+    }
+    pen.color(kBg);
+    pen.roundedRect(x, y, w, h, 4);
+    cairo_fill(pen.cr);
+    const double maxV = budgetMs > 0 ? budgetMs * 1.5 : 16.7;
+    const GraphArea area {x, y, w, h, 0.0, maxV, now, kPopGraphSec};
+    if (budgetMs > 0) drawGuide(pen, area, budgetMs, kTextMuted);
+    const Color c = gpu ? gpuColor() : cpuColor();
+    drawSeriesFill(pen, area, broken, c, kGpuFillAlpha);
+    drawLevelSeries(pen, area, broken, c, budgetMs > 0 ? budgetMs * th.frameWarnRatio : 1e9,
+                    budgetMs > 0 ? budgetMs * th.frameCritRatio : 1e9);
+}
+
+void drawMicIcon(const Pen& pen, double x, double cy, bool muted, Color color) { iconMic(pen, x, cy, muted, color); }
+
+void drawSpeakerIcon(const Pen& pen, double x, double cy, Color color) { iconSpeaker(pen, x, cy, color); }
+
+double wordBoxWidth(const Pen& pen, const char* word) { return pen.measure(word, 10, true) + 9; }
+
+void drawWordBox(const Pen& pen, double x, double cy, const char* word, Color color) {
+    wordBox(pen, x, cy, word, 10, wordBoxWidth(pen, word), 16, color);
 }
 
 }  // namespace frame_perf_overlay

@@ -11,6 +11,9 @@
 
 namespace frame_perf_overlay {
 
+/** The "column" of what is hidden */
+constexpr int kHiddenColumn = 100;
+
 /** Where one widget instance is: column, then position from the top. */
 struct WidgetRef {
     int column = -1;
@@ -29,6 +32,16 @@ bool isOfferedInPalette(WidgetType type);
 
 /** @return true for the cards this fork adds on top of the original (marked "Redux" in the settings) */
 bool isReduxCard(WidgetType type);
+
+/** Lets the tests use the original's widgets, to exercise the layout engine */
+void allowAllWidgets(bool all, bool tools = true);
+
+/**
+ * Takes the original's widgets out of a layout read from a file: only this fork's own are used. A layout that had
+ * nothing else becomes reduxLayout().
+ * @return true if any was taken out
+ */
+bool keepOwnWidgets(Layout& layout);
 
 /** @return how many instances of the type the layout holds */
 int countType(const Layout& layout, WidgetType type);

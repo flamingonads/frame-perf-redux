@@ -7,7 +7,6 @@
 
 #include "layout.h"
 #include "layout_edit.h"
-#include "widget_text.h"  // WidgetLanguage
 
 #include <cstdint>
 #include <string>
@@ -47,8 +46,6 @@ public:
     /** Draws both cards. */
     void render(const Pen& pen, const UiText& text) const;
 
-    /** Sets the language of the widget titles on the cards and chips. */
-    void setLanguage(frame_perf_overlay::WidgetLanguage language) { language_ = language; }
 
     /** @return true if a redraw is needed */
     bool pointerMove(double x, double y);
@@ -86,7 +83,7 @@ public:
         frame_perf_overlay::WidgetRef ref;
         EditorRect rect;
     };
-    /** @return the lanes (one per column, plus the "new column" lane when there's room for one) */
+    /** @return the lanes (one per column, the "new column" lane when there's room for one, then Hidden) */
     const std::vector<EditorRect>& lanes() const { return lanes_; }
     /** @return every card */
     const std::vector<CardBox>& cards() const { return cards_; }
@@ -116,7 +113,6 @@ private:
     EditorRect viewport_;  ///< the lanes' visible area inside layoutCard_
 
     frame_perf_overlay::Layout layout_;  ///< the layout the boxes below were made from
-    frame_perf_overlay::WidgetLanguage language_ = frame_perf_overlay::WidgetLanguage::En;
     std::vector<EditorRect> lanes_;
     std::vector<CardBox> cards_;
     std::vector<std::pair<frame_perf_overlay::WidgetType, EditorRect>> chips_;

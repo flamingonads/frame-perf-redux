@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# リリースの tar.gz を作る。Steam Frame の上で実行する（本体の cairo・libnl・SteamVR の OpenVR にリンクするため）。
-#   scripts/package.sh   → dist/frame-perf-overlay-<バージョン>.tar.gz、dist/SHA256SUMS
-# 中身: 実行ファイル、install.sh、contrib（unit・.desktop・アイコン・設定の例）、LICENSE、
-#       vendor/frame-updater/frame-update.sh（ダッシュボードからの更新に使う）など。
+# Makes the release tar.gz. Run it on the Steam Frame (it links against the headset's cairo, libnl and SteamVR's OpenVR).
+#   scripts/package.sh   makes dist/<name>-<version>.tar.gz and dist/SHA256SUMS
+# Contents: the program, install.sh, contrib (unit, .desktop, icons, example settings), LICENSE,
+#       vendor/frame-updater/frame-update.sh (for updating from the dashboard) and so on.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,10 +16,10 @@ if [[ "$(uname -m)" != "aarch64" ]]; then
     exit 1
 fi
 
-# vendor/frame-updater/ が手で書き換えられていないか確かめる（frame-updater が隣にあれば元とのずれも見る）
+# Checks that nobody edited vendor/frame-updater/ by hand (and compares it with the original if frame-updater is next to it)
 sh vendor/frame-updater/verify.sh
 
-# 開発用の build/ とは別のフォルダで、Release でビルドし直す（テストは開発用の build/ で ctest する。ここでは作らない）
+# Builds a Release in a folder of its own, apart from the development build/ (run ctest there, no tests are built here)
 cmake -G Ninja -S . -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build "$build_dir" --clean-first
 
@@ -36,18 +36,18 @@ mkdir -p "$root/contrib/icons" "$root/vendor/frame-updater"
 install -m755 "$build_dir/$bin" "$root/$bin"
 strip "$root/$bin"
 install -m755 install.sh "$root/"
-install -m644 LICENSE THIRD_PARTY_LICENSES.md README.md README.ja.md CHANGELOG-redux.md CHANGELOG.md "$root/"
+install -m644 LICENSE THIRD_PARTY_LICENSES.md README.md CHANGELOG-redux.md "$root/"
 install -m644 "contrib/$bin.service" "contrib/$bin.desktop" contrib/config.example.json "$root/contrib/"
 install -m644 contrib/icons/*.png "$root/contrib/icons/"
 install -Dm644 -t "$root/contrib/sounds" contrib/sounds/*.mp3
 install -Dm644 licenses/LGPL-2.1.txt "$root/licenses/LGPL-2.1.txt"
-# install.sh が ~/.local/share/<name>/ に置く更新スクリプト（cpp・python・strings.md・verify.sh は
-# ビルド済みの実行ファイルに焼き込まれているか開発時にしか要らないので、リリースには入れない）
+# The update script install.sh puts in ~/.local/share/<name>/ (cpp, python, strings.md and verify.sh
+# are either built into the program or needed only for development, so the release leaves them out)
 install -m755 vendor/frame-updater/frame-update.sh "$root/vendor/frame-updater/"
 
 mkdir -p dist
 out="dist/$name-$version.tar.gz"
-# 持ち主の名前は入れない（uid 0 にそろえる）
+# No owner names (all uid 0)
 tar -C "$stage" --owner=0 --group=0 --numeric-owner --sort=name -czf "$out" "$name"
 echo
 tar -tzvf "$out"
