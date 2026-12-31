@@ -1,6 +1,42 @@
 # frame-perf-redux changelog
 
-Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay). The original's own history is in [CHANGELOG.md](CHANGELOG.md) (Japanese).
+Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay). The original's own history is in [its changelog](https://github.com/sasaken1102r/frame-perf-overlay/blob/main/CHANGELOG.md).
+
+## 1.2.0 (not released yet)
+
+Update both the panel and the PC helper: the benchmark, the top ten lists and the PC microphone need both.
+
+### New
+
+- **Touch ball:** a small ball floats just ahead of each controller when it comes near the panel. Touch the panel with it to use the tools below, in a game too. No laser and no button press.
+- **Side panel** with tools, opened from the arrows beside the panel. Any tool can also be placed on the main panel (Layout page).
+  - **Benchmark:** 60 seconds of average fps, reprojection, and CPU and GPU times. While streaming it measures the PC.
+  - **Countdown** (with a sound at the end) and **stopwatch**.
+  - **Volume:** level, mute and switching between audio outputs.
+  - **Frame mic** and **Game mic:** level and mute for the whole headset, or for the game alone. While streaming the second one is the PC mic, so you can mute the PC and still talk in an app on the Frame. Five small bars show when a mic picks up your voice.
+- **Pop-outs:** hold the ball over a reading for more detail.
+  - Top ten apps by CPU, memory and estimated power, for the Frame and for the PC.
+  - Three minute graphs of CPU, GPU, latency, bitrate, network, Wi-Fi signal and power.
+- **Pin the panel in the room:** Attach to Room keeps it in one spot in your playspace. Ported from [frame-perf-hud](https://github.com/finaea/frame-perf-hud).
+- **Your own colors** for CPU, GPU, Frame and the touch ball (Options page).
+- **Profiles** also remember where the panel is attached, its position, size and opacity.
+- **Fade on tilt** has its own start and end angle.
+
+### Changed
+
+- New, slimmer panel design. The overview is now separate cards: Time/Game, FPS/Resolution, Frame and PC.
+- Resolution shows the final size, with SteamVR's global multiplier and the game's own on lines of their own.
+- The Layout page has two sides, Always visible and Hidden, and offers this fork's own cards only.
+- The Streaming card shows only while a game runs on the PC.
+- The panel is in English only. The Japanese texts and documents are in the [original project](https://github.com/sasaken1102r/frame-perf-overlay).
+
+### Fixed
+
+- Impossible frame times no longer spoil the graphs and averages.
+- Download and upload no longer count the same traffic twice.
+- PC helper:
+  - PC GPU times read far too low in some games. They are now worked out from the game's share of the graphics card where SteamVR gives none.
+  - Frames dropped leaves out loading screens and standby.
 
 ## 1.1.4 (2026-12-28)
 
