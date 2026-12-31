@@ -1,5 +1,6 @@
 #include "reader.h"
 #include "encode_check.h"
+#include "redux_hook.h"
 #include "log.h"
 #include <windows.h>
 #undef near  // windows.h takes these two names
@@ -543,6 +544,10 @@ bool deriveLayout(const std::string& header, const std::string& row, const Write
         offset = static_cast<uint32_t>(w.args[found]);
         return true;
     };
+    redux::g_recordColumns.clear();
+    for (size_t j = 0; j < columns.size() && j < w.args.size(); ++j)
+        if ((specs[j] == "%u" || specs[j] == "%d") && w.args[j] >= 0 && static_cast<uint32_t>(w.args[j]) + 4 <= w.stride)
+            redux::g_recordColumns[columns[j]] = static_cast<uint32_t>(w.args[j]);
     static const char* const stamps[12] = {"WGP Release",  "App Submit", "Encode Start",        "Encode End",
                                            "Send Start",   "Send End",   "Receive",             "Decode Start",
                                            "Decode End",   "Submit Illumination", "Predicted Display", "Decode Query"};
@@ -1402,6 +1407,7 @@ void Reader::tick(double now, MetricStore& out) {
         return;
     }
     frames_.add(tail, now, *layout);
+    if (redux::g_frameRecords) redux::g_frameRecords(tail.data(), kTailFrames, frameStride, now);
     auto window = frames_.recent(now);
     if (window.empty()) {
         logRing(memory_, srv + anchors_.aftmOffset, *layout, "no recent frame", now);

@@ -11,6 +11,7 @@ struct Settings {
     std::wstring host = L"frame.local";
     std::wstring hostOnce;  ///< --to: used for this run, never saved
     bool autostart = false;
+    bool headsetMic = false;  ///< keep the headset's microphone the default while streaming (only in the file)
 
     /** @return where to send */
     const std::wstring& target() const { return hostOnce.empty() ? host : hostOnce; }
@@ -27,6 +28,7 @@ inline Settings loadSettings(const std::wstring& ini) {
     GetPrivateProfileStringW(L"helper", L"host", s.host.c_str(), buf, 256, ini.c_str());
     s.host = buf;
     s.autostart = GetPrivateProfileIntW(L"helper", L"start_with_steamvr", 0, ini.c_str()) != 0;
+    s.headsetMic = GetPrivateProfileIntW(L"helper", L"headset_mic", 0, ini.c_str()) != 0;
     return s;
 }
 

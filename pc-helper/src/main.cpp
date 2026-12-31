@@ -16,6 +16,12 @@
 #include "openvr.h"
 #include "ui.h"
 #include "headset_address.h"
+#include "frame_feed.h"
+#include "game_gpu.h"
+#include "top_procs.h"
+#include "default_mic.h"
+#include "mic_guard.h"
+#include "mic_levels.h"
 #include "game_clock.h"
 #include "installer.h"
 #include "log.h"
@@ -103,15 +109,27 @@ struct GameSide {
     bool scene = false;  // a game (scene app) is running; without one the game numbers stay empty
     // Render resolution per eye with SteamVR's % and the game's own % applied; steamvrPct -1 = Auto
     double renderW = NAN, renderH = NAN, steamvrPct = NAN, gamePct = NAN;
+    double autoPct = NAN;  // what SteamVR's Auto comes to, % (steamvrPct is -1 then)
 };
 std::mutex gGameMutex;
 GameSide gGame;
 
 // Session totals per scene process (like the headset's Overview)
 uint32_t gSessionPid = 0;
+std::atomic<uint32_t> gScenePid{0};  ///< the running game, for the microphone's level
 uint64_t gLastDropped = 0;
 redux::GameClock gGameClock;
 uint32_t gLastFrameIndex = 0;
+redux::FrameFeed gFrames;  // guarded by gGameMutex
+// A game SteamVR has no GPU time of: its process, and its time per frame from the card's load (NAN = none)
+std::atomic<uint32_t> gGpuLoadPid{0};
+std::atomic<double> gGameGpuMs{NAN};
+redux::GpuStamps gStamps;      // streaming thread only
+redux::MissedFrames gMissed;   // streaming thread only
+
+void takeFrameRecords(const unsigned char* records, size_t count, size_t stride, double) {
+    gStamps.take(records, count, stride, redux::g_recordColumns);
+}
 
 void sampleGame(redux::GetInterface getInterface, double now) {
     applyAutostart(getInterface);
@@ -122,8 +140,10 @@ void sampleGame(redux::GetInterface getInterface, double now) {
     g.connected = compositor != nullptr;
     g.at = now;
     if (compositor == nullptr) {
+        gGpuLoadPid = 0;
         std::lock_guard<std::mutex> lock(gGameMutex);
         gGame = g;
+        gFrames.reset();
         return;
     }
     // Is a game running? SteamVR keeps the last game's totals (and pid) after it quits, so ask for the
@@ -137,10 +157,14 @@ void sampleGame(redux::GetInterface getInterface, double now) {
         g.hz = system->GetFloatTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_DisplayFrequency_Float);
 
     if (!g.scene) {
+        gGpuLoadPid = 0;
+        gStamps.reset();
+        gMissed.reset();
         gSessionPid = 0;
         gLastFrameIndex = 0;
         std::lock_guard<std::mutex> lock(gGameMutex);
         gGame = g;
+        gFrames.reset();
         return;
     }
 
@@ -164,6 +188,9 @@ void sampleGame(redux::GetInterface getInterface, double now) {
             const bool manualOk = se == vr::VRSettingsError_None;
             const float scale = settings->GetFloat(vr::k_pch_SteamVR_Section, "supersampleScale", &se);
             g.steamvrPct = manualOk && manual && se == vr::VRSettingsError_None && scale > 0 ? scale * 100.0 : -1.0;
+            // Auto follows SteamVR's own measurement of the graphics card
+            const float measured = settings->GetFloat("GpuSpeed", "gpuSpeedRenderTargetScale", &se);
+            if (g.steamvrPct < 0 && se == vr::VRSettingsError_None && measured > 0) g.autoPct = measured * 100.0;
             g.gamePct = 100;
             if (appKey[0] != '\0') {
                 const float pct = settings->GetFloat(appKey, "resolutionScale", &se);
@@ -182,6 +209,16 @@ void sampleGame(redux::GetInterface getInterface, double now) {
     const uint32_t count = compositor->GetFrameTimings(timings, 256);
     double cpuMax = 0, gpuMax = 0;
     int fresh = 0;
+    // Judged over the whole history: a frame or two without GPU time (loading) is not a game without one
+    const bool noGpu = redux::gameGpuMissing(timings, count);
+    gGpuLoadPid = noGpu ? scenePid : 0;
+    const double gameGpu = noGpu ? gGameGpuMs.load() : 0;
+    // The benchmark's frames keep the last known time over a moment without one, such as a stall
+    static uint32_t knownPid = 0;
+    static double knownGpu = NAN;
+    if (scenePid != knownPid) knownPid = scenePid, knownGpu = NAN;
+    if (noGpu && std::isfinite(gameGpu)) knownGpu = gameGpu;
+    const double latestDone = gStamps.drain();
     uint32_t newest = gLastFrameIndex;
     for (uint32_t k = 0; k < count; ++k) {
         const auto& t = timings[k];
@@ -195,7 +232,8 @@ void sampleGame(redux::GetInterface getInterface, double now) {
     gLastFrameIndex = newest;
     if (fresh > 0) {
         g.cpuMaxMs = cpuMax;
-        g.gpuMaxMs = gpuMax;
+        g.gpuMaxMs = noGpu ? std::max(gpuMax + gameGpu, std::isfinite(gameGpu) ? latestDone : 0.0) : gpuMax;
+        if (noGpu && !std::isfinite(gameGpu)) g.gpuMaxMs = NAN;  // better none than the compositor's alone
     }
     if (count >= 3) {
         const uint32_t last = count - 2;
@@ -213,7 +251,16 @@ void sampleGame(redux::GetInterface getInterface, double now) {
         if (fresh == 0) g.fps = 0;  // nothing new since the last sample: the game is stalled
     }
 
-    // Reprojected and dropped over the game's session (startup and loading left out)
+    if (scenePid != gSessionPid) gMissed.reset();
+    gScenePid = scenePid;
+    const bool counting = gMissed.started();
+    // Worn, the headset reports 1 or 2 (in use). 0 comes a few seconds before standby
+    const int activity = system != nullptr ? system->GetTrackedDeviceActivityLevel(vr::k_unTrackedDeviceIndex_Hmd) : 1;
+    const bool worn = activity == vr::k_EDeviceActivityLevel_UserInteraction ||
+                      activity == vr::k_EDeviceActivityLevel_UserInteraction_Timeout;
+    gMissed.take(timings, count, g.hz, !worn || compositor->IsCurrentSceneFocusAppLoading());
+
+    // Reprojected and dropped over the game's session (startup and loading left out, standby too for dropped)
     vr::Compositor_CumulativeStats s{};
     compositor->GetCumulativeStats(&s, sizeof(s));
     const auto minus = [](uint64_t total, uint64_t a, uint64_t b) { return total > a + b ? total - a - b : 0; };
@@ -221,7 +268,7 @@ void sampleGame(redux::GetInterface getInterface, double now) {
         const uint64_t presents = minus(s.m_nNumFramePresents, s.m_nNumFramePresentsOnStartup, s.m_nNumFramePresentsLoading);
         const uint64_t reproj =
             minus(s.m_nNumReprojectedFrames, s.m_nNumReprojectedFramesOnStartup, s.m_nNumReprojectedFramesLoading);
-        const uint64_t dropped = minus(s.m_nNumDroppedFrames, s.m_nNumDroppedFramesOnStartup, s.m_nNumDroppedFramesLoading);
+        const uint64_t dropped = gMissed.total();
         if (s.m_nPid != gSessionPid) {
             gSessionPid = s.m_nPid;
             gLastDropped = dropped;
@@ -229,12 +276,16 @@ void sampleGame(redux::GetInterface getInterface, double now) {
         g.reprojPct = presents > 0 ? 100.0 * static_cast<double>(reproj) / static_cast<double>(presents) : 0.0;
         g.dropped = static_cast<int64_t>(dropped);
         g.droppedRecent = dropped > gLastDropped;
+        if (gMissed.started() && !counting)
+            fph::pc::logLine("[game] frames dropped count from here: %llu left out as loading, SteamVR's own count %u",
+                             static_cast<unsigned long long>(gMissed.leftOut()), s.m_nNumDroppedFrames);
         gLastDropped = dropped;
     } else {
         gSessionPid = 0;
     }
     std::lock_guard<std::mutex> lock(gGameMutex);
     gGame = g;
+    gFrames.take(timings, count, noGpu ? knownGpu : 0, noGpu ? latestDone : 0);
 }
 
 // ---------- PC sensors ----------
@@ -265,7 +316,8 @@ struct GpuEngineLoad {
     ~GpuEngineLoad() {
         if (query) PdhCloseQuery(query);
     }
-    double read() {
+    /** @param pid only this process's share (0 = all of them) */
+    double read(uint32_t pid = 0) {
         if (failed) return NAN;
         if (!query) {
             if (PdhOpenQueryW(nullptr, 0, &query) != ERROR_SUCCESS ||
@@ -291,6 +343,7 @@ struct GpuEngineLoad {
             if (items[n].FmtValue.CStatus != PDH_CSTATUS_VALID_DATA && items[n].FmtValue.CStatus != PDH_CSTATUS_NEW_DATA)
                 continue;
             const std::wstring inst = items[n].szName ? items[n].szName : L"";
+            if (pid != 0 && inst.rfind(L"pid_" + std::to_wstring(pid) + L"_", 0) != 0) continue;
             const auto at = inst.find(L"luid_");
             const std::wstring key = at == std::wstring::npos ? inst : inst.substr(at);
             auto it = std::find_if(engines.begin(), engines.end(), [&](const auto& e) { return e.first == key; });
@@ -599,12 +652,34 @@ void samplerLoop() {
     WSAStartup(MAKEWORD(2, 2), &wsa);
     SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     redux::g_vrSample = sampleGame;
+    redux::g_frameRecords = takeFrameRecords;
     fph::MetricStore streamStore;
     fph::pc::streaming::Service streaming;
     CpuLoad cpu;
     Nvml nvml;
     GpuEngineLoad gpuEngines;
+    GpuEngineLoad gameEngines;  // a query of its own: each reading covers the time since its last one
+    uint32_t loadPid = 0;
     const std::string cpuModel = cpuName();
+    redux::TopProcs topProcs;
+    int procRound = 0;
+    const bool keepMic = redux::loadSettings(settingsPath()).headsetMic;
+    redux::MicGuard micGuard;
+    double micLook = 0;
+    // The panel's mic cards: one asks on the address our numbers come from, and gets the levels there
+    u_long noWait = 1;
+    ioctlsocket(sock, FIONBIO, &noWait);
+    std::atomic<uint32_t> levelsTo{0};
+    double micAsked = -1e9;
+    redux::MicLevels micLevels(
+        [&](const std::string& packet) {
+            sockaddr_in to{};
+            to.sin_family = AF_INET;
+            to.sin_port = htons(kPort);
+            to.sin_addr.s_addr = levelsTo;
+            sendto(sock, packet.data(), static_cast<int>(packet.size()), 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
+        },
+        [] { return gScenePid.load(); });
     redux::HeadsetAddress headset(lookUpHost);
     bool wasReading = false;
     double lastSend = 0, streamSeen = -1e9;
@@ -614,6 +689,20 @@ void samplerLoop() {
     while (!gStop) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         const double now = nowSec();
+        for (int k = 0; k < 16; ++k) {
+            char asked[256];
+            sockaddr_in from{};
+            int size = sizeof(from);
+            const int got = recvfrom(sock, asked, sizeof(asked), 0, reinterpret_cast<sockaddr*>(&from), &size);
+            if (got == SOCKET_ERROR && WSAGetLastError() == WSAECONNRESET) continue;  // an earlier packet found nobody
+            if (got <= 0) break;
+            // Only the headset we send to may ask
+            if (levelsTo == 0 || from.sin_addr.s_addr != levelsTo || !redux::asksForMic(std::string(asked, got))) continue;
+            if (now - micAsked > 5) fph::pc::logLine("[mic] a mic card is open on the panel: listening");
+            micAsked = now;
+            micLevels.asked(now);
+        }
+        micLevels.tick(now);
         if (now - lastSend < 0.5) continue;
         if (lastSend > 0 && now - lastSend > 2)
             fph::pc::logLine("[send] the last round took %.1f s", now - lastSend);
@@ -628,9 +717,11 @@ void samplerLoop() {
         streaming.setDemand(steamvr);
         streaming.take(streamStore, now);
         GameSide game;
+        std::string frames;  // taken every round, so a stream starts without old ones
         {
             std::lock_guard<std::mutex> lock(gGameMutex);
             game = gGame;
+            frames = gFrames.drain();
         }
         const bool vrUp = steamvr && game.connected && now - game.at < 3.0;
         using namespace fph::metric;
@@ -646,6 +737,12 @@ void samplerLoop() {
         // fine, so hold on for a while after the last good reading before calling the stream over.
         if (streamOn || (vrUp && linkUp)) streamSeen = now;
         const bool sendOn = vrUp && now - streamSeen < kStreamHoldSec;
+        if (keepMic && (now - micLook >= 2 || !streamOn)) {
+            micLook = now;
+            if (micGuard.due(streamOn, streamOn ? redux::pcOwnMic() : -1, now))
+                fph::pc::logLine("[mic] Windows recorded from another microphone: the headset's %s",
+                                 redux::useStreamMic() ? "is the default again" : "could not be made the default");
+        }
 
         Snapshot s;
         // The PC's sensors: only while the numbers are sent or the window shows them
@@ -672,7 +769,18 @@ void samplerLoop() {
             s.gpu = gpuEngines.read();
             if (!wasReading) s.gpu = NAN;
         }
+        // A game SteamVR has no GPU time of: how long the card worked for it, per frame. The first reading after a
+        // change covers the time before it, so it doesn't count
+        const uint32_t pid = reading ? gGpuLoadPid.load() : 0;
+        const double load = pid != 0 ? gameEngines.read(pid) : NAN;
+        gGameGpuMs = pid != 0 && pid == loadPid ? redux::gpuMsPerFrame(load, game.fps) : NAN;
+        loadPid = pid;
         wasReading = reading;
+        if (!sendOn) {
+            levelsTo = 0;
+            topProcs.reset();
+            procRound = 0;
+        }
         MEMORYSTATUSEX ms{};
         ms.dwLength = sizeof(ms);
         if (reading && GlobalMemoryStatusEx(&ms)) {
@@ -699,6 +807,7 @@ void samplerLoop() {
         dest.sin_family = AF_INET;
         dest.sin_port = htons(kPort);
         dest.sin_addr.s_addr = headset.address();
+        levelsTo = sendOn ? dest.sin_addr.s_addr : 0;
         if (dest.sin_addr.s_addr != 0) {
             char ip[32] = {};
             inet_ntop(AF_INET, &dest.sin_addr, ip, sizeof(ip));
@@ -744,6 +853,7 @@ void samplerLoop() {
             addNum(p, "render_w", game.renderW, 0);
             addNum(p, "render_h", game.renderH, 0);
             addNum(p, "vr_pct", game.steamvrPct, 0);
+            addNum(p, "vr_auto_pct", game.autoPct, 0);
             addNum(p, "game_pct", game.gamePct, 0);
             addNum(p, "game_sec", game.ranSec, 0);
             if (game.dropped >= 0) {
@@ -761,6 +871,14 @@ void samplerLoop() {
             addNum(p, "ping", s.ping);
             addNum(p, "mbps", s.mbps, 0);
             if (!s.game.empty()) addText(p, "game", narrow(s.game));
+            p += ",\"frames\":[" + frames + "]";
+            // The top ten lists every other second, left out if a packet were ever too long for the panel
+            if (procRound++ % 4 == 0) {
+                std::string top = topProcs.read(now);
+                const int ownMic = redux::pcOwnMic();  // the panel's PC mic key means nothing then
+                if (!top.empty() && ownMic >= 0) top += ownMic != 0 ? ",\"own_mic\":1" : ",\"own_mic\":0";
+                if (p.size() + top.size() < 4000) p += top;
+            }
             p += "}";
             sendto(sock, p.data(), static_cast<int>(p.size()), 0, reinterpret_cast<sockaddr*>(&dest), sizeof(dest));
         }
@@ -775,6 +893,7 @@ void samplerLoop() {
             if (std::isfinite(game.gpuMaxMs)) gShared.gpuMs.push(now, game.gpuMaxMs);
         }
     }
+    micLevels.stop();
     streaming.stop();
     closesocket(sock);
     WSACleanup();
