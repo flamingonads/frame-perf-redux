@@ -591,6 +591,14 @@ void configuration(const std::string& file) {
 
     // The battery alerts: On, Low, Off, each switch on its own
     CHECK(!applySettingsAction(SettingsAction::AlertHeadsetOn, c));  // already On
+    // The countdown's beep: its own switch and slider, which is dead while the switch is off
+    const auto countdownLevel = [](int notch) { return static_cast<SettingsAction>(static_cast<int>(SettingsAction::AlertLevel0) + 30 + notch); };
+    CHECK(c.alertCountdown && c.alertCountdownVolume == 80);
+    CHECK(countdownLevel(4) == SettingsAction::AlertLevelLast);
+    CHECK(applySettingsAction(countdownLevel(1), c) && c.alertCountdownVolume == 40 && c.alertUnstableChargerVolume == 100);
+    CHECK(applySettingsAction(SettingsAction::AlertCountdownOff, c) && !c.alertCountdown);
+    CHECK(!applySettingsAction(countdownLevel(4), c) && c.alertCountdownVolume == 40);
+    CHECK(applySettingsAction(SettingsAction::AlertCountdownOn, c) && c.alertCountdown);
     CHECK(applySettingsAction(SettingsAction::AlertHeadsetLow, c));
     CHECK(c.alertHeadsetBattery && c.alertHeadsetBatteryLowOnly && !c.alertControllerBatteryLowOnly);
     CHECK(!applySettingsAction(SettingsAction::AlertHeadsetLow, c));

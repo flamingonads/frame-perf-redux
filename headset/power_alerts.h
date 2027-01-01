@@ -35,7 +35,7 @@ enum class AlertSound {
 };
 
 /** The six switches on the Alerts page. */
-enum class AlertKind { HeadsetBattery, ControllerBattery, Charger, Thermal, WeakCharger, UnstableCharger };
+enum class AlertKind { HeadsetBattery, ControllerBattery, Charger, Thermal, WeakCharger, UnstableCharger, Countdown };
 
 /** @return the sound's file name (in the sounds folder), e.g. "FrameBattery50.mp3" */
 const char* alertFileName(AlertSound sound);

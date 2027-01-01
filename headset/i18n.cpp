@@ -58,6 +58,7 @@ const UiText kEnglish = {
     "Thermal limit", "Heat has been holding the Frame back for 15 s",
     "Charger too weak", "Steady, but the battery still drops (every 5 min)",
     "Charger unstable", "Keeps cutting out (once a minute)",
+    "Countdown", "A beep when the time is up",
     "PC helper warning", "On the panel while streaming (not spoken)",
     "▶ Test",
     // The Options page

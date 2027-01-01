@@ -362,7 +362,7 @@ bool loadConfig(const std::string& path, Config& out, std::vector<std::string>& 
 
     Config config;  // Anything not in the file keeps its default
     warnUnknownKeys(root,
-                    {"visible", "floor_ring", "controller_battery", "popouts", "side_panel", "color_cpu", "color_gpu", "color_frame", "color_ball", "touch_ball_mm", "voice_alerts", "alert_headset_battery", "alert_controller_battery", "alert_headset_battery_low_only", "alert_controller_battery_low_only", "alert_charger", "alert_thermal", "alert_weak_charger", "alert_unstable_charger", "pc_helper_warning", "alert_headset_battery_volume", "alert_controller_battery_volume", "alert_charger_volume", "alert_thermal_volume", "alert_weak_charger_volume", "alert_unstable_charger_volume", "background_graphs", "update_check", "language", "attachment", "detached_pose", "position", "rotation", "left_wrist",
+                    {"visible", "floor_ring", "controller_battery", "popouts", "side_panel", "color_cpu", "color_gpu", "color_frame", "color_ball", "touch_ball_mm", "voice_alerts", "alert_headset_battery", "alert_controller_battery", "alert_headset_battery_low_only", "alert_controller_battery_low_only", "alert_charger", "alert_thermal", "alert_weak_charger", "alert_unstable_charger", "alert_countdown", "pc_helper_warning", "alert_headset_battery_volume", "alert_controller_battery_volume", "alert_charger_volume", "alert_thermal_volume", "alert_weak_charger_volume", "alert_unstable_charger_volume", "alert_countdown_volume", "background_graphs", "update_check", "language", "attachment", "detached_pose", "position", "rotation", "left_wrist",
                      "right_wrist", "wrist_fade", "wrist_fade_start_deg", "wrist_fade_end_deg", "clock_format", "width_m", "alpha",
                      "update_interval_ms", "graph_seconds", "font", "font_bold", "thresholds", "layout",
                      "active_profile"},
@@ -404,6 +404,7 @@ bool loadConfig(const std::string& path, Config& out, std::vector<std::string>& 
     readBool(root, "alert_thermal", config.alertThermal, warnings);
     readBool(root, "alert_weak_charger", config.alertWeakCharger, warnings);
     readBool(root, "alert_unstable_charger", config.alertUnstableCharger, warnings);
+    readBool(root, "alert_countdown", config.alertCountdown, warnings);
     readBool(root, "pc_helper_warning", config.pcHelperWarning, warnings);
     readInt(root, "alert_headset_battery_volume", 20, 100, config.alertHeadsetBatteryVolume, warnings);
     config.alertHeadsetBatteryVolume = (config.alertHeadsetBatteryVolume + 10) / 20 * 20;
@@ -417,6 +418,8 @@ bool loadConfig(const std::string& path, Config& out, std::vector<std::string>& 
     config.alertWeakChargerVolume = (config.alertWeakChargerVolume + 10) / 20 * 20;
     readInt(root, "alert_unstable_charger_volume", 20, 100, config.alertUnstableChargerVolume, warnings);
     config.alertUnstableChargerVolume = (config.alertUnstableChargerVolume + 10) / 20 * 20;
+    readInt(root, "alert_countdown_volume", 20, 100, config.alertCountdownVolume, warnings);
+    config.alertCountdownVolume = (config.alertCountdownVolume + 10) / 20 * 20;
     readBool(root, "background_graphs", config.backgroundGraphs, warnings);
     readBool(root, "update_check", config.updateCheck, warnings);
     readString(root, "active_profile", config.activeProfile, warnings);
@@ -499,6 +502,7 @@ bool saveConfig(const std::string& path, const Config& config, std::string& erro
         "  \"alert_thermal\": %s,\n"
         "  \"alert_weak_charger\": %s,\n"
         "  \"alert_unstable_charger\": %s,\n"
+        "  \"alert_countdown\": %s,\n"
         "  \"pc_helper_warning\": %s,\n"
         "  \"alert_headset_battery_volume\": %d,\n"
         "  \"alert_controller_battery_volume\": %d,\n"
@@ -506,12 +510,13 @@ bool saveConfig(const std::string& path, const Config& config, std::string& erro
         "  \"alert_thermal_volume\": %d,\n"
         "  \"alert_weak_charger_volume\": %d,\n"
         "  \"alert_unstable_charger_volume\": %d,\n"
+        "  \"alert_countdown_volume\": %d,\n"
         "  \"background_graphs\": %s,\n"
         "  \"update_check\": %s,\n"
         "  \"attachment\": \"%s\",\n"
         "  \"position\": { \"x\": %.4g, \"y\": %.4g, \"z\": %.4g },\n"
         "  \"rotation\": { \"yaw\": %.4g, \"pitch\": %.4g, \"roll\": %.4g },\n",
-        boolean(config.visible), boolean(config.floorRing), boolean(config.alertHeadsetBattery), boolean(config.alertControllerBattery), boolean(config.alertHeadsetBatteryLowOnly), boolean(config.alertControllerBatteryLowOnly), boolean(config.alertCharger), boolean(config.alertThermal), boolean(config.alertWeakCharger), boolean(config.alertUnstableCharger), boolean(config.pcHelperWarning), config.alertHeadsetBatteryVolume, config.alertControllerBatteryVolume, config.alertChargerVolume, config.alertThermalVolume, config.alertWeakChargerVolume, config.alertUnstableChargerVolume, boolean(config.backgroundGraphs), boolean(config.updateCheck), attachmentName(config.attachment),
+        boolean(config.visible), boolean(config.floorRing), boolean(config.alertHeadsetBattery), boolean(config.alertControllerBattery), boolean(config.alertHeadsetBatteryLowOnly), boolean(config.alertControllerBatteryLowOnly), boolean(config.alertCharger), boolean(config.alertThermal), boolean(config.alertWeakCharger), boolean(config.alertUnstableCharger), boolean(config.alertCountdown), boolean(config.pcHelperWarning), config.alertHeadsetBatteryVolume, config.alertControllerBatteryVolume, config.alertChargerVolume, config.alertThermalVolume, config.alertWeakChargerVolume, config.alertUnstableChargerVolume, config.alertCountdownVolume, boolean(config.backgroundGraphs), boolean(config.updateCheck), attachmentName(config.attachment),
         config.posX, config.posY, config.posZ, config.yawDeg, config.pitchDeg, config.rollDeg);
     if (config.detachedPose.valid) {  // left out until the panel has been placed in the room
         std::fprintf(file, "  \"detached_pose\": [");

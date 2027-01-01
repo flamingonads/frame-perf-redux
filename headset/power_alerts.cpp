@@ -53,10 +53,10 @@ AlertKind alertKind(AlertSound sound) {
         case AlertSound::ControllerBatteryLow: return AlertKind::ControllerBattery;
         case AlertSound::ChargerConnected:
         case AlertSound::ChargerDisconnected: return AlertKind::Charger;
-        case AlertSound::TimerDone:  // no switch of its own, the timer is started by hand
         case AlertSound::ThermalLimit: return AlertKind::Thermal;
         case AlertSound::WeakCharger: return AlertKind::WeakCharger;
         case AlertSound::ChargerUnstable: return AlertKind::UnstableCharger;
+        case AlertSound::TimerDone: return AlertKind::Countdown;
     }
     return AlertKind::HeadsetBattery;
 }

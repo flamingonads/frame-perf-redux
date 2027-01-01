@@ -85,14 +85,16 @@ struct Config {
     bool alertThermal = true;            ///< the thermal limit held for 15 s
     bool alertWeakCharger = true;        ///< charger too weak: the battery still drops on a steady charger
     bool alertUnstableCharger = true;    ///< charger unstable: it keeps cutting out
+    bool alertCountdown = true;          ///< the beep when the countdown reaches zero
     bool pcHelperWarning = true;    ///< panel notice: streaming with no PC helper (redux)
-    // How loud each voice alert is while it's on: 100, 75 or 50 %
+    // How loud each voice alert is while it's on: 20 to 100 % in steps of 20
     int alertHeadsetBatteryVolume = 100;
     int alertControllerBatteryVolume = 100;
     int alertChargerVolume = 100;
     int alertThermalVolume = 100;
     int alertWeakChargerVolume = 100;
     int alertUnstableChargerVolume = 100;
+    int alertCountdownVolume = 80;
     bool backgroundGraphs = true;   ///< keep the frame-time graphs filling while the panel is hidden (redux)
     bool updateCheck = true;        ///< false stops the automatic update check (the check button always works)
     Attachment attachment = Attachment::Head;  ///< what the panel is attached to (head, left hand, right hand)

@@ -297,6 +297,7 @@ bool sameDisplaySettings(const Config& a, const Config& b) {
            a.alertControllerBatteryLowOnly == b.alertControllerBatteryLowOnly && a.alertCharger == b.alertCharger &&
            a.alertThermal == b.alertThermal && a.alertWeakCharger == b.alertWeakCharger &&
            a.alertUnstableCharger == b.alertUnstableCharger &&
+           a.alertCountdown == b.alertCountdown && a.alertCountdownVolume == b.alertCountdownVolume &&
            a.pcHelperWarning == b.pcHelperWarning &&
            a.alertHeadsetBatteryVolume == b.alertHeadsetBatteryVolume &&
            a.alertControllerBatteryVolume == b.alertControllerBatteryVolume &&
@@ -345,8 +346,8 @@ bool applySettingsAction(SettingsAction action, Config& config, double angleStep
     if (action >= SettingsAction::AlertLevel0 && action <= SettingsAction::AlertLevelLast) {
         // The greyed slider of a switched-off alert does nothing
         const int index = static_cast<int>(action) - static_cast<int>(SettingsAction::AlertLevel0);
-        const bool on[] = {config.alertHeadsetBattery, config.alertControllerBattery, config.alertCharger, config.alertThermal, config.alertWeakCharger, config.alertUnstableCharger};
-        int* const volume[] = {&config.alertHeadsetBatteryVolume, &config.alertControllerBatteryVolume, &config.alertChargerVolume, &config.alertThermalVolume, &config.alertWeakChargerVolume, &config.alertUnstableChargerVolume};
+        const bool on[] = {config.alertHeadsetBattery, config.alertControllerBattery, config.alertCharger, config.alertThermal, config.alertWeakCharger, config.alertUnstableCharger, config.alertCountdown};
+        int* const volume[] = {&config.alertHeadsetBatteryVolume, &config.alertControllerBatteryVolume, &config.alertChargerVolume, &config.alertThermalVolume, &config.alertWeakChargerVolume, &config.alertUnstableChargerVolume, &config.alertCountdownVolume};
         if (on[index / 5]) *volume[index / 5] = (index % 5 + 1) * 20;
         return !sameDisplaySettings(before, config);
     }
@@ -551,6 +552,8 @@ bool applySettingsAction(SettingsAction action, Config& config, double angleStep
         case SettingsAction::AlertWeakOff: config.alertWeakCharger = false; break;
         case SettingsAction::AlertUnstableOn: config.alertUnstableCharger = true; break;
         case SettingsAction::AlertUnstableOff: config.alertUnstableCharger = false; break;
+        case SettingsAction::AlertCountdownOn: config.alertCountdown = true; break;
+        case SettingsAction::AlertCountdownOff: config.alertCountdown = false; break;
         case SettingsAction::AlertPcHelperOn: config.pcHelperWarning = true; break;
         case SettingsAction::AlertPcHelperOff: config.pcHelperWarning = false; break;
         case SettingsAction::PageAlerts:  // the page is the panel's own state; tests are played by the caller
@@ -559,7 +562,8 @@ bool applySettingsAction(SettingsAction action, Config& config, double angleStep
         case SettingsAction::AlertTestCharger:
         case SettingsAction::AlertTestThermal:
         case SettingsAction::AlertTestWeak:
-        case SettingsAction::AlertTestUnstable: break;
+        case SettingsAction::AlertTestUnstable:
+        case SettingsAction::AlertTestCountdown: break;
         case SettingsAction::AutostartOn:   // autostart is systemd's, not in the settings file, so the caller handles it
         case SettingsAction::AutostartOff:
         case SettingsAction::Quit:  // the caller handles quitting
@@ -744,6 +748,8 @@ std::string SettingsPanel::labelOf(SettingsAction action, const UiText& text) co
         case SettingsAction::AlertWeakOff: return text.off;
         case SettingsAction::AlertUnstableOn: return text.on;
         case SettingsAction::AlertUnstableOff: return text.off;
+        case SettingsAction::AlertCountdownOn: return text.on;
+        case SettingsAction::AlertCountdownOff: return text.off;
         case SettingsAction::AlertPcHelperOn: return text.on;
         case SettingsAction::AlertPcHelperOff: return text.off;
         case SettingsAction::AlertTestHeadset:
@@ -751,7 +757,8 @@ std::string SettingsPanel::labelOf(SettingsAction action, const UiText& text) co
         case SettingsAction::AlertTestCharger:
         case SettingsAction::AlertTestThermal:
         case SettingsAction::AlertTestWeak:
-        case SettingsAction::AlertTestUnstable: return text.alertTest;
+        case SettingsAction::AlertTestUnstable:
+        case SettingsAction::AlertTestCountdown: return text.alertTest;
         case SettingsAction::PageAlerts: return text.pageAlerts;
         case SettingsAction::PageOptions: return text.pageOptions;
         case SettingsAction::BatteryNimh: return "NiMH";
@@ -1473,7 +1480,7 @@ double SettingsPanel::drawPageSwitch(const Pen& pen, const UiText& text, double 
 }
 
 void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Config& config) {
-    // One card the width of the page: title, then seven rows (name, what it says, On / Off, Test).
+    // One card the width of the page: title, then eight rows (name, what it says, On / Off, Test).
     // The two battery rows have a third position between them, Low: only the later warnings.
     const double x = kPad, w = kWidth - 2 * kPad;
     drawCard(pen, x, kCardY, w, kCardH, 20, kCard, kCard, 0);
@@ -1512,6 +1519,9 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
         {text.alertThermal, text.alertThermalDesc, SettingsAction::AlertThermalOn, SettingsAction::AlertThermalOff,
          SettingsAction::AlertTestThermal, config.alertThermal,
          3, config.alertThermalVolume},
+        {text.alertCountdown, text.alertCountdownDesc, SettingsAction::AlertCountdownOn, SettingsAction::AlertCountdownOff,
+         SettingsAction::AlertTestCountdown, config.alertCountdown,
+         6, config.alertCountdownVolume},
         // Not spoken, so no Test: its test action is the sentinel `on`
         {text.alertPcHelper, text.alertPcHelperDesc, SettingsAction::AlertPcHelperOn,
          SettingsAction::AlertPcHelperOff, SettingsAction::AlertPcHelperOn, config.pcHelperWarning,
@@ -1523,9 +1533,9 @@ void SettingsPanel::drawAlertsPage(const Pen& pen, const UiText& text, const Con
     const double switchW = 196, switchX = segX + segW - switchW;
     const double notch = 52, trackX = switchX - 76 - 4 * notch;
     const double nameX = x + kCardPad, nameW = 330, descX = nameX + nameW;
-    // Seven rows in the height the other pages give five: 52 px buttons
-    constexpr int kAlertRows = 7;
-    constexpr double kAlertH = 52;
+    // Eight rows in the height the other pages give five: 46 px buttons
+    constexpr int kAlertRows = 8;
+    constexpr double kAlertH = 46;
     constexpr double kAlertGap = (kRows * kButtonH + (kRows - 1) * kGap - kAlertRows * kAlertH) / (kAlertRows - 1);
     for (int i = 0; i < kAlertRows; ++i) {
         const Row& r = rows[i];

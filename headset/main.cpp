@@ -1049,6 +1049,7 @@ bool alertEnabled(const Config& config, frame_perf_overlay::AlertKind kind) {
         case AlertKind::Thermal: return config.alertThermal;
         case AlertKind::WeakCharger: return config.alertWeakCharger;
         case AlertKind::UnstableCharger: return config.alertUnstableCharger;
+        case AlertKind::Countdown: return config.alertCountdown;
     }
     return false;
 }
@@ -1072,6 +1073,7 @@ int alertVolume(const Config& config, frame_perf_overlay::AlertKind kind) {
         case AlertKind::Thermal: return config.alertThermalVolume;
         case AlertKind::WeakCharger: return config.alertWeakChargerVolume;
         case AlertKind::UnstableCharger: return config.alertUnstableChargerVolume;
+        case AlertKind::Countdown: return config.alertCountdownVolume;
     }
     return 100;
 }
@@ -1592,11 +1594,12 @@ int runOverlay(const Options& options) {
                     } else if (action == SettingsAction::AutostartOn || action == SettingsAction::AutostartOff) {
                         // Only starts systemctl --user enable / disable in a child (doesn't wait for it)
                         autostart.request(action == SettingsAction::AutostartOn);
-                    } else if (action >= SettingsAction::AlertTestHeadset && action <= SettingsAction::AlertTestUnstable) {
+                    } else if (action >= SettingsAction::AlertTestHeadset && action <= SettingsAction::AlertTestCountdown) {
                         using frame_perf_overlay::AlertSound;
                         static const AlertSound kTest[] = {AlertSound::FrameBattery20, AlertSound::ControllerBattery20,
                                                            AlertSound::ChargerDisconnected, AlertSound::ThermalLimit,
-                                                           AlertSound::WeakCharger, AlertSound::ChargerUnstable};
+                                                           AlertSound::WeakCharger, AlertSound::ChargerUnstable,
+                                                           AlertSound::TimerDone};
                         AlertSound test = kTest[static_cast<int>(action) - static_cast<int>(SettingsAction::AlertTestHeadset)];
                         if (action == SettingsAction::AlertTestControllers) {
                             test = frame_perf_overlay::controllerTestSound(
@@ -1904,7 +1907,9 @@ int runOverlay(const Options& options) {
                              store.f32Or(metric::kNetHomeBase + metric::kNetAdapterSignalDbm, NAN));
         }
         const double nextTouch = vr.updateTouch(config, nowSeconds());
-        if (vr.takeTimerEnded()) alertPlayer.play(frame_perf_overlay::AlertSound::TimerDone, 80);
+        if (vr.takeTimerEnded() && config.alertCountdown) {
+            alertPlayer.play(frame_perf_overlay::AlertSound::TimerDone, config.alertCountdownVolume);
+        }
 
         // ---- Sleep until the earliest deadline ----
         now = nowSeconds();
