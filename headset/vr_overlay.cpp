@@ -391,6 +391,7 @@ void VrOverlay::updatePops(const Config& config, bool show, double panelH, const
         overlay->HideOverlay(view.handle);
         view.shown = false;
     }
+    constexpr double kPopListSec = 2;  // as the PC's lists. Every second the figures jumped about
     // Processes are only read while the lists show. CPU use is a difference of two readings, so the second comes soon
     const bool lists = wanted({TouchCard::PopList, TouchCard::PopMemory});
     if (lists && !popListShown_) {
@@ -410,7 +411,7 @@ void VrOverlay::updatePops(const Config& config, bool show, double panelH, const
             for (const ProcessRow& r : found.byRam) cpu.push_back({r.name, 0});
         }
         touchCard_.setProcesses(std::move(cpu), std::move(ram), found.cpuValid);
-        popNextScan_ = now + (found.cpuValid ? 1.0 : 0.3);
+        popNextScan_ = now + (found.cpuValid ? kPopListSec : 0.3);
     }
     if (wanted({TouchCard::PopPower, TouchCard::PopNet, TouchCard::PopSignal})) {
         BelowData data;
