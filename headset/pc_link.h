@@ -1,5 +1,6 @@
 // Redux PC link: the numbers the redux PC helper sends over UDP while SteamVR on the PC streams to the Frame.
-// One JSON datagram about twice a second. Values go N/A a few seconds after the last one, which hides the PC parts.
+// One JSON datagram about twice a second. Values go N/A a few seconds after the last one. While the stream goes on
+// without them the PC parts stay and show the gap; once it has ended they go.
 #pragma once
 
 #include "metric_store.h"
@@ -30,13 +31,21 @@ bool readPcFrames(const std::string& packet, double at, std::vector<PcFrame>& fr
  */
 bool applyPcPacket(const std::string& packet, frame_perf_overlay::MetricStore& store, double now);
 
-/** Sets every PC and Streaming metric N/A. */
+/** Sets every PC and Streaming metric N/A: nothing streams. */
 void setPcNa(frame_perf_overlay::MetricStore& store, frame_perf_overlay::Reason reason, double now);
+
+/**
+ * The numbers stopped but the stream goes on: what changes all the time goes N/A, and the game, its resolution and its
+ * time stay (metric kPcHeld).
+ * @param game a game ran on the PC
+ */
+void holdPc(frame_perf_overlay::MetricStore& store, bool game, double now);
 
 /** The PC's busiest programs: CPU as % of one core, RAM in MiB. */
 struct PcTop {
     std::vector<std::pair<std::string, double>> cpu, ram;
     bool ownMic = false;  ///< Windows records from a microphone of the PC's own
+    bool old = false;     ///< the numbers stopped since, while the stream goes on
     unsigned version = 0;  ///< changes with every new list
 };
 
@@ -54,7 +63,7 @@ void readPcTop(const std::string& packet, PcTop& top);
 
 class PcLink {
 public:
-    explicit PcLink(int port = kPcLinkPort) : port_(port) {}
+    explicit PcLink(int port = kPcLinkPort, const std::string& procRoot = "/proc") : port_(port), stream_(procRoot) {}
     ~PcLink();
     PcLink(const PcLink&) = delete;
     PcLink& operator=(const PcLink&) = delete;
@@ -62,10 +71,14 @@ public:
     /**
      * Drains the socket (the newest packet wins). Values expire kExpireSec after the last good packet arrived. What
      * queued up while nobody read it (standby) counts by when it arrived, not by when it is read.
+     * Expired values are held (holdPc) while the stream goes on, for kMissingSec at most. They go at once when it ends,
+     * which the helper itself only notices half a minute later.
      */
     void poll(frame_perf_overlay::MetricStore& store, double now);
 
     static constexpr double kExpireSec = 3.0;
+    /** A stream counts as ended once its program is gone this long: one that reconnects starts it anew. */
+    static constexpr double kStreamGoneSec = 2.0;
 
     /** The frames of every packet read since the last call, the ones the newest packet replaced included. */
     std::vector<PcFrame> takeFrames() {
@@ -104,8 +117,19 @@ private:
     unsigned helperAddress_ = 0;  ///< where its numbers come from, network order
     unsigned short helperPort_ = 0;
     bool warnMissing_ = true;
+    bool gameRan_ = false;      ///< in the newest packet
+    bool held_ = false;         ///< the numbers stopped, the stream goes on
     StreamFinder stream_;
+    double streamSince_ = 0.0;  ///< StreamFinder's answer
+    bool streamSeen_ = false;   ///< found since the helper connected. Never found: only the numbers tell
+    double streamGone_ = -1.0;  ///< since when it has been gone, -1 while it is there
+    bool streamOver_ = false;
+    double lastPoll_ = -1e9;
+    double listeningSince_ = -1e9;  ///< the last time reading went on after a pause (standby)
 
+    /** @param resumed the first poll after a pause @return true once the stream has ended and the helper still sends */
+    bool watchStream(double now, bool resumed);
+    void quiet(frame_perf_overlay::MetricStore& store, double now, bool expired);
     void updateMissing(frame_perf_overlay::MetricStore& store, double now);
 
     bool open(double now);

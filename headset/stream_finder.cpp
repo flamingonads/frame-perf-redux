@@ -26,7 +26,7 @@ std::string StreamFinder::search() {
     return found;
 }
 
-double StreamFinder::update(bool needed, double now) {
+double StreamFinder::update(bool needed, double now, double searchSec) {
     if (!needed) {
         pid_.clear();
         return since_ = 0.0;
@@ -35,7 +35,7 @@ double StreamFinder::update(bool needed, double now) {
         lastCheck_ = now;
         if (!isVrlink(pid_)) pid_.clear();
     }
-    if (pid_.empty() && now - lastSearch_ >= kSearchSec) {
+    if (pid_.empty() && now - lastSearch_ >= searchSec) {
         lastSearch_ = lastCheck_ = now;
         pid_ = search();
     }

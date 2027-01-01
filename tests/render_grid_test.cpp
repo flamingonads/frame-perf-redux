@@ -802,6 +802,42 @@ void testStreamingCardHoldsThroughGap() {
     CHECK(height(kNow + 82) == 0);
 }
 
+// The PC's numbers stop while the stream goes on: its cards stay as they were, and go when it ends
+void testPcCardsAreHeld() {
+    MetricStore store;
+    WidgetContext ctx;
+    ctx.store = &store;
+    ctx.now = kNow;
+    const auto heights = [&] {
+        std::vector<int> h;
+        for (const W type : {W::PcPerf, W::Memory, W::Streaming}) h.push_back(widgetHeight(inst(type, false), &ctx));
+        return h;
+    };
+    const auto stop = [&](int held) {
+        for (const uint16_t id : {metric::kPcFps, metric::kPcCpuPct, metric::kStreamTotalMs}) store.setNa(id, Reason::NotConnected, kNow);
+        store.setEnum(metric::kPcHeld, held, kNow);
+    };
+    const std::vector<int> standalone = heights();
+    store.setF32(metric::kPcFps, 90, kNow);
+    store.setF32(metric::kPcCpuPct, 30, kNow);
+    store.setF32(metric::kStreamTotalMs, 60, kNow);
+    const std::vector<int> streaming = heights();
+    CHECK(streaming != standalone && streaming[2] > 0);
+    stop(2);
+    CHECK(heights() == streaming);
+    ctx.now = kNow + 70;  // also past the minute the Streaming card waits for a latency alone
+    CHECK(heights() == streaming);
+    stop(0);
+    CHECK(heights() == standalone);
+    // Nothing ran on the PC: the Streaming card was away and stays away
+    store.setF32(metric::kPcCpuPct, 30, kNow);
+    const std::vector<int> idle = heights();
+    stop(1);
+    CHECK(heights() == idle && idle[2] == 0);
+    stop(0);
+    CHECK(heights() == standalone);
+}
+
 // ---- Network: the interface being down is "Not connected", not an N/A ----
 
 void testNetworkInterfaceDown() {
@@ -1296,6 +1332,7 @@ int main() {
     testBackgroundHistorySkipsOtherGraphs();
     testGraphGapAfterBreak();
     testStreamingCardHoldsThroughGap();
+    testPcCardsAreHeld();
     testMemoryAmountInvertsOverTheBar();
     testClockTileKeepsToItself();
     testClockOffHidesTheTime();

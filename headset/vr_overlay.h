@@ -297,7 +297,7 @@ public:
      */
     double updateTouch(const Config& config, bool worn, double now);
     /** @return true once after the countdown timer reached zero */
-    void setPcStreaming(bool streaming) { pcStreaming_ = streaming; }
+    void setPcStreaming(bool streaming, bool noHelper) { pcStreaming_ = streaming, pcNoHelper_ = noHelper; }
     /** The layout has the Game mic card, shown or not: a game is watched for, so the card can come back */
     void setGameMicPlaced(bool placed) { gameMicPlaced_ = placed; }
     bool gameMicIdle() const { return touchCard_.gameMicIdle(); }
@@ -320,7 +320,7 @@ public:
         std::vector<PopRow> cpu, ram;
         for (const auto& r : top.cpu) cpu.push_back({r.first, r.second});
         for (const auto& r : top.ram) ram.push_back({r.first, r.second});
-        touchCard_.setPcProcesses(std::move(cpu), std::move(ram));
+        touchCard_.setPcProcesses(std::move(cpu), std::move(ram), top.old);
     }
     /** Where the layout puts things (TouchCard::setArrangement) */
     void setArrangement(const frame_perf_overlay::GridGeometry& panel, const frame_perf_overlay::GridGeometry& tray,
@@ -357,7 +357,7 @@ private:
     TouchCard touchCard_;
     bool popListShown_ = false;
     bool timerEnded_ = false;
-    bool pcStreaming_ = false;
+    bool pcStreaming_ = false, pcNoHelper_ = false;
     unsigned pcTopVersion_ = 0;
     MicControl mic_;
     MicLevels micLevels_;

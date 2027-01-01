@@ -28,6 +28,7 @@ Update both the panel and the PC helper: the benchmark, the top ten lists and th
 - Resolution shows the final size, with SteamVR's global multiplier and the game's own on lines of their own.
 - The Layout page has two sides, Always visible and Side panel, and offers this fork's own cards only.
 - The Streaming card shows only while a game runs on the PC.
+- When the PC's numbers drop out for a moment while streaming, its cards and pop-outs stay and the graphs show a gap. They now close a few seconds after the stream ends, not half a minute later.
 - The panel is in English only. The Japanese texts and documents are in the [original project](https://github.com/sasaken1102r/frame-perf-overlay).
 
 ### Fixed

@@ -113,8 +113,11 @@ public:
     /** Time passing: the timer reaching zero and the benchmark reaching its end. @return true when the timer ends */
     bool tick(double now);
     void close() { open_ = Closed; }  ///< back to the smallest state
-    /** Where the benchmark's figures come from, and the frame time the display allows */
-    void setSource(bool pcStreaming, double hz);
+    /**
+     * Where the benchmark's figures come from, and the frame time the display allows
+     * @param noHelper the PC streams, but its helper is not there to send numbers
+     */
+    void setSource(bool pcStreaming, double hz, bool noHelper = false);
     /** The PC helper sends its frames, so the benchmark can run while streaming */
     void setPcFrames(bool available) { pcFrames_ = available; }
     /** The run under way, or the one shown, is the PC's */
@@ -141,7 +144,8 @@ public:
     void setGraphs(const History* cpu, const History* gpu, const History* pcCpu, const History* pcGpu, double now,
                    const Thresholds& thresholds = Thresholds());
     void setProcesses(std::vector<PopRow> cpu, std::vector<PopRow> ram, bool cpuValid);
-    void setPcProcesses(std::vector<PopRow> cpu, std::vector<PopRow> ram);
+    /** @param old the PC's numbers stopped since: shown in gray */
+    void setPcProcesses(std::vector<PopRow> cpu, std::vector<PopRow> ram, bool old = false);
     void setStreamGraphs(const History* latency, const History* mbps) { latency_ = latency, mbps_ = mbps; }
     /** A slider's track: 0 the whole headset's mic, 1 the game's, 2 the volume */
     Rect slider(int which, Side side) const;
@@ -227,6 +231,7 @@ private:
     void drawStream(const Pen& pen);
     void drawLists(const Pen& pen, Pop mode);
     std::vector<PopRow> pcCpuRows_, pcRamRows_;
+    bool pcRowsOld_ = false;
     const History *latency_ = nullptr, *mbps_ = nullptr;
     Rect streaming_ {0, 0, 0, 0};
 
@@ -235,7 +240,7 @@ private:
     Benchmark bench_;
     bool pcFrames_ = false, benchPc_ = false;
     FontSet fonts_;
-    bool pc_ = false;
+    bool pc_ = false, pcNumbers_ = false;
     double budgetMs_ = 1000.0 / 90;
     bool swRunning_ = false, tmRunning_ = false;
     double swTotal_ = 0, swStartedAt_ = 0;

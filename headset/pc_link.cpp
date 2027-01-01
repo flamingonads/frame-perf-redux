@@ -64,6 +64,20 @@ void setPcNa(MetricStore& store, Reason reason, double now) {
     for (const NumKey& k : kTexts) store.setNa(k.id, reason, now);
     store.setNa(metric::kPcDropped, reason, now);
     store.setNa(metric::kPcDropRecent, reason, now);
+    store.setEnum(metric::kPcHeld, 0, now);
+}
+
+void holdPc(MetricStore& store, bool game, double now) {
+    static constexpr uint16_t kSteady[] = {metric::kPcDisplayHz,     metric::kPcRenderW,       metric::kPcRenderH,
+                                           metric::kPcRenderVrPct,   metric::kPcRenderAutoPct, metric::kPcRenderGamePct,
+                                           metric::kPcGameSeconds};
+    for (const NumKey& k : kNumbers) {
+        if (std::find(std::begin(kSteady), std::end(kSteady), k.id) == std::end(kSteady))
+            store.setNa(k.id, Reason::NotConnected, now);
+    }
+    store.setNa(metric::kPcDropped, Reason::NotConnected, now);
+    store.setNa(metric::kPcDropRecent, Reason::NotConnected, now);
+    store.setEnum(metric::kPcHeld, game ? 2 : 1, now);
 }
 
 bool readPcFrames(const std::string& packet, double at, std::vector<PcFrame>& frames) {
@@ -108,6 +122,7 @@ void readPcTop(const std::string& packet, PcTop& top) {
     take("top_ram", top.ram);
     const JsonValue* own = root.get("own_mic");
     top.ownMic = own != nullptr && own->isNumber() && own->number != 0;
+    top.old = false;
     ++top.version;
 }
 
@@ -156,6 +171,7 @@ bool applyPcPacket(const std::string& packet, MetricStore& store, double now) {
     else store.setNa(metric::kPcDropped, Reason::NotConnected, now);
     const JsonValue* recent = root.get("dropped_recent");
     store.setEnum(metric::kPcDropRecent, recent != nullptr && recent->isNumber() && recent->number != 0 ? 1 : 0, now);
+    store.setEnum(metric::kPcHeld, 0, now);
     return true;
 }
 
@@ -186,10 +202,46 @@ bool PcLink::open(double now) {
     return true;
 }
 
+bool PcLink::watchStream(double now, bool resumed) {
+    // Looked for while the notice could come, and while the PC's numbers are on show
+    const bool connected = active_ || held_ || streamOver_;
+    streamSince_ = stream_.update(warnMissing_ || connected, now, streamSeen_ ? 1.0 : StreamFinder::kSearchSec);
+    if (!connected || streamSince_ > 0.0) {
+        streamSeen_ = connected;
+        streamGone_ = -1.0;
+        streamOver_ = false;
+    } else if (streamSeen_) {
+        if (streamGone_ < 0.0) streamGone_ = now;
+        // After a pause it may have ended long ago: nothing to wait for
+        if (!streamOver_ && (resumed || now - streamGone_ >= kStreamGoneSec)) {
+            std::fprintf(stderr, "[pc] The stream ended\n");
+            streamOver_ = true;
+        }
+    }
+    return streamOver_;
+}
+
+void PcLink::quiet(MetricStore& store, double now, bool expired) {
+    if (active_ && !streamOver_)
+        std::fprintf(stderr, "[pc] PC helper went quiet%s\n", streamSeen_ ? ", the stream goes on" : "");
+    const bool shown = active_ || held_;
+    active_ = false;
+    // Past kMissingSec the helper itself is gone, and the notice takes over
+    held_ = shown && streamSeen_ && !streamOver_ && now - std::max(heard_, listeningSince_) <= kMissingSec;
+    const bool lists = !top_.cpu.empty() || !top_.ram.empty();
+    if (held_) {
+        if (lists && !top_.old) top_.old = true, ++top_.version;
+        holdPc(store, gameRan_, now);
+        return;
+    }
+    if (lists) top_ = {{}, {}, false, false, top_.version + 1};
+    setPcNa(store, Reason::NotConnected, now);
+    if (expired) streamOver_ = false;  // the helper noticed too: what it sends next is a new stream
+}
+
 void PcLink::updateMissing(MetricStore& store, double now) {
-    // Only looked for while the notice could come: not with the helper connected or the warning switched off
-    const double streamSince = stream_.update(warnMissing_ && !active_, now);
-    const bool missing = streamSince > 0.0 && now - std::max(heard_, streamSince) > kMissingSec;
+    const bool missing = warnMissing_ && !active_ && streamSince_ > 0.0 &&
+                         now - std::max({heard_, streamSince_, listeningSince_}) > kMissingSec;
     store.setEnum(metric::kPcHelperMissing, missing ? 1 : 0, now);
 }
 
@@ -241,6 +293,10 @@ void PcLink::askForMic() {
 }
 
 void PcLink::poll(MetricStore& store, double now) {
+    const bool resumed = now - lastPoll_ > 10.0;
+    lastPoll_ = now;
+    if (resumed && (active_ || held_)) listeningSince_ = now;
+    const bool over = watchStream(now, resumed);
     if (open(now)) {
         // All of it: a few minutes of standby queue up hundreds. Once the queue is full the system drops the new
         // ones, so even the last one can be old
@@ -254,12 +310,16 @@ void PcLink::poll(MetricStore& store, double now) {
             }
             sender = from;
             // Every packet's frames count, not just the newest's. Kept to about a run's worth if nobody takes them
-            if (age <= kExpireSec && frames_.size() < 20000) sendsFrames_ = readPcFrames(packet, now - age, frames_);
-            if (age <= kExpireSec) readPcTop(packet, top_);
+            if (age <= kExpireSec && !over && frames_.size() < 20000) sendsFrames_ = readPcFrames(packet, now - age, frames_);
+            if (age <= kExpireSec && !over) readPcTop(packet, top_);
             newest.swap(packet);
         }
-        if (!newest.empty() && age <= kExpireSec && applyPcPacket(newest, store, now)) {
+        if (over && !newest.empty() && age <= kExpireSec) heardBoot_ = bootSeconds() - age;  // but nothing to show
+        if (!over && !newest.empty() && age <= kExpireSec && applyPcPacket(newest, store, now)) {
             if (!active_) std::fprintf(stderr, "[pc] PC helper connected\n");
+            const auto* fps = store.get(metric::kPcFps);
+            gameRan_ = fps != nullptr && fps->ok;
+            held_ = false;
             helperAddress_ = sender.sin_addr.s_addr;
             helperPort_ = sender.sin_port;
             heard_ = now - age;
@@ -269,11 +329,7 @@ void PcLink::poll(MetricStore& store, double now) {
             return;
         }
     }
-    if (bootSeconds() - heardBoot_ > kExpireSec) {
-        if (active_) std::fprintf(stderr, "[pc] PC helper went quiet\n");
-        active_ = false;
-        if (!top_.cpu.empty() || !top_.ram.empty()) top_ = {{}, {}, false, top_.version + 1};
-        setPcNa(store, Reason::NotConnected, now);
-    }
+    const bool expired = bootSeconds() - heardBoot_ > kExpireSec;
+    if (over || expired) quiet(store, now, expired);
     updateMissing(store, now);
 }

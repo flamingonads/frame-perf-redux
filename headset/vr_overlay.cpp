@@ -510,7 +510,7 @@ double VrOverlay::updateTouch(const Config& config, bool worn, double now) {
     }
     if (!touchTexture_) return never;
     touchCard_.loadFonts(config.fontPath, config.boldFontPath);
-    touchCard_.setSource(pcStreaming_, displayHz(now));
+    touchCard_.setSource(pcStreaming_, displayHz(now), pcNoHelper_);
     touchCard_.setStayOpen(config.popoutsStay);
     // The tools run on the boot clock, which keeps counting while the headset sleeps: a running time is always
     // worked out from when it was started

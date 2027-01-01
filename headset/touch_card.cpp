@@ -555,15 +555,17 @@ double TouchCard::timer(double now) const {
     return tmRunning_ ? std::max(0.0, tmEndsAt_ - now) : tmLeft_;
 }
 
-void TouchCard::setSource(bool pcStreaming, double hz) {
+void TouchCard::setSource(bool pcStreaming, double hz, bool noHelper) {
     if (hz > 1) budgetMs_ = 1000.0 / hz;
     // While streaming the headset's own figures say nothing about the game: a headset run is dropped. A PC run is
     // kept through a gap in the PC's numbers
     if (pcStreaming && !pc_ && bench_.state() != Benchmark::State::Idle && !benchPc_) bench_.reset();
-    if (pc_ && !pcStreaming) {  // the PC's pop-outs have nothing to show, and their spots are gone
+    const bool numbers = pcStreaming && !noHelper;
+    if (pcNumbers_ && !numbers) {  // the PC's pop-outs have nothing to show, and their spots are gone
         for (Pop p : {PopPcGraphs, PopPcList, PopMemory, PopStream}) close(p);
     }
     pc_ = pcStreaming;
+    pcNumbers_ = numbers;
 }
 
 void TouchCard::press(Button b, double now) {
@@ -1046,7 +1048,8 @@ void TouchCard::drawGraphs(const Pen& pen, bool pc) {
     }
 }
 
-void TouchCard::setPcProcesses(std::vector<PopRow> cpu, std::vector<PopRow> ram) {
+void TouchCard::setPcProcesses(std::vector<PopRow> cpu, std::vector<PopRow> ram, bool old) {
+    pcRowsOld_ = old;
     pcCpuRows_ = std::move(cpu);
     pcRamRows_ = std::move(ram);
     ++listVersion_;
@@ -1062,6 +1065,8 @@ void TouchCard::drawLists(const Pen& pen, Pop mode) {
         const double x = 3 + side * 254, y = 3, w = 251 + side;
         const std::vector<PopRow>& rows = ram ? (pc ? pcRamRows_ : ramRows_) : (pc ? pcCpuRows_ : cpuRows_);
         const bool valid = ram || pc || cpuValid_;  // CPU use needs two readings
+        const bool old = pc && pcRowsOld_;
+        const Color ink = old ? kTextMuted : kText;
         fill(pen, x, y, w, kTouchPopH - 6, kCardR, kPanelCard);
         frame_perf_overlay::drawDeviceIcon(pen, pc, x + kIn, y + 16, kTextMuted);
         label(pen, x + kIn + 27, y + 21, ram ? "RAM Top 10" : "CPU Top 10", kHead, kTextMuted, true);
@@ -1075,17 +1080,18 @@ void TouchCard::drawLists(const Pen& pen, Pop mode) {
             const double ry = y + 30 + i * 25.8;
             if (valid && top > 0) {
                 pen.roundedRect(x + 3, ry, std::max(8.0, (w - 6) * rows[i].value / top), 22.8, kWellR);
-                pen.color(ram ? gpuColor() : cpuColor(), 0.35);
+                if (old) pen.color(kTextMuted, 0.13);
+                else pen.color(ram ? gpuColor() : cpuColor(), 0.35);
                 cairo_fill(cr);
             }
             const double base = std::round(ry + 16);
             std::string name = rows[i].name;
             while (name.size() > 1 && pen.measure(name, kSmall) > w - 80) name.pop_back();
-            label(pen, x + kIn, base, name.c_str(), kSmall, kText);
+            label(pen, x + kIn, base, name.c_str(), kSmall, ink);
             char s[32];
             if (!valid) std::snprintf(s, sizeof(s), "--");
             else std::snprintf(s, sizeof(s), ram ? "%.0f" : "%.1f", rows[i].value);
-            label(pen, x + w - kIn, base, s, kSmall, kText, true, 2);
+            label(pen, x + w - kIn, base, s, kSmall, ink, true, 2);
         }
     }
 }

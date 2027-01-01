@@ -183,8 +183,36 @@ int main(int argc, char** argv) {
         CHECK(p.pops().size() == 2);
         p.setSource(false, 90);
         CHECK(p.pops().size() == 1);
+        p.setSource(true, 90);
+        p.update(0, true, graph, pcY, 0.05, w, 8, top);
+        p.update(0, true, graph, pcY, 0.0, w, 9, top);
+        CHECK(p.pops().size() == 2);
+        p.setSource(true, 90, true);  // still streaming, but the helper is gone
+        CHECK(p.pops().size() == 1);
         p.setStayOpen(false);
         CHECK(p.pops().size() == (p.hovering() ? 1u : 0u));
+    }
+
+    // The PC's lists go gray while its numbers are held up, and get their colors back
+    {
+        TouchCard p;
+        p.setSource(true, 90);
+        cairo_surface_t* s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, kTouchPopW, kTouchPopH);
+        const auto colored = [&](bool old) {
+            p.setPcProcesses({{"game", 90}, {"other", 40}}, {{"game", 4000}, {"other", 900}}, old);
+            CHECK(p.drawPop(TouchCard::PopPcList, s));
+            cairo_surface_flush(s);
+            int n = 0;
+            for (int y = 0; y < kTouchPopH; ++y) {
+                const unsigned char* row = cairo_image_surface_get_data(s) + y * cairo_image_surface_get_stride(s);
+                for (int x = 0; x < kTouchPopW; ++x) n += std::abs(row[x * 4] - row[x * 4 + 1]) > 30;
+            }
+            return n;
+        };
+        CHECK(colored(false) > 2000);
+        CHECK(colored(true) == 0);
+        CHECK(colored(false) > 2000);
+        cairo_surface_destroy(s);
     }
 
     // Every button is the same size, wherever it is, and none overlap

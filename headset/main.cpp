@@ -106,6 +106,7 @@ struct Options {
     double fakeFps = 0.0;
     std::string fakeHelperVersion;  ///< --fake-helper-version V (none: sends no version)
     double fakeGapFrom = -1, fakeGapTo = -1;  ///< --fake-latency-gap A B: no latency between these seconds
+    double fakeHoldFrom = -1, fakeHoldTo = -1;  ///< --fake-pc-gap A B: no PC numbers between these seconds
     bool fakeNoHelper = false;  ///< --fake-no-helper: streaming with no PC helper
     std::string fakeWifi;  ///< non-empty: fake the wireless link (dBm, "home:dBm" or "none")
     std::string tools;       ///< --dump-png: also draw the tools, with the hidden tray "open" or "closed"
@@ -222,6 +223,7 @@ void printUsage() {
         "      --fake-helper-version V  with --fake-pc: the helper's version (none: an old helper that sends none)\n"
         "      --fake-no-helper  streaming with no PC helper: the notice in place of the PC card\n"
         "      --fake-latency-gap A B  with --fake-pc: no latency between second A and second B\n"
+        "      --fake-pc-gap A B  with --fake-pc: no numbers from the PC between second A and second B\n"
         "      --fake-wifi D    fake the dongle link (D = signal in dBm, none = not connected, home:D = home Wi-Fi)\n"
         "      --fake-throttle  fake SteamVR throttling the app to half rate (36 fps at 72 Hz, 50%% reprojection)\n"
         "      --fake-power P   fake in-game power: battery (on battery), charging (USB-C PD charger) or weak (a charger giving less than the draw)\n"
@@ -294,6 +296,9 @@ bool parseOptions(int argc, char** argv, Options& options) {
         } else if (arg == "--fake-latency-gap" && i + 2 < argc) {
             options.fakeGapFrom = std::atof(argv[++i]);
             options.fakeGapTo = std::atof(argv[++i]);
+        } else if (arg == "--fake-pc-gap" && i + 2 < argc) {
+            options.fakeHoldFrom = std::atof(argv[++i]);
+            options.fakeHoldTo = std::atof(argv[++i]);
         } else if (arg == "--fake-flat") {
             options.fakeFlat = true;
         } else if (arg == "--fake-pc-idle") {
@@ -777,6 +782,7 @@ int runDumpPng(const Options& options) {
                 for (int id = kStreamTotalMs; id <= kStreamMbps; ++id)
                     store.setNa(static_cast<uint16_t>(id), frame_perf_overlay::Reason::ReadFailed, t);
             }
+            if (k >= options.fakeHoldFrom && k < options.fakeHoldTo) holdPc(store, !options.fakePcIdle, t);
         }
         if (options.fakeNoHelper) store.setEnum(frame_perf_overlay::metric::kPcHelperMissing, 1, t);
         if (!options.fakeWifi.empty()) storeFakeWifi(store, options.fakeWifi, t);
@@ -1895,9 +1901,10 @@ int runOverlay(const Options& options) {
                 return v != nullptr && v->ok;
             };
             namespace metric = frame_perf_overlay::metric;
-            const frame_perf_overlay::MetricValue* missing = store.get(metric::kPcHelperMissing);
-            const bool noHelper = missing != nullptr && missing->ok && missing->i32 != 0;
-            vr.setPcStreaming(read(metric::kPcCpuPct) || read(metric::kPcGpuPct) || read(metric::kPcFps) || noHelper);
+            auto set = [&](uint16_t id) { return store.intOr(id, 0) != 0; };
+            const bool noHelper = set(metric::kPcHelperMissing);
+            vr.setPcStreaming(read(metric::kPcCpuPct) || read(metric::kPcGpuPct) || read(metric::kPcFps) ||
+                              set(metric::kPcHeld) || noHelper, noHelper);
             vr.addPcFrames(bridge.takePcFrames(), bridge.pcSendsFrames(), nowSeconds());
             vr.setPcTop(bridge.pcTop());
             const auto hasGameMic = [](const std::vector<frame_perf_overlay::WidgetInstance>& widgets) {

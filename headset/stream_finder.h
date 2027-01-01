@@ -1,4 +1,5 @@
-// Whether SteamVR on a PC streams to the Frame, for the "PC helper not connected" notice.
+// Whether SteamVR on a PC streams to the Frame: for the "PC helper not connected" notice, and to tell a stream that
+// ended from one whose numbers are only held up.
 #pragma once
 
 #include <string>
@@ -18,9 +19,10 @@ public:
 
     /**
      * @param needed false: nothing is read and what was found is forgotten
+     * @param searchSec how often to search while it is not found
      * @return since when the stream has been seen, 0 while there is none
      */
-    double update(bool needed, double now);
+    double update(bool needed, double now, double searchSec = kSearchSec);
 
     int searches() const { return searches_; }  ///< for the tests
 

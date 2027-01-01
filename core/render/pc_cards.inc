@@ -13,11 +13,12 @@ bool pcActive(const WidgetContext& ctx) { return pcStreaming(ctx); }
 // While the PC helper keeps sending, the card stays for this long and shows the gap instead of vanishing.
 constexpr double kStreamGapHoldSec = 60;
 double gStreamSeenAt = -1e9;
+bool gStreamShown = false;
 
 /** The PC sends these two only while a game runs there (helpers up to 1.1.3 just the first) */
-bool pcGameRuns(const WidgetContext& ctx) { return ok(ctx, kPcFps) || ok(ctx, kPcGameSeconds); }
+bool pcGameRuns(const WidgetContext& ctx) { return pcGame(ctx) || ok(ctx, kPcGameSeconds); }
 
-bool streamActive(const WidgetContext& ctx) {
+bool streamRuns(const WidgetContext& ctx) {
     if (!pcGameRuns(ctx)) {  // connected to the PC with nothing running: the stream's figures say nothing
         gStreamSeenAt = -1e9;
         return false;
@@ -32,6 +33,12 @@ bool streamActive(const WidgetContext& ctx) {
     }
     const double age = ctx.now - gStreamSeenAt;
     return age >= 0 && age < kStreamGapHoldSec;
+}
+
+/** Without any numbers the card stays as it was */
+bool streamActive(const WidgetContext& ctx) {
+    if (!pcHeld(ctx)) gStreamShown = streamRuns(ctx);
+    return gStreamShown;
 }
 
 void drawLoadStrip(const Pen& pen, double x, double y, double w, const char* label, Color c, double load,

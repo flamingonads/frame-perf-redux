@@ -364,7 +364,15 @@ void drawSegmentBattery(const Pen& pen, double x, double cy, double pct, double 
 constexpr int kHelperNoticeH = 30;  // the "no PC helper" line
 
 /** The PC helper sends: the PC performance card shows */
-bool pcStreaming(const WidgetContext& ctx) { return ok(ctx, kPcCpuPct) || ok(ctx, kPcGpuPct) || ok(ctx, kPcFps); }
+/** The PC's numbers stopped for a moment while the stream goes on: its parts stay and show the gap */
+bool pcHeld(const WidgetContext& ctx) { return ok(ctx, kPcHeld) && i(ctx, kPcHeld) != 0; }
+
+bool pcStreaming(const WidgetContext& ctx) {
+    return ok(ctx, kPcCpuPct) || ok(ctx, kPcGpuPct) || ok(ctx, kPcFps) || pcHeld(ctx);
+}
+
+/** A game on the PC gives the frame rate, or did until the numbers stopped */
+bool pcGame(const WidgetContext& ctx) { return ok(ctx, kPcFps) || (ok(ctx, kPcHeld) && i(ctx, kPcHeld) == 2); }
 
 /** Streaming, but no PC helper: the PC performance card is one slim line saying so */
 bool pcHelperMissing(const WidgetContext& ctx) {
@@ -632,7 +640,7 @@ std::vector<TitleLine> wrapTitle(const Pen& pen, const std::string& title, const
 
 /** The refresh rate the game runs against: the PC's while it streams */
 double refreshHz(const WidgetContext& ctx) {
-    return ok(ctx, kPcFps) && ok(ctx, kPcDisplayHz) ? f(ctx, kPcDisplayHz) : f(ctx, kFrameDisplayHz);
+    return pcGame(ctx) && ok(ctx, kPcDisplayHz) ? f(ctx, kPcDisplayHz) : f(ctx, kFrameDisplayHz);
 }
 
 /** The time one frame may take, 0 = unknown */
@@ -714,7 +722,7 @@ void drawTimeGame(const Pen& pen, double x, double y, const WidgetContext& ctx) 
 void drawFpsResolution(const Pen& pen, double x, double y, const WidgetContext& ctx) {
     const Thresholds& th = ctx.thresholds;
     // While the PC streams, the headset's compositor only sees decoded frames: show the game's numbers instead
-    const bool pc = ok(ctx, kPcFps);
+    const bool pc = pcGame(ctx);
     const double fps = pc ? f(ctx, kPcFps) : f(ctx, kFrameAppFps);
     const double hz = refreshHz(ctx);
     const Level fpsLevel = std::isnan(hz) ? Level::Normal
@@ -789,6 +797,7 @@ void drawFpsResolution(const Pen& pen, double x, double y, const WidgetContext& 
         reprojected = {"", num(rp, rp >= 0.05 && rp < 10 ? 1 : 0) + " %", colorOf(levelOf(rp, th.reprojWarnPct, th.reprojCritPct)), ""};
     if (ok(ctx, dropId))
         dropped = {"", grouped(static_cast<double>(i(ctx, dropId))), i(ctx, recentId) != 0 ? kWarn : kText, ""};
+    if (pc && pcHeld(ctx)) reprojected = dropped = {"", "--", kTextMuted, ""};  // the rows stay put
     reprojected.name = "REPROJECTED";
     dropped.name = "FRAMES DROPPED";
     rowsIn(kGridX3, "FRAMES DROPPED", {reprojected, dropped});

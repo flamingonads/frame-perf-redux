@@ -1,4 +1,5 @@
 // The PC helper's packets after a pause: what queued up meanwhile must never show as if it were new.
+// And without packets: the PC's parts are held while the stream goes on, and go when it has ended.
 #include "metric_registry.h"
 #include "pc_link.h"
 #include "mic_levels.h"
@@ -11,6 +12,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <thread>
 
@@ -76,9 +79,112 @@ double cpu(const MetricStore& store) {
     return store.f32Or(metric::kPcCpuPct, -1);
 }
 
+/** A made-up /proc, with or without the program that runs while a PC streams */
+class Proc {
+public:
+    Proc() : path_(std::filesystem::temp_directory_path() / ("pc-link-test-" + std::to_string(::getpid()))) {
+        std::filesystem::create_directories(path_ / "100");
+        std::ofstream(path_ / "100/comm") << "bash\n";
+    }
+    ~Proc() { std::filesystem::remove_all(path_); }
+    void start(int pid) {
+        end();
+        pid_ = std::to_string(pid);
+        std::filesystem::create_directories(path_ / pid_);
+        std::ofstream(path_ / pid_ / "comm") << "vrlinkrunthread\n";
+    }
+    void end() {
+        if (!pid_.empty()) std::filesystem::remove_all(path_ / pid_);
+        pid_.clear();
+    }
+    std::string path() const { return path_.string(); }
+
+private:
+    std::filesystem::path path_;
+    std::string pid_;
+};
+
+void heldWhileTheStreamGoesOn() {
+    static const std::string kNumbers =
+        "{\"redux_pc\":1,\"cpu\":34,\"fps\":90,\"hz\":90,\"game\":\"Alyx\",\"render_w\":3036,\"lat_total\":58,"
+        "\"top_cpu\":[[\"game\",91]],\"top_ram\":[[\"game\",4200]]}";
+    Proc proc;
+    const int port = freePort();
+    MetricStore store;
+    PcLink link(port, proc.path());
+    Helper helper(port);
+    double t = 1000;
+    const auto poll = [&](double step = 0.5) { link.poll(store, t += step); };
+    const auto sending = [&](int polls) {
+        for (int k = 0; k < polls; ++k) helper.raw(kNumbers), poll();
+    };
+    const auto flag = [&](uint16_t id) { return store.intOr(id, -1); };
+    const auto has = [&](uint16_t id) {
+        const auto* v = store.get(id);
+        return v != nullptr && v->ok;
+    };
+    const auto silence = [&] { sleepFor(PcLink::kExpireSec + 0.3), poll(); };
+
+    poll();
+    proc.start(300);
+    sending(24);  // long enough for the next search
+    check(cpu(store) == 34 && flag(metric::kPcHeld) == 0, "the numbers show");
+
+    // The numbers stop, the stream goes on
+    silence();
+    check(cpu(store) == -1 && !has(metric::kPcFps) && !has(metric::kStreamTotalMs), "held: nothing old shows as new");
+    check(flag(metric::kPcHeld) == 2 && has(metric::kPcGameName) && has(metric::kPcRenderW), "held: the game stays");
+    check(link.top().old && link.top().cpu.size() == 1, "held: the lists stay, marked as old");
+    const unsigned version = link.top().version;
+    poll();
+    check(link.top().version == version, "held: told once");
+    helper.raw("{\"redux_pc\":1,\"cpu\":35}");
+    poll();
+    check(cpu(store) == 35 && flag(metric::kPcHeld) == 0 && link.top().old, "back, the lists still the old ones");
+    sending(1);
+    check(!link.top().old, "until new ones come");
+
+    // The stream ends, and the helper sends for another half minute
+    proc.end();
+    sending(3);
+    check(cpu(store) == 34, "not at the first look: it may only reconnect");
+    sending(8);
+    check(cpu(store) == -1 && flag(metric::kPcHeld) == 0 && link.top().cpu.empty() && !has(metric::kPcGameName), "ended: all gone");
+    proc.start(301);
+    sending(4);
+    check(cpu(store) == 34, "the next stream shows within 2 s");
+
+    // It ends while the numbers are away
+    silence();
+    check(flag(metric::kPcHeld) == 2, "held again");
+    proc.end();
+    for (int k = 0; k < 10; ++k) poll();
+    check(flag(metric::kPcHeld) == 0 && !has(metric::kPcGameName) && flag(metric::kPcHelperMissing) == 0, "ended while held: all gone");
+
+    // The helper itself was closed: after half a minute the notice takes over
+    proc.start(302);
+    sending(24);
+    silence();
+    for (int k = 0; k < 50; ++k) poll();
+    check(flag(metric::kPcHeld) == 2 && flag(metric::kPcHelperMissing) == 0, "held for half a minute at most");
+    poll(600);  // the headset was in standby meanwhile: that time doesn't count
+    check(flag(metric::kPcHeld) == 2 && flag(metric::kPcHelperMissing) == 0, "after standby: held until the next numbers");
+    for (int k = 0; k < 64; ++k) poll();
+    check(flag(metric::kPcHeld) == 0 && flag(metric::kPcHelperMissing) == 1, "then the helper counts as missing");
+
+    // The stream ended in standby: nothing of it flashes up
+    sending(2);
+    check(cpu(store) == 34 && flag(metric::kPcHelperMissing) == 0, "the helper is back");
+    proc.end();
+    sleepFor(PcLink::kExpireSec + 0.3);
+    poll(600);
+    check(flag(metric::kPcHeld) == 0 && !has(metric::kPcGameName), "ended in standby: gone at once");
+}
+
 }  // namespace
 
 int main() {
+    heldWhileTheStreamGoesOn();
     {
         PcMic mic;
         check(!readPcMic("{\"redux_pc\":1}", mic) && mic.peaks.empty(), "microphone levels");
