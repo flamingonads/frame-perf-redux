@@ -1,57 +1,49 @@
 # Frame-Perf-Redux (FPR)
 ## A VR Performance Overlay for Steam Frame
 
-**Features:**  
+**Feature Overview**  
 
 -  All performance metrics required by the average gamer
 -  Steam Frame native app with optional Windows helper app
 -  Switches metrics automatically between standalone and streaming usage
--  Presented in a minimalist GUI
+-  Fully customizable interface with widgets, interactive tools and expanding pop-outs
 -  Playspace center marker
--  Voice warnings for battery levels, charger issues and thermal throttling (H.E.V. style)
--  All other settings from the original frame-perf are still available
-
-
-<img width="1920" height="1080" alt="20261209185138_1" src="https://github.com/user-attachments/assets/13d4d0a6-ebab-489e-a942-52ae653bb835" />
-
-<br><br>
-
-**Standalone panel:**
-
-https://github.com/user-attachments/assets/98da871a-c817-45ae-9d2a-7d461a0337bf
-
-<br><br>
-
-**Streaming panel with Windows helper app:**
-
-https://github.com/user-attachments/assets/2ec6eb87-1a88-45a6-91b5-7bc8b3bc0548
-
-<br><br>
-
-**Voice warnings (sound on):**
-
-https://github.com/user-attachments/assets/771bd8d5-a019-4460-b628-06ede77b4cd8
-
-<br><br>
-
-**Playspace marker:**
-
-<img width="1920" height="1080" alt="The playspace center marker on the floor" src="docs/images/redux/in-headset-center-ring.jpg" />  
-
-<br>
+-  Voice warnings (H.E.V. style)
 
 ## All features
 
-### The panel
+### Panels
 
-- **Time/Game:** the clock, the game's title and how long it has been running, for VR and flat games
-- **FPS/Resolution:** frame rate against the display's refresh rate, render resolution, SteamVR's global multiplier, the game's own multiplier, reprojection and frames dropped
-- **Frame:** CPU and GPU load, temperature, frame time graphs, fan speed and thermal throttling
-- **PC** (while streaming): the same for the PC
-- **Memory:** what the GPU and the apps use on the Frame, and RAM and VRAM on the PC
-- **Streaming:** latency and where it comes from (PC, Wi-Fi, Frame)
-- **Wi-Fi/Audio:** upload and download, signal strength, audio output and microphone
-- **Power:** power draw, what the charger offers and delivers, headset battery with time left, both controller batteries
+**Widgets**
+- **Time, game title, playtime**
+- **FPS, resolution, multipliers, dropped frames**
+- **Frame CPU and GPU performance, temperature and fan speed** - Two hover pop-outs with additional performance information like expanded graphs and top ten CPU and RAM usage.
+- **PC CPU and GPU performance, GPU temperature and fan speed** - Two hover pop-outs with additional performance information like expanded graphs and top ten CPU and RAM usage.
+- **Memory usage Frame and PC** - Auto-switching. Hover pop-out with top 10 RAM usage.
+- **Streaming latency** - With hover-pop out offering additional information.
+- **Upload/download, Wifi reception, audio device summary** - With two hover-pops out offering additional network information.
+- **Power** - Power draw, charging stats, battery levels** - With hover-pop out offering additional information.
+
+**Tools**
+- **60 second benchmark tool**
+- **Configurable countdown**
+- **Stopwatch**
+- **Audio volume slider, device switch and mute buttons**
+- **Frame mic** - volume slider, voice activity indicator, mute button
+- **Game/PC mic** - volume slider, voice activity indicator, mute button
+
+**How the mic mute function works**
+- **Standalone** - Game and system can be muted independently, allowing the in-game microphone to be muted while background voice chats (Discord in a browser) remain active
+- **Streaming** - PC and Frame mics can be muted independently, allowing all mic traffic from the PC to be muted while all mic traffic from the Frame remains active. Allows game chats on the PC to be muted while background voice chats (Discord in a browser) remain active
+
+ **Main panel vs side panel**
+ - The main panel is always visible, while the side panel is opened by touching the white arrows. How the side panel closes is configurable (automatically on lowering the wrist or manually by clicking the arrows).
+
+**Pop-outs**
+- Pop-outs activate when hovering over a panel that provides additional activation. How they close is configurable (when hover ends or by tapping again)
+
+- 
+
 
 It switches between standalone and streaming by itself. PC readings stay hidden until a stream runs.
 
@@ -60,14 +52,6 @@ Written out by the app itself (`--dump-png`) with sample values.
 | Playing on the Frame | Streaming from a PC |
 |---|---|
 | ![Playing on the Frame](docs/images/redux/panel-frame.png) | ![Streaming from a PC with the PC helper](docs/images/redux/panel-streaming.png) |
-
-| Half rate, thermal limit, weak signal, low batteries | Charger too weak |
-|---|---|
-| ![Warnings](docs/images/redux/panel-warnings.png) | ![Charger too weak](docs/images/redux/panel-weak-charger.png) |
-
-| Streaming without the PC helper |
-|---|
-| ![PC helper not connected](docs/images/redux/panel-no-helper.png) |
 
 ### Touch ball, side panel and pop-outs
 
