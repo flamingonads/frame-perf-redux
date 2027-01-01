@@ -592,6 +592,46 @@ int main(int argc, char** argv) {
         fresh(c, false);
         c.setMic(m, 0);
         CHECK(!c.micLevelsShown());
+        {  // The Game mic card goes when there is nothing to control, and the arrows with it if it was the only one
+            frame_perf_overlay::WidgetContext idle;
+            idle.gameMicIdle = true;
+            const auto arrange = [&](TouchCard& t, const frame_perf_overlay::Layout& l, const frame_perf_overlay::WidgetContext* ctx) {
+                t.setArrangement(frame_perf_overlay::layoutGrid(l, nullptr, true),
+                                 frame_perf_overlay::layoutGrid(frame_perf_overlay::hiddenColumn(l), ctx, true), nullptr, 1);
+            };
+            TouchCard t;
+            fresh(t, false);
+            CHECK(t.gameMicIdle());  // not read yet
+            t.setMic(m, 0);
+            CHECK(!t.gameMicIdle());
+            MicState none = m;
+            none.game = false;
+            t.setMic(none, 0);
+            CHECK(t.gameMicIdle());
+            CHECK(tap(t, TouchCard::ArrowRight, 1) && t.rect(TouchCard::MicGame, TouchCard::Right).w > 0);
+            const int before = t.height();
+            arrange(t, layout, &idle);
+            CHECK(t.rect(TouchCard::MicGame, TouchCard::Right).w == 0 && t.rect(TouchCard::MicAll, TouchCard::Right).w > 0);
+            CHECK(t.open() == TouchCard::Right && t.height() <= before);
+            save(t, "-game-mic-gone.png", 2);
+            arrange(t, layout, nullptr);  // a game records again
+            CHECK(t.rect(TouchCard::MicGame, TouchCard::Right).w > 0);
+            frame_perf_overlay::Layout only = layout;
+            only.hidden.clear();
+            for (const auto& tool : layout.hidden)
+                if (tool.type == frame_perf_overlay::WidgetType::MicGame) only.hidden.push_back(tool);
+            arrange(t, only, nullptr);
+            CHECK(t.rect(TouchCard::ArrowRight, TouchCard::Closed).w > 0);
+            arrange(t, only, &idle);
+            CHECK(t.rect(TouchCard::ArrowRight, TouchCard::Closed).w == 0 && t.open() == TouchCard::Closed);
+            only.hidden.clear();  // nothing on the side panel at all
+            arrange(t, only, nullptr);
+            CHECK(t.rect(TouchCard::ArrowLeft, TouchCard::Closed).w == 0 && t.rect(TouchCard::ArrowRight, TouchCard::Closed).w == 0);
+            t.setSource(true, 90);  // streaming: the card is the PC's microphone
+            CHECK(!t.gameMicIdle());
+            t.setPcOwnMic(true);
+            CHECK(t.gameMicIdle());
+        }
         CHECK(tap(c, TouchCard::ArrowRight, 1) && c.micLevelsShown() && c.micShown());
         c.addMicLevels({0.5f, 0.2f}, {}, 2);
         CHECK(c.micWave(0) == std::vector<float>({0.5f, 0.2f}) && c.micWave(1) == c.micWave(0));

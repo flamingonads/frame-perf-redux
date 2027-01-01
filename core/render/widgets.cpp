@@ -1233,8 +1233,8 @@ int widgetHeight(const WidgetInstance& w, const WidgetContext* ctx) {
         case WidgetType::Streaming: return ctx != nullptr && !streamActive(*ctx) ? 0 : kStreamingH;
         // Tools: one of the grid's units each, two for the benchmark
         case WidgetType::Benchmark: return 143;  // 2 x 70 and a 3 px gap
+        case WidgetType::MicGame: return ctx != nullptr && ctx->gameMicIdle ? 0 : 70;
         case WidgetType::MicGlobal:
-        case WidgetType::MicGame:
         case WidgetType::Countdown:
         case WidgetType::Stopwatch:
         case WidgetType::Volume: return 70;

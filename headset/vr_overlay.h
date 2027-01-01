@@ -294,6 +294,9 @@ public:
     double updateTouch(const Config& config, double now);
     /** @return true once after the countdown timer reached zero */
     void setPcStreaming(bool streaming) { pcStreaming_ = streaming; }
+    /** The layout has the Game mic card, shown or not: a game is watched for, so the card can come back */
+    void setGameMicPlaced(bool placed) { gameMicPlaced_ = placed; }
+    bool gameMicIdle() const { return touchCard_.gameMicIdle(); }
     /** Where the mic cards get the level on the PC, called only while one shows */
     void setPcMicSource(std::function<PcMic(double)> source) { pcMic_ = std::move(source); }
     /** The PC's own frames for a benchmark run while streaming. @param now the clock the frames are stamped on */
@@ -366,6 +369,7 @@ private:
     void updatePops(const Config& config, bool show, double panelH, const vr::HmdMatrix34_t& panel, double now);
     PopData popData_;
     double popNextScan_ = 0;
+    bool gameMicPlaced_ = false;
     void uploadSurface(OverlayTexture& texture, uint64_t handle, cairo_surface_t* surface, int w, int h);
     double buzzUntil_ = 0;     ///< both controllers buzz until then (the timer ended)
     uint32_t benchFrame_ = 0;  ///< the newest frame the benchmark has had

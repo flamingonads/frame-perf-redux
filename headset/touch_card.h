@@ -97,6 +97,9 @@ public:
     bool micLevelsShown() const { return card(0, open_).w > 0 || card(1, open_).w > 0; }
     /** The same for the level on the streaming PC */
     bool pcMicLevelsShown() const { return card(1, open_).w > 0 && !pcOwnMic_; }
+    /** The second mic card has nothing to control: no game records, or while streaming the PC uses its own microphone.
+     *  A missing feed does not count, as the card being there is what makes the PC helper open it */
+    bool gameMicIdle() const { return pc_ ? pcOwnMic_ : !(mic_.known && mic_.game); }
     /** Where a button is (no size if it isn't on screen). Those in the tray move with the side it is open on */
     Rect rect(Button button, Side side) const;
 

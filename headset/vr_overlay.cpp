@@ -592,8 +592,8 @@ double VrOverlay::updateTouch(const Config& config, double now) {
         updateTouchDot(hand, dot, device, tracked ? poses[device].mDeviceToAbsoluteTracking : vr::HmdMatrix34_t {},
                        poses[vr::k_unTrackedDeviceIndex_Hmd].mDeviceToAbsoluteTracking);
     }
-    // The microphone is only read while a mic card is on screen
-    mic_.want(touchCard_.micShown());
+    // The microphone is only read while a mic card is on screen, or while the Game mic card waits for a game
+    mic_.want(touchCard_.micShown() || (gameMicPlaced_ && !pcStreaming_));
     for (MicCommand c; touchCard_.takeMicCommand(c);) {
         mic_.send(c);
         std::fprintf(stderr, "[touch] %s %s %d\n", c.out ? "out" : c.feed ? "mic pc" : c.game ? "mic game" : "mic all",

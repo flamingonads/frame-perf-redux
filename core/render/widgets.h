@@ -66,6 +66,7 @@ struct WidgetContext {
     int nimhBarsRight = -1;
     double now = 0.0;        ///< monotonic seconds (graph right edge)
     int graphSeconds = 30;   ///< graph window
+    bool gameMicIdle = false;  ///< nothing for the Game mic card to control: it takes no room
     int clockFormat = 24;    ///< 12 or 24; 0 = the dashboard's clock "Off": General hides its Time row
 };
 

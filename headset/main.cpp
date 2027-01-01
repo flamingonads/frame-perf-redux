@@ -617,6 +617,8 @@ frame_updater::UpdateStatus fakeUpdateStatus(const std::string& name) {
 
 /** NiMH segments per controller as the voice alerts decided them (-1 until known), so icon and voice agree */
 int gNimhBars[2] = {-1, -1};
+/** The Game mic card has nothing to control and is left out */
+bool gGameMicIdle = false;
 
 /** What the widgets draw with. */
 frame_perf_overlay::WidgetContext widgetContext(const Config& config, const frame_perf_overlay::MetricStore& store,
@@ -629,6 +631,7 @@ frame_perf_overlay::WidgetContext widgetContext(const Config& config, const fram
     setPanelColors({config.colorCpu, config.colorGpu, config.colorFrame});
     ctx.nimhBarsLeft = gNimhBars[0];
     ctx.nimhBarsRight = gNimhBars[1];
+    ctx.gameMicIdle = gGameMicIdle;
     ctx.now = now;
     ctx.graphSeconds = config.graphSeconds;
     ctx.clockFormat = config.clockFormat;
@@ -1890,6 +1893,15 @@ int runOverlay(const Options& options) {
             vr.setPcStreaming(read(metric::kPcCpuPct) || read(metric::kPcGpuPct) || read(metric::kPcFps) || noHelper);
             vr.addPcFrames(bridge.takePcFrames(), bridge.pcSendsFrames(), nowSeconds());
             vr.setPcTop(bridge.pcTop());
+            const auto hasGameMic = [](const std::vector<frame_perf_overlay::WidgetInstance>& widgets) {
+                return std::any_of(widgets.begin(), widgets.end(), [](const frame_perf_overlay::WidgetInstance& w) {
+                    return w.type == frame_perf_overlay::WidgetType::MicGame;
+                });
+            };
+            bool placed = hasGameMic(config.layout.hidden);
+            for (const auto& column : config.layout.columns) placed = placed || hasGameMic(column.widgets);
+            vr.setGameMicPlaced(placed);
+            gGameMicIdle = vr.gameMicIdle();
         }
         vr.setArrangement(renderer.geometry(), tray.geometry(), tray.surface(), trayVersion);
         {
