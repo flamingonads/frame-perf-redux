@@ -620,6 +620,11 @@ int gNimhBars[2] = {-1, -1};
 /** The Game mic card has nothing to control and is left out */
 bool gGameMicIdle = false;
 
+/** @return the panel's update interval (seconds): update_interval_ms, which the config clamps to 100-5000 ms */
+double updateIntervalSec(const Config& config) {
+    return std::max(100, config.updateIntervalMs) / 1000.0;
+}
+
 /** What the widgets draw with. */
 frame_perf_overlay::WidgetContext widgetContext(const Config& config, const frame_perf_overlay::MetricStore& store,
                                                 double now, const SensorBridge& bridge) {
@@ -634,13 +639,9 @@ frame_perf_overlay::WidgetContext widgetContext(const Config& config, const fram
     ctx.gameMicIdle = gGameMicIdle;
     ctx.now = now;
     ctx.graphSeconds = config.graphSeconds;
+    ctx.updateSec = updateIntervalSec(config);
     ctx.clockFormat = config.clockFormat;
     return ctx;
-}
-
-/** @return the panel's update interval (seconds): update_interval_ms, which the config clamps to 100-5000 ms */
-double updateIntervalSec(const Config& config) {
-    return std::max(100, config.updateIntervalMs) / 1000.0;
 }
 
 /** Applies a layout to the scheduler (a widget that isn't in it reads nothing, a compact General no full-card rows)
@@ -1486,6 +1487,14 @@ int runOverlay(const Options& options) {
         if (!watcher.save(config, error)) std::fprintf(stderr, "[config] Saving failed: %s\n", error.c_str());
         settingsDirty = true;
     };
+    // A color being dragged shows at once and is saved when the drag ends, however it ends
+    bool colorUnsaved = false;
+    const auto saveColor = [&]() {
+        if (!colorUnsaved) return;
+        std::string error;
+        if (!watcher.save(config, error)) std::fprintf(stderr, "[config] Saving failed: %s\n", error.c_str());
+        colorUnsaved = false;
+    };
     while (!gStopRequested && !userQuit) {
         ++loopCount;
         bool settingChanged = false;  // a setting changed in this pass ends a drag (the setting wins)
@@ -1558,7 +1567,6 @@ int runOverlay(const Options& options) {
         }
 
         // Pointer on the dashboard tab
-        static bool colorUnsaved = false;
         if (!events.pointer.empty()) {
             lastPointerEvent = loopStart;
             // A press works on the layout as it is now (a file reload may have changed it)
@@ -1639,11 +1647,7 @@ int runOverlay(const Options& options) {
                 colorUnsaved = settingsDirty = true;
                 nextPanel = std::min(nextPanel, nowSeconds());
             }
-            if (colorUnsaved && !settings.pickingColor()) {
-                std::string colorError;
-                if (!watcher.save(config, colorError)) std::fprintf(stderr, "[config] Saving failed: %s\n", colorError.c_str());
-                colorUnsaved = false;
-            }
+            if (!settings.pickingColor()) saveColor();
             // An editor drop / palette / settings change goes through the compare-and-set
             uint32_t base = 0;
             frame_perf_overlay::Layout edited;
@@ -1687,7 +1691,10 @@ int runOverlay(const Options& options) {
                              visibility.overlayVisible ? "visible" : "hidden",
                              options.forceSettingsVisible ? ", --force-settings-visible" : "");
             }
-            if (settingsVisible && !nowVisible) settingsDirty |= settings.pointerLeave();  // cancel an editor drag
+            if (settingsVisible && !nowVisible) {
+                settingsDirty |= settings.pointerLeave();  // cancel an editor drag
+                saveColor();  // the tab closed while a color was being dragged
+            }
             settingsVisible = nowVisible;
             if (!visibility.dashboardVisible) scrollEventsLogged = 0;
             // The pinned panel takes the laser only while the dashboard is open (never game input)
@@ -1918,7 +1925,7 @@ int runOverlay(const Options& options) {
                              store.f32Or(metric::kNetDongleBase + metric::kNetAdapterSignalDbm, NAN),
                              store.f32Or(metric::kNetHomeBase + metric::kNetAdapterSignalDbm, NAN));
         }
-        const double nextTouch = vr.updateTouch(config, nowSeconds());
+        const double nextTouch = vr.updateTouch(config, hmdInUse(activityLevel), nowSeconds());
         if (vr.takeTimerEnded() && config.alertCountdown) {
             alertPlayer.play(frame_perf_overlay::AlertSound::TimerDone, config.alertCountdownVolume);
         }
@@ -1942,6 +1949,7 @@ int runOverlay(const Options& options) {
         waitForWake(wakeAt - now);
     }
 
+    saveColor();  // the app ends while a color is being dragged
     // Same cleanup for SIGTERM / SIGINT, SteamVR quitting, vrserver vanishing, and Quit
     vr.shutdown();
     std::fprintf(stderr, "[VR] Shut down\n");

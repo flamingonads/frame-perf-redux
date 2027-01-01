@@ -1269,6 +1269,14 @@ void drawWidgetStatic(const Pen& pen, double x, double y, const WidgetInstance& 
 
 void pushWidgetHistory(const WidgetInstance& w, const WidgetContext& ctx, WidgetHistory& history) {
     const double keep = std::max(1, ctx.graphSeconds);
+    // The graphs a pop-out shows too are kept for its three minutes, and the card draws its own window. After a break
+    // (the headset was off, no stream) they get a gap, not a line across it
+    const double pause = std::max(3.0, 2.5 * ctx.updateSec);
+    const auto push = [&](History& h, double v) {
+        const double popKeep = std::max(keep, kPopGraphSec);
+        if (!h.points().empty() && ctx.now - h.points().back().t > pause) h.push(ctx.now, NAN, popKeep);
+        h.push(ctx.now, v, popKeep);
+    };
     switch (w.type) {
         case WidgetType::Frame:
             history.a.push(ctx.now, f(ctx, kFrameAppFps), keep);
@@ -1279,26 +1287,21 @@ void pushWidgetHistory(const WidgetInstance& w, const WidgetContext& ctx, Widget
         case WidgetType::GpuRam: history.a.push(ctx.now, f(ctx, kGpuBusyPct), keep); break;
         case WidgetType::PowerBattery: history.a.push(ctx.now, f(ctx, kBatteryPowerW), 20.0); break;
         case WidgetType::FramePerf:
-            history.c.push(ctx.now, f(ctx, kFrameCpuMaxMs), std::max(keep, kPopGraphSec));
-            history.d.push(ctx.now, f(ctx, kFrameGpuMaxMs), std::max(keep, kPopGraphSec));
+            push(history.c, f(ctx, kFrameCpuMaxMs));
+            push(history.d, f(ctx, kFrameGpuMaxMs));
             break;
         case WidgetType::PcPerf:
-            // The card was away (no stream): a gap, not a line across it
-            if (!history.a.points().empty() && ctx.now - history.a.points().back().t > 3.0) {
-                history.a.push(ctx.now, NAN, std::max(keep, kPopGraphSec));
-                history.b.push(ctx.now, NAN, std::max(keep, kPopGraphSec));
-            }
-            history.a.push(ctx.now, f(ctx, kPcCpuFrameMs), std::max(keep, kPopGraphSec));
-            history.b.push(ctx.now, f(ctx, kPcGpuFrameMs), std::max(keep, kPopGraphSec));
+            push(history.a, f(ctx, kPcCpuFrameMs));
+            push(history.b, f(ctx, kPcGpuFrameMs));
             break;
         case WidgetType::Power: history.a.push(ctx.now, f(ctx, kPowerVphW), keep); break;
         case WidgetType::PcStats:
             history.c.push(ctx.now, f(ctx, kPcCpuFrameMs), keep);
             history.d.push(ctx.now, f(ctx, kPcGpuFrameMs), keep);
             break;
-        case WidgetType::Streaming:  // both kept for the pop-up's three minutes; the card draws its own window
-            history.a.push(ctx.now, f(ctx, kStreamTotalMs), std::max(keep, kPopGraphSec));
-            history.b.push(ctx.now, f(ctx, kStreamMbps), std::max(keep, kPopGraphSec));
+        case WidgetType::Streaming:
+            push(history.a, f(ctx, kStreamTotalMs));
+            push(history.b, f(ctx, kStreamMbps));
             break;
         case WidgetType::Temp:
             history.a.push(ctx.now, f(ctx, kTempCpuC), keep);

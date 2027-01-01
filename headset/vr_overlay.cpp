@@ -359,7 +359,7 @@ void VrOverlay::feedBenchmark() {
     }
 }
 
-void VrOverlay::uploadSurface(OverlayTexture& texture, uint64_t handle, cairo_surface_t* surface, int w, int h) {
+bool VrOverlay::uploadSurface(OverlayTexture& texture, uint64_t handle, cairo_surface_t* surface, int w, int h) {
     std::string message;
     std::vector<uint8_t> rgba;
     const uint8_t* pixels = cairo_image_surface_get_data(surface);
@@ -375,7 +375,9 @@ void VrOverlay::uploadSurface(OverlayTexture& texture, uint64_t handle, cairo_su
         }
         pixels = rgba.data();
     }
-    if (!texture.update(handle, pixels, message)) std::fprintf(stderr, "[touch] %s\n", message.c_str());
+    const bool ok = texture.update(handle, pixels, message);
+    if (!ok) std::fprintf(stderr, "[touch] %s\n", message.c_str());
+    return ok;
 }
 
 void VrOverlay::updatePops(const Config& config, bool show, double panelH, const vr::HmdMatrix34_t& panel, double now) {
@@ -476,7 +478,7 @@ void VrOverlay::updatePops(const Config& config, bool show, double panelH, const
     }
 }
 
-double VrOverlay::updateTouch(const Config& config, double now) {
+double VrOverlay::updateTouch(const Config& config, bool worn, double now) {
     const double never = std::numeric_limits<double>::infinity();
     if (!connected_ || panelHandle_ == 0 || panelTextureWidth_ <= 0) return never;
     vr::IVROverlay* overlay = vr::VROverlay();
@@ -488,6 +490,7 @@ double VrOverlay::updateTouch(const Config& config, double now) {
         overlay->SetOverlaySortOrder(handle, 1);
         checkOverlay("SetOverlayFlag(touch)", overlay->SetOverlayFlag(handle, vr::VROverlayFlags_IsPremultiplied, panelBgra_));
     }
+    retiredTouchTextures_.freeDue(now);
     // The picture grows with the panel's columns and with what the tray holds: a new texture when it does
     if (touchSurface_ == nullptr || cairo_image_surface_get_width(touchSurface_) != touchCard_.width() ||
         cairo_image_surface_get_height(touchSurface_) != touchCard_.height()) {
@@ -495,6 +498,8 @@ double VrOverlay::updateTouch(const Config& config, double now) {
         touchShown_ = false;
         if (touchSurface_ != nullptr) cairo_surface_destroy(touchSurface_);
         touchSurface_ = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, touchCard_.width(), touchCard_.height());
+        if (touchSent_) retiredTouchTextures_.add(std::move(touchTexture_));  // SteamVR may still be drawing from it
+        touchSent_ = false;
         touchTexture_ = std::make_unique<OverlayTexture>();
         std::string message;
         if (!touchTexture_->create(vulkan_, touchCard_.width(), touchCard_.height(), message, panelBgra_)) {
@@ -538,6 +543,15 @@ double VrOverlay::updateTouch(const Config& config, double now) {
         mic_.want(false);
         micLevels_.want(false);
         updatePops(config, false, 0, {}, now);
+        return std::min(buzzAgain, now + (touchCard_.anythingRunning() ? 0.2 : 0.5));
+    }
+    if (!worn) {
+        // Nobody wears the headset, and a panel on the head or in the room still counts as shown. The tools stay as
+        // they are for when it is back on, but the microphone and the processes are not read and nothing is drawn
+        for (int hand = 0; hand < 2; ++hand) updateTouchDot(hand, 0, 0, {}, {});
+        mic_.want(false);
+        micLevels_.want(false);
+        popListShown_ = false;  // the lists start over, or their first figures would cover the whole break
         return std::min(buzzAgain, now + (touchCard_.anythingRunning() ? 0.2 : 0.5));
     }
     // Around the panel's foot, in the panel's own plane: bottom edges level, the panel's place left clear
@@ -610,7 +624,11 @@ double VrOverlay::updateTouch(const Config& config, double now) {
     if (touchCard_.draw(touchSurface_, since)) {
         touchCard_.takePanelPart(touchSurface_, panelTools_);
         sendPanel();
-        if (touchCard_.besideChanged()) uploadSurface(*touchTexture_, touchHandle_, touchSurface_, pictureW, pictureH);
+        if (touchCard_.besideChanged() &&
+            uploadSurface(*touchTexture_, touchHandle_, touchSurface_, pictureW, pictureH)) {
+            touchSent_ = true;
+            retiredTouchTextures_.replaced(now);
+        }
     }
     updatePops(config, true, panelH, room ? toHmdMatrix(config.detachedPose) : panelTransform_, now);
     if (!touchShown_) touchShown_ = checkOverlay("ShowOverlay(touch)", overlay->ShowOverlay(touchHandle_));
@@ -679,6 +697,7 @@ void VrOverlay::shutdown() {
             overlay->DestroyOverlay(view.handle);
         }
         if (view.surface != nullptr) cairo_surface_destroy(view.surface);
+        retiredTouchTextures_.add(std::move(view.texture));  // freed in step 6, as all pictures SteamVR was given
         view = PopView();
     }
     if (touchHandle_ != 0) {
@@ -686,8 +705,9 @@ void VrOverlay::shutdown() {
         overlay->ClearOverlayTexture(touchHandle_);
         overlay->DestroyOverlay(touchHandle_);
         touchHandle_ = 0;
-        touchTexture_.reset();
     }
+    retiredTouchTextures_.add(std::move(touchTexture_));
+    touchSent_ = false;
     if (floorRingHandle_ != 0) {
         logShutdownStep("HideOverlay(ring)", overlay->HideOverlay(floorRingHandle_));
         logShutdownStep("ClearOverlayTexture(ring)", overlay->ClearOverlayTexture(floorRingHandle_));
@@ -719,6 +739,7 @@ void VrOverlay::shutdown() {
     // 6) Destroys the Vulkan images and device
     thumbnailTexture_.destroy();
     settingsTexture_.destroy();
+    retiredTouchTextures_.freeAll();
     retiredPanelTextures_.freeAll();
     if (panelTexture_) panelTexture_->destroy();
     panelTexture_.reset();

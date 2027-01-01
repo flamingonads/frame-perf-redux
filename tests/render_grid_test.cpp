@@ -740,6 +740,37 @@ void testPcTemperatureLimits() {
     CHECK(!isWarn(metric::kTempGpuC, 68) && isWarn(metric::kTempGpuC, 72) && isDanger(metric::kTempGpuC, 82));
 }
 
+// A break (headset off, no stream) is a gap in the graphs, not a line across it. Slow updates are no break
+void testGraphGapAfterBreak() {
+    MetricStore store;
+    for (const uint16_t id : {metric::kFrameCpuMaxMs, metric::kFrameGpuMaxMs, metric::kPcCpuFrameMs, metric::kPcGpuFrameMs,
+                              metric::kStreamTotalMs, metric::kStreamMbps})
+        store.setF32(id, 8, kNow);
+    const auto gaps = [&](W type, double step, double pause) {
+        WidgetContext ctx;
+        ctx.store = &store;
+        ctx.updateSec = step;
+        WidgetHistory h;
+        for (const double t : {0.0, step, step + pause, 2 * step + pause}) {
+            ctx.now = kNow + t;
+            pushWidgetHistory(inst(type, false), ctx, h);
+        }
+        const bool first = type != W::FramePerf;  // it keeps its graphs in c and d, the other two in a and b
+        int n = 0;
+        for (const History* s : {first ? &h.a : &h.c, first ? &h.b : &h.d}) {
+            for (const auto& p : s->points()) n += std::isnan(p.v) ? 1 : 0;
+        }
+        return n;
+    };
+    for (const W type : {W::FramePerf, W::PcPerf, W::Streaming}) {
+        CHECK(gaps(type, 0.5, 60) == 2);  // one in each of its two graphs
+        CHECK(gaps(type, 0.5, 0.5) == 0);
+        CHECK(gaps(type, 0.5, 2) == 0);  // a redraw that came late
+        CHECK(gaps(type, 5, 5) == 0);    // the slowest update speed
+        CHECK(gaps(type, 5, 60) == 2);
+    }
+}
+
 // The Streaming card rides out a latency dropout while the PC helper still sends, for a minute at most
 void testStreamingCardHoldsThroughGap() {
     MetricStore store;
@@ -1263,6 +1294,7 @@ int main() {
     testSegmentedPillColours();
     testBackgroundHistoryMatchesDrawn();
     testBackgroundHistorySkipsOtherGraphs();
+    testGraphGapAfterBreak();
     testStreamingCardHoldsThroughGap();
     testMemoryAmountInvertsOverTheBar();
     testClockTileKeepsToItself();

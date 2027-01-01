@@ -290,8 +290,12 @@ public:
         popData_.record(worn, now);
     }
 
-    /** Test build: places the stopwatch card under the panel and reads taps. @return when to call again */
-    double updateTouch(const Config& config, double now);
+    /**
+     * Places the tools and pop-outs around the panel and reads taps.
+     * @param worn false while nobody wears the headset: nothing is read or drawn then, only the timers go on
+     * @return when to call again
+     */
+    double updateTouch(const Config& config, bool worn, double now);
     /** @return true once after the countdown timer reached zero */
     void setPcStreaming(bool streaming) { pcStreaming_ = streaming; }
     /** The layout has the Game mic card, shown or not: a game is watched for, so the card can come back */
@@ -341,6 +345,8 @@ private:
     bool connected_ = false;
     uint64_t touchHandle_ = 0;        ///< the stopwatch card's overlay
     std::unique_ptr<OverlayTexture> touchTexture_;
+    bool touchSent_ = false;  ///< SteamVR has been given touchTexture_
+    Retired<OverlayTexture> retiredTouchTextures_;  ///< the tools' and pop-outs' earlier ones, as retiredPanelTextures_
     cairo_surface_t* touchSurface_ = nullptr;
     cairo_surface_t* panelBase_ = nullptr;   ///< the panel as last rendered, without its tools
     cairo_surface_t* panelTools_ = nullptr;  ///< the tools standing on the panel, in unscaled panel px
@@ -370,7 +376,8 @@ private:
     PopData popData_;
     double popNextScan_ = 0;
     bool gameMicPlaced_ = false;
-    void uploadSurface(OverlayTexture& texture, uint64_t handle, cairo_surface_t* surface, int w, int h);
+    /** @return true if sent */
+    bool uploadSurface(OverlayTexture& texture, uint64_t handle, cairo_surface_t* surface, int w, int h);
     double buzzUntil_ = 0;     ///< both controllers buzz until then (the timer ended)
     uint32_t benchFrame_ = 0;  ///< the newest frame the benchmark has had
     void feedBenchmark();
