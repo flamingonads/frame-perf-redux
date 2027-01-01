@@ -141,6 +141,7 @@ void sampleGame(redux::GetInterface getInterface, double now) {
     g.at = now;
     if (compositor == nullptr) {
         gGpuLoadPid = 0;
+        gScenePid = 0;
         std::lock_guard<std::mutex> lock(gGameMutex);
         gGame = g;
         gFrames.reset();
@@ -151,6 +152,7 @@ void sampleGame(redux::GetInterface getInterface, double now) {
     auto* apps = static_cast<vr::IVRApplications*>(getInterface(vr::IVRApplications_Version, &error));
     const uint32_t scenePid = apps != nullptr ? apps->GetCurrentSceneProcessId() : 0;
     g.scene = scenePid != 0;
+    gScenePid = scenePid;
     const double ran = gGameClock.update(scenePid, redux::awakeSec(), redux::processAge);
     if (g.scene) g.ranSec = ran;
     if (system != nullptr)
@@ -252,7 +254,6 @@ void sampleGame(redux::GetInterface getInterface, double now) {
     }
 
     if (scenePid != gSessionPid) gMissed.reset();
-    gScenePid = scenePid;
     const bool counting = gMissed.started();
     // Worn, the headset reports 1 or 2 (in use). 0 comes a few seconds before standby
     const int activity = system != nullptr ? system->GetTrackedDeviceActivityLevel(vr::k_unTrackedDeviceIndex_Hmd) : 1;

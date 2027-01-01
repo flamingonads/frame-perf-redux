@@ -371,6 +371,35 @@ int main(int argc, char** argv) {
     check(redux::micPacket(peaks, 1) == "{\"redux_mic\":1,\"game\":1,\"peaks\":[500,1000]}" &&
               redux::asksForMic("{\"redux_panel\":1,\"mic\":1}") && !redux::asksForMic("{}"), "mic levels: the packets");
 
+    // A device with one packet of sound, and then nothing, or gone for good as after a reset by Windows
+    struct FakeMic final : IAudioCaptureClient {
+        HRESULT after = S_OK;
+        int packets = 1;
+        float sound[4] = {0.1f, -0.5f, 0, 0};  // two samples, two channels
+        HRESULT __stdcall QueryInterface(REFIID, void**) override { return E_NOINTERFACE; }
+        ULONG __stdcall AddRef() override { return 1; }
+        ULONG __stdcall Release() override { return 1; }
+        HRESULT __stdcall GetNextPacketSize(UINT32* next) override {
+            *next = packets > 0 ? 2 : 0;
+            return packets > 0 ? S_OK : after;
+        }
+        HRESULT __stdcall GetBuffer(BYTE** data, UINT32* frames, DWORD* flags, UINT64*, UINT64*) override {
+            *data = reinterpret_cast<BYTE*>(sound), *frames = 2, *flags = 0;
+            return S_OK;
+        }
+        HRESULT __stdcall ReleaseBuffer(UINT32) override { return --packets, S_OK; }
+    };
+    WAVEFORMATEX format{};
+    format.nChannels = 2, format.wBitsPerSample = 32;
+    redux::PeakBins two(40);  // two samples a bin
+    unsigned long long heard = 0;
+    FakeMic quiet, gone;
+    gone.after = AUDCLNT_E_DEVICE_INVALIDATED;
+    check(redux::hear(&quiet, format, two, heard) && heard == 2 && two.take() == std::vector<int>({500}) &&
+              redux::hear(&quiet, format, two, heard) && heard == 2,
+          "mic levels: the loudest channel counts, and a quiet device is still there");
+    check(!redux::hear(&gone, format, two, heard), "mic levels: a device Windows has reset is given up, not taken for silence");
+
     const int ownNow = redux::pcOwnMic();
     std::printf("      this PC records from %s\n", ownNow < 0 ? "nothing readable" : ownNow ? "a mic of its own" : "the stream");
 

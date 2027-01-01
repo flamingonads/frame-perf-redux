@@ -49,6 +49,36 @@ private:
     std::vector<int> done_;
 };
 
+/**
+ * Takes what the device has heard since the last call, each sample as loud as its loudest channel.
+ * @param heard counts the samples
+ * @return false when the device is gone. Windows resets it now and then, and then this client never hears again
+ */
+inline bool hear(IAudioCaptureClient* capture, const WAVEFORMATEX& format, PeakBins& bins, unsigned long long& heard) {
+    const unsigned channels = format.nChannels, bytes = format.wBitsPerSample / 8;  // Windows mixes in float, 32 bit
+    for (;;) {
+        UINT32 next = 0;
+        if (FAILED(capture->GetNextPacketSize(&next))) return false;
+        if (next == 0) return true;
+        BYTE* data = nullptr;
+        UINT32 frames = 0;
+        DWORD flags = 0;
+        if (FAILED(capture->GetBuffer(&data, &frames, &flags, nullptr, nullptr))) return false;
+        for (UINT32 k = 0; k < frames; ++k) {
+            double loudest = 0;
+            for (unsigned c = 0; c < channels && !(flags & AUDCLNT_BUFFERFLAGS_SILENT); ++c) {
+                const BYTE* at = data + (static_cast<size_t>(k) * channels + c) * bytes;
+                const double v = bytes == 4 ? *reinterpret_cast<const float*>(at)
+                                 : bytes == 2 ? *reinterpret_cast<const int16_t*>(at) / 32768.0 : 0;
+                if (std::fabs(v) > loudest) loudest = std::fabs(v);
+            }
+            bins.add(loudest);
+        }
+        heard += frames;
+        capture->ReleaseBuffer(frames);
+    }
+}
+
 /** @param game 1 the game records from the headset's microphone, 0 it doesn't, -1 no game */
 inline std::string micPacket(const std::vector<int>& peaks, int game) {
     std::string p = "{\"redux_mic\":1,\"game\":" + std::to_string(game) + ",\"peaks\":[";
@@ -166,32 +196,13 @@ private:
     void listen(IMMDevice* mic, IAudioCaptureClient* capture, const WAVEFORMATEX& format) {
         using Clock = std::chrono::steady_clock;
         PeakBins bins(format.nSamplesPerSec);
-        const unsigned channels = format.nChannels, bytes = format.wBitsPerSample / 8;  // Windows mixes in float, 32 bit
         const auto began = Clock::now();
         auto looked = began - std::chrono::seconds(5);
         unsigned long long heard = 0;
         int game = -1;
         while (!quit_) {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            UINT32 next = 0;
-            while (SUCCEEDED(capture->GetNextPacketSize(&next)) && next > 0) {
-                BYTE* data = nullptr;
-                UINT32 frames = 0;
-                DWORD flags = 0;
-                if (FAILED(capture->GetBuffer(&data, &frames, &flags, nullptr, nullptr))) break;
-                for (UINT32 k = 0; k < frames; ++k) {
-                    double loudest = 0;
-                    for (unsigned c = 0; c < channels && !(flags & AUDCLNT_BUFFERFLAGS_SILENT); ++c) {
-                        const BYTE* at = data + (static_cast<size_t>(k) * channels + c) * bytes;
-                        const double v = bytes == 4 ? *reinterpret_cast<const float*>(at)
-                                         : bytes == 2 ? *reinterpret_cast<const int16_t*>(at) / 32768.0 : 0;
-                        if (std::fabs(v) > loudest) loudest = std::fabs(v);
-                    }
-                    bins.add(loudest);
-                }
-                heard += frames;
-                capture->ReleaseBuffer(frames);
-            }
+            if (!hear(capture, format, bins, heard)) return;  // opened again the next time the panel asks, in a second
             // Nothing at all from the device is silence too, so the picture keeps moving
             const double ran = std::chrono::duration<double>(Clock::now() - began).count();
             const double behind = ran * format.nSamplesPerSec - static_cast<double>(heard);
