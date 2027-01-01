@@ -712,7 +712,7 @@ void TouchCard::drawTools(const Pen& pen, double now) {
         frame_perf_overlay::drawMicIcon(pen, cx + kIn, cy + c.h / 2, muted, kTextMuted);
         // The microphone, or why there is nothing to control. Both cards are the same microphone, so they share its
         // name, and say who hears it: everything on the headset, the game alone, or the PC
-        const char* why = feed && pcOwnMic_ ? "PC mic in use" : there ? nullptr : i == 0 ? "No mic" : feed ? "No PC feed" : "No game detected";
+        const char* why = feed && pcOwnMic_ ? "PC mic in use" : there ? nullptr : i == 0 ? "No mic" : feed ? "No PC feed" : "Game microphone not active";
         if (why != nullptr) deviceName(pen, c, why, there);
         else deviceName(pen, c, mic_.inName.empty() ? "Frame mic" : mic_.inName, true, i == 0 ? "System" : feed ? "PC" : "Game");
         const Button b = i == 0 ? MicAll : MicGame;
