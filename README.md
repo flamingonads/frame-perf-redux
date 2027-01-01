@@ -82,6 +82,8 @@ A small ball floats just ahead of each controller when it comes near the panel. 
   - Top ten apps by CPU, memory and estimated power
   - Three minute graphs of CPU, GPU, latency, bitrate, network, Wi-Fi signal and power
 
+![Side panel](docs/images/redux/side-panel.png)
+
 ### Placement and looks
 
 - Attach the panel to your head, either hand, or a fixed spot in the room
