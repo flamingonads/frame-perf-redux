@@ -2,7 +2,7 @@
 
 Changes this fork makes on top of [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay). The original's own history is in [its changelog](https://github.com/sasaken1102r/frame-perf-overlay/blob/main/CHANGELOG.md).
 
-## 1.2.0 (not released yet)
+## 1.2.0 (2027-01-02)
 
 Update both the panel and the PC helper: the benchmark, the top ten lists and the PC microphone need both.
 
