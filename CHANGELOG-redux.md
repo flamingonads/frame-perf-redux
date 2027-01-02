@@ -29,10 +29,15 @@ Update both the panel and the PC helper: the benchmark, the top ten lists and th
 - The Layout page has two sides, Always visible and Side panel, and offers this fork's own cards only.
 - The Streaming card shows only while a game runs on the PC.
 - When the PC's numbers drop out for a moment while streaming, its cards and pop-outs stay and the graphs show a gap. They now close a few seconds after the stream ends, not half a minute later.
+- The Game mic card hides when there is nothing to control, and comes back by itself.
+- Graphs show a gap for the time the headset was off.
+- While streaming without the PC helper, the benchmark asks for it.
+- The tools rest while the headset is off. A running countdown keeps its time.
 - The panel is in English only. The Japanese texts and documents are in the [original project](https://github.com/sasaken1102r/frame-perf-overlay).
 
 ### Fixed
 
+- Dragging a slider saves the settings once, when you let go.
 - Impossible frame times no longer spoil the graphs and averages.
 - Download and upload no longer count the same traffic twice.
 - PC helper:
