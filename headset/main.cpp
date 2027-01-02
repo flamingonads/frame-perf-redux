@@ -225,6 +225,7 @@ void printUsage() {
         "      --fake-latency-gap A B  with --fake-pc: no latency between second A and second B\n"
         "      --fake-pc-gap A B  with --fake-pc: no numbers from the PC between second A and second B\n"
         "      --fake-wifi D    fake the dongle link (D = signal in dBm, none = not connected, home:D = home Wi-Fi)\n"
+        "      --tools S        also draw the tools, with the side panel open or closed\n"
         "      --fake-throttle  fake SteamVR throttling the app to half rate (36 fps at 72 Hz, 50%% reprojection)\n"
         "      --fake-power P   fake in-game power: battery (on battery), charging (USB-C PD charger) or weak (a charger giving less than the draw)\n"
         "  --dump-settings-png PATH  without OpenVR, render the dashboard tab to a PNG and exit\n"
@@ -934,7 +935,6 @@ int runDumpFrameTimings(const Options& options) {
     return 0;
 }
 
-/** Applies a dashboard action to the config, to the panel, and saves the config file. */
 /** Room pin: the actions that need the headset pose, and the first placement.
  *  @return true if config.detachedPose changed */
 bool applyDetachedAction(SettingsAction action, Config& config, const VrOverlay& vr) {
@@ -948,13 +948,18 @@ bool applyDetachedAction(SettingsAction action, Config& config, const VrOverlay&
     return config.detachedPose != before;
 }
 
-/** @return true if a setting changed (that ends a drag in progress) */
+/**
+ * Applies a dashboard action to the config and to the panel, and saves the config file.
+ * @param save false while a slider is being dragged: the caller saves once when it is let go
+ * @return true if a setting changed (that ends a drag in progress)
+ */
 bool handleSettingsAction(SettingsAction action, Config& config, ConfigWatcher& watcher, VrOverlay& vr,
-                          double angleStepDeg = 1.0) {
+                          double angleStepDeg = 1.0, bool save = true) {
     bool changed = applySettingsAction(action, config, angleStepDeg);
     changed |= applyDetachedAction(action, config, vr);
     if (!changed) return false;
     vr.applyConfig(config);
+    if (!save) return true;
     std::string error;
     // Through the watcher, so an unreadable file is kept as config.json.bad instead of being overwritten
     if (!watcher.save(config, error)) std::fprintf(stderr, "[config] Saving failed: %s\n", error.c_str());
@@ -1493,13 +1498,13 @@ int runOverlay(const Options& options) {
         if (!watcher.save(config, error)) std::fprintf(stderr, "[config] Saving failed: %s\n", error.c_str());
         settingsDirty = true;
     };
-    // A color being dragged shows at once and is saved when the drag ends, however it ends
-    bool colorUnsaved = false;
-    const auto saveColor = [&]() {
-        if (!colorUnsaved) return;
+    // A color or slider being dragged shows at once and is saved when the drag ends, however it ends
+    bool dragUnsaved = false;
+    const auto saveDrag = [&]() {
+        if (!dragUnsaved) return;
         std::string error;
         if (!watcher.save(config, error)) std::fprintf(stderr, "[config] Saving failed: %s\n", error.c_str());
-        colorUnsaved = false;
+        dragUnsaved = false;
     };
     while (!gStopRequested && !userQuit) {
         ++loopCount;
@@ -1584,7 +1589,9 @@ int runOverlay(const Options& options) {
                     settingsDirty |= settings.pointerMove(input.x, input.y);
                     const SettingsAction drag = settings.takeDrag();
                     if (drag != SettingsAction::None) {
-                        settingChanged |= handleSettingsAction(drag, config, watcher, vr, settings.angleStepDeg());
+                        if (handleSettingsAction(drag, config, watcher, vr, settings.angleStepDeg(), false)) {
+                            settingChanged = dragUnsaved = true;
+                        }
                         settingsDirty = true;
                     }
                     break;
@@ -1650,10 +1657,10 @@ int runOverlay(const Options& options) {
             if (settings.takeColor(which, rgb)) {
                 (which == 0 ? config.colorCpu : which == 1 ? config.colorGpu : which == 2 ? config.colorFrame : config.colorBall) = rgb;
                 vr.applyConfig(config);
-                colorUnsaved = settingsDirty = true;
+                dragUnsaved = settingsDirty = true;
                 nextPanel = std::min(nextPanel, nowSeconds());
             }
-            if (!settings.pickingColor()) saveColor();
+            if (!settings.holding()) saveDrag();
             // An editor drop / palette / settings change goes through the compare-and-set
             uint32_t base = 0;
             frame_perf_overlay::Layout edited;
@@ -1699,7 +1706,7 @@ int runOverlay(const Options& options) {
             }
             if (settingsVisible && !nowVisible) {
                 settingsDirty |= settings.pointerLeave();  // cancel an editor drag
-                saveColor();  // the tab closed while a color was being dragged
+                saveDrag();  // the tab closed in the middle of a drag
             }
             settingsVisible = nowVisible;
             if (!visibility.dashboardVisible) scrollEventsLogged = 0;
@@ -1894,7 +1901,7 @@ int runOverlay(const Options& options) {
         }
         alertPlayer.tick();
 
-        // Test build: the stopwatch card and taps on it
+        // The tools, the pop-outs and the touch ball
         {
             auto read = [&](uint16_t id) {
                 const frame_perf_overlay::MetricValue* v = store.get(id);
@@ -1956,7 +1963,7 @@ int runOverlay(const Options& options) {
         waitForWake(wakeAt - now);
     }
 
-    saveColor();  // the app ends while a color is being dragged
+    saveDrag();  // the app ends in the middle of a drag
     // Same cleanup for SIGTERM / SIGINT, SteamVR quitting, vrserver vanishing, and Quit
     vr.shutdown();
     std::fprintf(stderr, "[VR] Shut down\n");

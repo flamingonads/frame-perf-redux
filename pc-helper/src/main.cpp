@@ -439,14 +439,18 @@ double readHwinfoCpuTemp() {
             double value, min, max, avg;
         };
 #pragma pack(pop)
+        // Only what lies inside the shared memory is read, whatever its header says
+        MEMORY_BASIC_INFORMATION region{};
+        const uint64_t size = VirtualQuery(base, &region, sizeof(region)) ? region.RegionSize : 0;
         const auto* h = reinterpret_cast<const Header*>(base);
-        if (h->signature == 0x53695748 /* "HWiS" */ && h->readingSize >= sizeof(Reading)) {
+        if (size >= sizeof(Header) && h->signature == 0x53695748 /* "HWiS" */ && h->readingSize >= sizeof(Reading) &&
+            h->readingOffset + static_cast<uint64_t>(h->readingCount) * h->readingSize <= size) {
             double any = NAN;
             for (uint32_t k = 0; k < h->readingCount; ++k) {
                 const auto* r = reinterpret_cast<const Reading*>(base + h->readingOffset + k * h->readingSize);
                 if (r->type != 1) continue;  // temperature
-                if (std::strcmp(r->labelOrig, "CPU Package") == 0) { result = r->value; break; }
-                if (std::isnan(any) && std::strstr(r->labelOrig, "CPU (Tctl/Tdie)")) any = r->value;
+                if (std::strncmp(r->labelOrig, "CPU Package", sizeof(r->labelOrig)) == 0) { result = r->value; break; }
+                if (std::isnan(any) && std::string(r->labelOrig, strnlen(r->labelOrig, sizeof(r->labelOrig))).find("CPU (Tctl/Tdie)") != std::string::npos) any = r->value;
             }
             if (std::isnan(result)) result = any;
         }

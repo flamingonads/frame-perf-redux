@@ -109,6 +109,9 @@ struct UiText {
     const char* editorNewColumn;     ///< the empty lane on the right
     const char* editorDropToRemove;  ///< palette card while a widget is dragged over it
     const char* paletteTitle;        ///< palette card title
+    const char* paletteTools;        ///< heading over the tool chips
+    const char* sideAlwaysVisible;   ///< heading over the main panel's columns
+    const char* sideHidden;          ///< heading over the side panel's column
     const char* paletteNetwork;      ///< palette chip for Network (the card's title names the link)
     const char* selectedNone;        ///< no widget selected
     const char* noSettings;          ///< the selected widget has no settings

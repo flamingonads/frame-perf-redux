@@ -36,7 +36,7 @@ const UiText kEnglish = {
     // Dashboard pages and the layout editor
     "Layout", "Placement",
     "Layout", "Drag a widget to move it, tap it to change its settings", "New column", "Drop here to remove",
-    "Widgets", "Network",
+    "Widgets", "Tools", "Always visible", "Side panel", "Network",
     "Tap a widget on the left to change it", "No settings", "Remove",
     "Saved", "Changed meanwhile, try again", "Couldn't save the layout",
     "Compact",

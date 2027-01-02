@@ -267,7 +267,12 @@ bool OverlayTexture::create(VulkanContext& context, int width, int height, std::
             destroy();
             return false;
         }
-        vkBindImageMemory(device, images_[i], imageMemory_[i], 0);
+        result = vkBindImageMemory(device, images_[i], imageMemory_[i], 0);
+        if (result != VK_SUCCESS) {
+            error = vkError("vkBindImageMemory", result);
+            destroy();
+            return false;
+        }
         imageUsed_[i] = false;
     }
 
@@ -299,15 +304,27 @@ bool OverlayTexture::create(VulkanContext& context, int width, int height, std::
         destroy();
         return false;
     }
-    vkBindBufferMemory(device, staging_, stagingMemory_, 0);
-    vkMapMemory(device, stagingMemory_, 0, bytes, 0, &stagingMapped_);
+    result = vkBindBufferMemory(device, staging_, stagingMemory_, 0);
+    if (result == VK_SUCCESS) result = vkMapMemory(device, stagingMemory_, 0, bytes, 0, &stagingMapped_);
+    if (result != VK_SUCCESS) {
+        error = vkError("vkMapMemory(staging)", result);
+        stagingMapped_ = nullptr;
+        destroy();
+        return false;
+    }
 
     VkCommandBufferAllocateInfo cmdInfo {};
     cmdInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     cmdInfo.commandPool = context.commandPool();
     cmdInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     cmdInfo.commandBufferCount = 1;
-    vkAllocateCommandBuffers(device, &cmdInfo, &commandBuffer_);
+    result = vkAllocateCommandBuffers(device, &cmdInfo, &commandBuffer_);
+    if (result != VK_SUCCESS) {
+        error = vkError("vkAllocateCommandBuffers", result);
+        commandBuffer_ = VK_NULL_HANDLE;
+        destroy();
+        return false;
+    }
 
     VkFenceCreateInfo fenceInfo {};
     fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
@@ -342,6 +359,7 @@ void OverlayTexture::destroy() {
         imageUsed_[i] = false;
     }
     fence_ = VK_NULL_HANDLE;
+    pending_ = false;
     commandBuffer_ = VK_NULL_HANDLE;
     stagingMapped_ = nullptr;
     staging_ = VK_NULL_HANDLE;
@@ -354,6 +372,14 @@ bool OverlayTexture::update(uint64_t overlayHandle, const uint8_t* rgba, std::st
         error = "the texture has not been created";
         return false;
     }
+    if (pending_) {  // the GPU may still be reading the buffer: leave it alone until it is done
+        const VkResult still = vkWaitForFences(context_->device(), 1, &fence_, VK_TRUE, 0);
+        if (still != VK_SUCCESS) {
+            error = vkError("vkWaitForFences(last transfer)", still);
+            return false;
+        }
+        pending_ = false;
+    }
     const int index = next_;
     next_ = 1 - next_;
     const VkImage image = images_[index];
@@ -363,7 +389,11 @@ bool OverlayTexture::update(uint64_t overlayHandle, const uint8_t* rgba, std::st
     VkCommandBufferBeginInfo begin {};
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(commandBuffer_, &begin);
+    VkResult result = vkBeginCommandBuffer(commandBuffer_, &begin);
+    if (result != VK_SUCCESS) {
+        error = vkError("vkBeginCommandBuffer", result);
+        return false;
+    }
 
     // To the transfer target layout (it was handed over as TRANSFER_SRC last time)
     VkImageMemoryBarrier toDst {};
@@ -392,14 +422,18 @@ bool OverlayTexture::update(uint64_t overlayHandle, const uint8_t* rgba, std::st
     toSrc.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     vkCmdPipelineBarrier(commandBuffer_, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0,
                          nullptr, 0, nullptr, 1, &toSrc);
-    vkEndCommandBuffer(commandBuffer_);
+    result = vkEndCommandBuffer(commandBuffer_);
+    if (result != VK_SUCCESS) {
+        error = vkError("vkEndCommandBuffer", result);
+        return false;
+    }
 
     VkSubmitInfo submit {};
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &commandBuffer_;
     vkResetFences(context_->device(), 1, &fence_);
-    VkResult result = vkQueueSubmit(context_->queue(), 1, &submit, fence_);
+    result = vkQueueSubmit(context_->queue(), 1, &submit, fence_);
     if (result != VK_SUCCESS) {
         error = vkError("vkQueueSubmit", result);
         return false;
@@ -407,6 +441,7 @@ bool OverlayTexture::update(uint64_t overlayHandle, const uint8_t* rgba, std::st
     // Waits for the transfer (a few hundred µs, the CPU sleeps meanwhile)
     result = vkWaitForFences(context_->device(), 1, &fence_, VK_TRUE, 1000000000ull);
     if (result != VK_SUCCESS) {
+        pending_ = true;
         error = vkError("vkWaitForFences", result);
         return false;
     }

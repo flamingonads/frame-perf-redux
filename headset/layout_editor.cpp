@@ -510,8 +510,8 @@ void LayoutEditor::drawLanes(const Pen& pen, const UiText& text) const {
     // The two sides and the line between them
     const EditorRect& hidden = lanes_.back();
     const double headY = viewport_.y - 4;
-    pen.text(viewport_.x, headY, "Always visible", 16, kTextMuted, true);
-    pen.text(hidden.x, headY, "Side panel", 16, kTextMuted, true);
+    pen.text(viewport_.x, headY, text.sideAlwaysVisible, 16, kTextMuted, true);
+    pen.text(hidden.x, headY, text.sideHidden, 16, kTextMuted, true);
     pen.color(kBorder);
     cairo_rectangle(cr, hidden.x - kSideGap / 2 - 1, viewport_.y - 16, 2, viewport_.h + 16);
     cairo_fill(cr);
@@ -632,7 +632,7 @@ void LayoutEditor::drawPalette(const Pen& pen, const UiText& text) const {
 
     for (const auto& [type, r] : chips_) {
         if (frame_perf_overlay::isTool(type)) {
-            pen.text(card.x + kCardPad, r.y - 10, "Tools", 20, kText, true);
+            pen.text(card.x + kCardPad, r.y - 10, text.paletteTools, 20, kText, true);
             break;
         }
     }

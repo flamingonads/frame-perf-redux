@@ -1,4 +1,4 @@
-// Test build: a 60 second frame benchmark. Pure logic, fed one compositor frame at a time.
+// The benchmark tool: a 60 second frame benchmark. Pure logic, fed one compositor frame at a time.
 #pragma once
 
 #include <vector>

@@ -484,7 +484,7 @@ double VrOverlay::updateTouch(const Config& config, bool worn, double now) {
     vr::IVROverlay* overlay = vr::VROverlay();
     if (touchHandle_ == 0) {
         vr::VROverlayHandle_t handle = vr::k_ulOverlayHandleInvalid;
-        if (!checkOverlay("CreateOverlay(touch)", overlay->CreateOverlay("fpr.touch.test", "FPR touch test", &handle))) return never;
+        if (!checkOverlay("CreateOverlay(touch)", overlay->CreateOverlay("fpr.touch.tools", "FPR tools", &handle))) return never;
         touchHandle_ = handle;
         touchShown_ = false;
         overlay->SetOverlaySortOrder(handle, 1);

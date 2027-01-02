@@ -1257,7 +1257,7 @@ void TouchCard::drawPower(const Pen& pen) {
          plugged ? number("%.1f V", p.inV) + " / " + number("%.2f A", p.inA) : "unplugged"},
         {"CHARGER OFFERS", number("%.0f W", p.offeredW),
          plugged ? number("%.0f V", p.offeredV) + " / " + number("%.0f A", p.offeredA) : ""},
-        {"BATTERY", number("%+.1f W", p.batteryW), p.batteryW < 0 ? "drawing" : "charging"},
+        {"BATTERY", number("%+.1f W", p.batteryW), p.batteryW < 0 ? "drawing" : p.batteryW > 0 ? "charging" : ""},
         {"BATTERY LEVEL", number("%.0f %%", p.batteryPct), number("%.2f V", p.batteryV)},
         {"BATTERY HEALTH", number("%.0f mAh", p.fullMah), number("%.0f cycles", p.cycles)},
         {"BATTERY TEMP", number("%.0f\u00b0C", p.tempC), ""},

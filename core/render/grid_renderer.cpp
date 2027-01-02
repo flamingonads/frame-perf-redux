@@ -87,7 +87,7 @@ bool sameGridGeometry(const GridGeometry& a, const GridGeometry& b) {
     for (size_t i = 0; i < a.slots.size(); ++i) {
         const auto& x = a.slots[i];
         const auto& y = b.slots[i];
-        if (x.column != y.column || x.x != y.x || x.y != y.y || x.w != y.w || x.h != y.h) return false;
+        if (x.widget.type != y.widget.type || x.column != y.column || x.x != y.x || x.y != y.y || x.w != y.w || x.h != y.h) return false;
     }
     return true;
 }

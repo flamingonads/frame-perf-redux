@@ -196,8 +196,8 @@ public:
      * @return false if there is none
      */
     bool takeColor(int& which, unsigned& rgb);
-    /** @return true while the pointer drags through the color box (the caller saves when it lets go) */
-    bool pickingColor() const { return pressed_ == SettingsAction::ColorField; }
+    /** @return true while the pointer holds a button, a slider or the color box (the caller saves when it lets go) */
+    bool holding() const { return pressed_ != SettingsAction::None; }
     /** Opens the color box (--dump-settings-png, tests) */
     void openColorBox(int which) { colorBox_ = which; colorPlaced_ = false; }
 

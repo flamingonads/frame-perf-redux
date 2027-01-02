@@ -114,4 +114,5 @@ private:
     void* stagingMapped_ = nullptr;
     VkCommandBuffer commandBuffer_ = VK_NULL_HANDLE;
     VkFence fence_ = VK_NULL_HANDLE;
+    bool pending_ = false;  ///< the last transfer had not finished when we stopped waiting for it
 };
