@@ -204,6 +204,11 @@ void testCompactHeights() {
     layout.columns[1].widgets = {inst(W::Power), inst(W::Battery, true)};
     CHECK(sameGridGeometry(layoutGrid(layout, &lowCtx), layoutGrid(layout, &highCtx)));
 
+    // another card of the same size in the same place is a change too
+    GridGeometry swapped = layoutGrid(layout, &lowCtx);
+    swapped.slots[0].widget.type = W::Power;
+    CHECK(!sameGridGeometry(layoutGrid(layout, &lowCtx), swapped));
+
     // toggling compact changes the geometry
     Layout toggled = layout;
     toggled.columns[0].widgets[1].compact = true;

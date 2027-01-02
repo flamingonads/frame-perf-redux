@@ -1318,12 +1318,12 @@ void testColorBox() {
     double x = 0, y = 0;
     CHECK(panel.buttonCenter(SettingsAction::ColorField, x, y));
     panel.pointerDown(x, y, 2);
-    CHECK(panel.pickingColor() && panel.takeColor(which, rgb) && which == 1 && rgb != config.colorGpu);
+    CHECK(panel.holding() && panel.takeColor(which, rgb) && which == 1 && rgb != config.colorGpu);
     const unsigned middle = rgb;
     CHECK(panel.pointerMove(x - 5000, y + 5000));  // past the corner: the last color of the edge
     CHECK(panel.takeColor(which, rgb) && rgb != middle && (rgb >> 16) > 200 && (rgb & 0xffff) == 0);
     panel.pointerUp(x, y);
-    CHECK(!panel.pickingColor() && !panel.takeColor(which, rgb));
+    CHECK(!panel.holding() && !panel.takeColor(which, rgb));
     press(SettingsAction::ColorReset);
     CHECK(panel.takeColor(which, rgb) && which == 1 && rgb == 0x58a6ff);
     press(SettingsAction::ColorDone);

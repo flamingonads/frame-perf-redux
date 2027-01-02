@@ -802,6 +802,7 @@ void controls(const std::string& directory) {
             CHECK(panel.pointerDown(x(2), 538, 3) == is(SettingsAction::FadeStart0, 2));
             panel.pointerMove(x(17), 538);
             CHECK(panel.takeDrag() == is(SettingsAction::FadeStart0, 17));
+            CHECK(panel.holding());  // not saved yet
             panel.pointerMove(x(17), 200);  // off the slider: nothing more
             CHECK(panel.takeDrag() == SettingsAction::None);
             panel.pointerUp(x(17), 200);
@@ -809,6 +810,7 @@ void controls(const std::string& directory) {
             panel.pointerMove(x(0), 538);
             CHECK(panel.takeDrag() == is(SettingsAction::FadeEnd0, 0));
             panel.pointerUp(x(0), 538);
+            CHECK(!panel.holding());  // let go: now it is saved
             panel.pointerLeave();
             panel.render(c, service, {});
             CHECK(panel.writePng(directory + "/" + (attach == SettingsAction::AttachLeft ? "left-" : "right-") + code + ".png"));
