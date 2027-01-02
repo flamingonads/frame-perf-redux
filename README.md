@@ -5,7 +5,7 @@
 
 **Feature overview**
 
-- Performance metrics & tools in an intuitive interface 
+- Performance metrics & tools in an intuitive interface
 - Steam Frame native app with optional Windows helper app
 - Switches metrics automatically between standalone and streaming usage
 - Fully customizable interface with widgets, interactive tools and expanding pop-outs
@@ -35,7 +35,7 @@ The main panel is always visible, while the side panel is opened by touching the
 
 #### Pop-outs
 
-Pop-outs activate when hovering over a panel that provides additional information. How they close is configurable (when the hover ends or by tapping again).
+Pop-outs activate when hovering over a widget that provides additional information. How they close is configurable (when the hover ends or by tapping again).
 
 ![Pop-outs show only while the touch ball is over the widget](docs/images/redux/popout-hover.gif)
 
@@ -107,23 +107,23 @@ Pop-outs activate when hovering over a panel that provides additional informatio
 
 ![Frame mic](docs/images/redux/module-frame-mic.png)
 
-- **Game/PC mic:** Volume slider, voice activity indicator, mute button. Hidden when PC or game are not connected
+- **Game/PC mic:** Volume slider, voice activity indicator, mute button. Hidden when the PC or game is not connected
 
 ![Game mic](docs/images/redux/module-game-mic.png)
 
 #### Dual microphone mute function
 
 - **Standalone:** Game and system can be muted independently, allowing the in-game microphone to be muted while background voice chats (Discord in a browser) remain active.
-- **Streaming:** PC and Frame mics can be muted independently, allowing all mic traffic from the PC to be muted while all mic traffic from the Frame remains active. Allows game chats on the PC to be muted while background voice chats on Frame (Discord in a browser) remain active.
+- **Streaming:** PC and Frame mics can be muted independently, allowing all mic traffic from the PC to be muted while all mic traffic from the Frame remains active. This allows game chats on the PC to be muted while background voice chats on the Frame (Discord in a browser) remain active.
 
 ### Other features
 
 - **Playspace center marker:** Can be turned off
-- **Configurable touch ball:** Touch-only interactions prevent accidental click interactions with games running behind the overlays
+- **Configurable touch indicator:** Touch-only interactions prevent accidental clicks in games running behind the overlays
 - **Drag-and-drop layout menu**
 - **Customizable accent colors**
 - **Customizable panel attachment:** World, wrist or head, with profile system
-- **Customizable voice alerts**: Volume, thresholds, on/off, sound test function
+- **Customizable voice alerts:** Volume, thresholds, on/off, sound test function
 
 ![Layout page](docs/images/redux/settings-layout.png)
 
@@ -135,8 +135,8 @@ Pop-outs activate when hovering over a panel that provides additional informatio
 
 Power usage of all panels has been tested and optimized.
 
-- **All panels hidden:** No measurable power draw when no panels are visible, about 1% of one CPU core
-- **Main panel with all widgets visible:** About 0.2 W or 3% of one CPU core. Please note usage might spike for a moment during the wrist-raise movement.
+- **All panels hidden:** No measurable power draw, about 1% of one CPU core
+- **Main panel with all widgets visible:** About 0.2 W or 3% of one CPU core. Please note that usage might spike for a moment during the wrist-raise movement.
 - **Main panel with all widgets and side panel with all tools visible:** About 0.5 W or 4% of one CPU core.
 - **Main panel with all widgets, tools and pop-outs visible:** Under 1 W or about 7% of one CPU core. Testing with all panels was noisy and results were inconsistent.
 
@@ -154,18 +154,18 @@ Power usage of all panels has been tested and optimized.
 **Changed**
 
 - Slimmer design, with the overview split into separate cards
-- The Streaming card shows only while a game runs on the PC
+- The PC card, PC memory and Streaming card show only while a game runs on the PC
 - Game mic card hides when there is nothing to control
-- English only, since I cannot proof-read the Japanese wording from the original project.
+- English only, since I cannot proofread the Japanese wording from the original project
 
 **Fixed**
 
 - PC GPU time when streaming
-- Frames dropped no longer counts loading screens and standby
+- The dropped frames count no longer includes loading screens and standby
 - Infinite frame-time spikes no longer show as numerical values
 - Download and upload no longer count the same traffic twice
 
-Make sure to update both the panel and the PC helper. 
+Make sure to update both the panel and the PC helper.
 
 Past changes: [CHANGELOG-redux.md](CHANGELOG-redux.md).
 
@@ -177,7 +177,7 @@ Open Konsole on the Steam Frame or SSH in:
 curl -fsSL https://raw.githubusercontent.com/flamingonads/frame-perf-redux/redux/install-redux.sh | sh
 ```
 
-The script ([install-redux.sh](install-redux.sh)) downloads the latest release of this fork from GitHub, checks it against the release's `SHA256SUMS`, makes sure the archive holds only plain files, and runs the release's own `install.sh`. No sudo required, everything goes into your home folder, so SteamOS updates don't remove it. Run the same command again to update.
+The script ([install-redux.sh](install-redux.sh)) downloads the latest release of this fork from GitHub, checks it against the release's `SHA256SUMS`, makes sure the archive holds only plain files, and runs the release's own `install.sh`. No sudo required: everything goes into your home folder, so SteamOS updates don't remove it. Run the same command again to update.
 
 - Uninstall: `curl -fsSL https://raw.githubusercontent.com/flamingonads/frame-perf-redux/redux/install-redux.sh | sh -s -- uninstall`
 - Install without autostart: add `-s -- --no-autostart` the same way.
@@ -202,8 +202,8 @@ Please report issues with FPR [here in frame-perf-redux](https://github.com/flam
 
 ## Credits
 
-FPR is based on [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay) by sasaken1102r and its fork [frame-perf-hud](https://github.com/finaea/frame-perf-hud) by finaea. This fork is not affiliated with the original project. Praised be their names. 
+FPR is based on [frame-perf-overlay](https://github.com/sasaken1102r/frame-perf-overlay) by sasaken1102r and its fork [frame-perf-hud](https://github.com/finaea/frame-perf-hud) by finaea. This fork is not affiliated with the original project. Praised be their names.
 
 ## AI disclaimer
 
-This is a personal project to meet my own overlay needs. I invested a lot of time designing, testing and revising FPR. Sadly, I do not have a dev skill-set, and had to rely on AI for the coding work. I fully understand if that's not your thing!
+I invested a lot of time designing, testing and revising FPR, but all coding has been done by AI.
