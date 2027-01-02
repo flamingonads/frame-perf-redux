@@ -1,7 +1,7 @@
 # FPR - Frame Perf Redux
 ## A VR Performance Overlay for Steam Frame
 
-![[fpr-demo.mp4]]
+https://github.com/user-attachments/assets/915bac60-a7ee-4a7b-9b31-867d15cfb3d0
 
 **Feature overview**
 
