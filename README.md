@@ -37,7 +37,7 @@ The main panel is always visible, while the side panel is opened by touching the
 
 Pop-outs activate when hovering over a widget that provides additional information. How they close is configurable (when the hover ends or by tapping again).
 
-![Pop-outs show only while the touch ball is over the widget](docs/images/redux/popout-hover.gif)
+![Pop-outs show only while the touch indicator is over the widget](docs/images/redux/popout-hover.gif)
 
 #### Widgets
 
@@ -144,7 +144,7 @@ Power usage of all panels has been tested and optimized.
 
 **New**
 
-- Touch ball interactions to open pop-outs and the side panel
+- Touch indicator interactions to open pop-outs and the side panel
 - Side panel with benchmark, countdown, stopwatch, volume and mic controls
 - Pop-outs with top ten apps and three-minute graphs
 - Attach the panel to a fixed spot in the room

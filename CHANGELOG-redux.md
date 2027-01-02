@@ -8,17 +8,17 @@ Update both the panel and the PC helper: the benchmark, the top ten lists and th
 
 ### New
 
-- **Touch ball:** a small ball floats just ahead of each controller when it comes near the panel. Touch the panel with it to use the tools below, in a game too. No laser and no button press.
+- **Touch indicator:** a small ball floats just ahead of each controller when it comes near the panel. Touch the panel with it to use the tools below, in a game too. No laser and no button press.
 - **Side panel** with tools, opened from the arrows beside the panel. Any tool can also be placed on the main panel (Layout page).
   - **Benchmark:** 60 seconds of average fps, reprojection, and CPU and GPU times. While streaming it measures the PC.
   - **Countdown** (with a sound at the end, its volume and switch are on the Alerts page) and **stopwatch**.
   - **Volume:** level, mute and switching between audio outputs.
   - **Frame mic** and **Game mic:** level and mute for the whole headset, or for the game alone. While streaming the second one is the PC mic, so you can mute the PC and still talk in an app on the Frame. Five small bars show when a mic picks up your voice.
-- **Pop-outs:** hold the ball over a reading for more detail.
+- **Pop-outs:** hold the touch indicator over a reading for more detail.
   - Top ten apps by CPU, memory and estimated power, for the Frame and for the PC.
   - Three minute graphs of CPU, GPU, latency, bitrate, network, Wi-Fi signal and power.
 - **Pin the panel in the room:** Attach to Room keeps it in one spot in your playspace. Ported from [frame-perf-hud](https://github.com/finaea/frame-perf-hud).
-- **Your own colors** for CPU, GPU, Frame and the touch ball (Options page).
+- **Your own colors** for CPU, GPU, Frame and the touch indicator (Options page).
 - **Profiles** also remember where the panel is attached, its position, size and opacity.
 - **Fade on tilt** has its own start and end angle.
 
