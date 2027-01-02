@@ -308,6 +308,7 @@ constexpr uint16_t kPcHelperMismatch = 2424; ///< enum: 0 matches, 1 helper olde
 constexpr uint16_t kPcHelperMissing = 2425;  ///< enum: 1 while the Frame streams and no helper has been heard
 constexpr uint16_t kPcRenderAutoPct = 2427;  ///< what SteamVR's Auto comes to, % (kPcRenderVrPct is -1 then)
 constexpr uint16_t kPcHeld = 2428;           ///< enum: 1 no numbers for a moment while the stream goes on, 2 the same and a game ran
+constexpr uint16_t kPcGameOn = 2429;         ///< enum: 1 while a game runs on the PC, also through a gap in its numbers
 constexpr uint16_t kPcGameSeconds = 2426;    ///< how long the streamed game has run (helpers after 1.1.3)
 // Streaming (widget 25): averages over the last second, ms
 constexpr uint16_t kStreamTotalMs = 2500;   ///< game frame submitted to shown in the headset

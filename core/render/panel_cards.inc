@@ -363,13 +363,19 @@ void drawSegmentBattery(const Pen& pen, double x, double cy, double pct, double 
 
 constexpr int kHelperNoticeH = 30;  // the "no PC helper" line
 
-/** The PC helper sends: the PC performance card shows */
 /** The PC's numbers stopped for a moment while the stream goes on: its parts stay and show the gap */
 bool pcHeld(const WidgetContext& ctx) { return ok(ctx, kPcHeld) && i(ctx, kPcHeld) != 0; }
 
+/** Connected to a PC whose helper sends, with or without a game */
 bool pcStreaming(const WidgetContext& ctx) {
     return ok(ctx, kPcCpuPct) || ok(ctx, kPcGpuPct) || ok(ctx, kPcFps) || pcHeld(ctx);
 }
+
+/** A game runs on the PC, as far as is known: it stays so while the numbers are away */
+bool pcGameRuns(const WidgetContext& ctx) { return ok(ctx, kPcGameOn) && i(ctx, kPcGameOn) != 0; }
+
+/** The PC's own parts show: its performance card, its memory bars and the Streaming card */
+bool pcShown(const WidgetContext& ctx) { return pcStreaming(ctx) && pcGameRuns(ctx); }
 
 /** A game on the PC gives the frame rate, or did until the numbers stopped */
 bool pcGame(const WidgetContext& ctx) { return ok(ctx, kPcFps) || (ok(ctx, kPcHeld) && i(ctx, kPcHeld) == 2); }
@@ -495,7 +501,7 @@ void drawDeviceBox(const Pen& pen, double x, double y, bool isPc, const WidgetCo
     if (isPc) iconPc(pen, x + kL, tcy, kTextMuted);
     else iconHeadset(pen, x + kL - 1, tcy, kTextMuted);
     // Standalone there is only the headset: its symbol says enough
-    if (pcStreaming(ctx)) pen.text(x + kColX, base, isPc ? "PC" : "Frame", 15, kTextMuted, true);
+    if (pcShown(ctx)) pen.text(x + kColX, base, isPc ? "PC" : "Frame", 15, kTextMuted, true);
 
     // Fan, ending where the graphs end: "[GPU] [fan] 1,450 rpm"
     double rx = x + kGx + kGw;
@@ -814,7 +820,7 @@ struct BarPart {
 void drawMemory(const Pen& pen, double x, double y, const WidgetContext& ctx) {
     const double used = f(ctx, kRamUsedGib), total = f(ctx, kRamTotalGib);
     double gpu = f(ctx, kGpuMemGib);
-    const bool pc = pcStreaming(ctx);
+    const bool pc = pcShown(ctx);
     const char* heading = "Memory";
     if (std::isnan(gpu) || gpu > used) gpu = std::isnan(gpu) || std::isnan(used) ? 0.0 : used;
     const std::string amount = std::isnan(used) ? "--" : num(used, 1) + " / " + num(total, 1) + " GB";

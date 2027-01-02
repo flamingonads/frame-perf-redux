@@ -587,6 +587,7 @@ void testFpsResolutionFits() {
     const auto draw = [&](double fps, double hz, double vr, double autoPct, double game, int dropped, const char* png) {
         MetricStore store;
         store.setF32(metric::kPcFps, fps, kNow);
+        store.setEnum(metric::kPcGameOn, 1, kNow);
         store.setF32(metric::kPcDisplayHz, hz, kNow);
         store.setF32(metric::kPcRenderW, 4096, kNow);
         store.setF32(metric::kPcRenderH, 4096, kNow);
@@ -688,6 +689,7 @@ void testMemoryAmountInvertsOverTheBar() {
         store.setF32(metric::kRamTotalGib, 10.0, kNow);
         if (pcUsed > 0) {
             store.setF32(metric::kPcCpuPct, 10, kNow);
+            store.setEnum(metric::kPcGameOn, 1, kNow);
             store.setF32(metric::kPcRamUsedGib, pcUsed, kNow);
             store.setF32(metric::kPcRamTotalGib, 40.0, kNow);
         }
@@ -705,6 +707,7 @@ void testFullMemoryHasNoWarningColor() {
     store.setF32(metric::kRamUsedGib, 13.5, kNow);
     store.setF32(metric::kRamTotalGib, 15.3, kNow);
     store.setF32(metric::kPcFps, 90, kNow);
+    store.setEnum(metric::kPcGameOn, 1, kNow);
     store.setF32(metric::kPcRamUsedGib, 28.2, kNow);
     store.setF32(metric::kPcRamTotalGib, 32, kNow);
     store.setF32(metric::kPcVramUsedGib, 8.8, kNow);
@@ -726,6 +729,7 @@ void testPcTemperatureLimits() {
     const auto draw = [&](uint16_t id, double degrees) {
         MetricStore store;
         store.setF32(metric::kPcFps, 90, kNow);
+        store.setEnum(metric::kPcGameOn, 1, kNow);
         store.setF32(id, degrees, kNow);
         GridRenderer renderer(fonts());
         renderer.setLayout(oneWidget(inst(id == metric::kTempGpuC ? W::FramePerf : W::PcPerf, false)));
@@ -786,6 +790,7 @@ void testStreamingCardHoldsThroughGap() {
         return widgetHeight(inst(W::Streaming, false), &ctx);
     };
     store.setF32(metric::kPcFps, 80, 1.0);
+    store.setEnum(metric::kPcGameOn, 1, 1.0);
     CHECK(height(kNow) == 0);  // no latency yet
     store.setF32(metric::kStreamTotalMs, 60, 1.0);
     CHECK(height(kNow + 1) > 0);
@@ -796,14 +801,17 @@ void testStreamingCardHoldsThroughGap() {
     CHECK(height(kNow + 70) > 0);
     store.setNa(metric::kStreamTotalMs, Reason::ReadFailed, 4.0);
     store.setNa(metric::kPcFps, Reason::ReadFailed, 4.0);
+    store.setEnum(metric::kPcGameOn, 0, 4.0);
     CHECK(height(kNow + 71) == 0);  // the PC went quiet: the stream is over
     // Connected with no game on the PC: latency reads, the card stays away and comes with the game
     store.setF32(metric::kPcCpuPct, 8, 5.0);
     store.setF32(metric::kStreamTotalMs, 47, 5.0);
     CHECK(height(kNow + 80) == 0);
     store.setF32(metric::kPcFps, 90, 6.0);
+    store.setEnum(metric::kPcGameOn, 1, 6.0);
     CHECK(height(kNow + 81) > 0);
     store.setNa(metric::kPcFps, Reason::NotConnected, 7.0);
+    store.setEnum(metric::kPcGameOn, 0, 7.0);
     CHECK(height(kNow + 82) == 0);
 }
 
@@ -821,9 +829,11 @@ void testPcCardsAreHeld() {
     const auto stop = [&](int held) {
         for (const uint16_t id : {metric::kPcFps, metric::kPcCpuPct, metric::kStreamTotalMs}) store.setNa(id, Reason::NotConnected, kNow);
         store.setEnum(metric::kPcHeld, held, kNow);
+        if (held == 0) store.setEnum(metric::kPcGameOn, 0, kNow);
     };
     const std::vector<int> standalone = heights();
     store.setF32(metric::kPcFps, 90, kNow);
+    store.setEnum(metric::kPcGameOn, 1, kNow);
     store.setF32(metric::kPcCpuPct, 30, kNow);
     store.setF32(metric::kStreamTotalMs, 60, kNow);
     const std::vector<int> streaming = heights();
@@ -834,11 +844,11 @@ void testPcCardsAreHeld() {
     CHECK(heights() == streaming);
     stop(0);
     CHECK(heights() == standalone);
-    // Nothing ran on the PC: the Streaming card was away and stays away
+    // Connected with no game on the PC: its parts are away and stay away
     store.setF32(metric::kPcCpuPct, 30, kNow);
     const std::vector<int> idle = heights();
     stop(1);
-    CHECK(heights() == idle && idle[2] == 0);
+    CHECK(heights() == idle && idle == standalone);
     stop(0);
     CHECK(heights() == standalone);
 }

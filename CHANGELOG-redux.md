@@ -27,7 +27,7 @@ Update both the panel and the PC helper: the benchmark, the top ten lists and th
 - New, slimmer panel design. The overview is now separate cards: Time/Game, FPS/Resolution, Frame and PC.
 - Resolution shows the final size, with SteamVR's global multiplier and the game's own on lines of their own.
 - The Layout page has two sides, Always visible and Side panel, and offers this fork's own cards only.
-- The Streaming card shows only while a game runs on the PC.
+- The PC performance card, the PC's memory bars and the Streaming card show only while a game runs on the PC. They go a few seconds after the game closes.
 - When the PC's numbers drop out for a moment while streaming, its cards and pop-outs stay and the graphs show a gap. They now close a few seconds after the stream ends, not half a minute later.
 - The Game mic card hides when there is nothing to control, and comes back by itself.
 - Graphs show a gap for the time the headset was off.

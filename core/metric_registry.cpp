@@ -252,6 +252,7 @@ const std::vector<MetricDef> kRegistry = {
     {metric::kPcHelperMismatch, "pc.helper_mismatch", "", W::PcStats, S::PcLink, kPcLinkMs, T::Enum},
     {metric::kPcHelperMissing, "pc.helper_missing", "", W::PcStats, S::PcLink, kPcLinkMs, T::Enum},
     {metric::kPcHeld, "pc.held", "", W::PcStats, S::PcLink, kPcLinkMs, T::Enum},
+    {metric::kPcGameOn, "pc.game_on", "", W::PcStats, S::PcLink, kPcLinkMs, T::Enum},
     {metric::kPcGameSeconds, "pc.game_seconds", "s", W::PcStats, S::PcLink, kPcLinkMs, T::F32},
     {metric::kStreamTotalMs, "stream.total_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},
     {metric::kStreamTotalP95Ms, "stream.total_p95_ms", "ms", W::Streaming, S::PcLink, kPcLinkMs, T::F32},

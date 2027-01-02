@@ -777,6 +777,7 @@ int runDumpPng(const Options& options) {
                                     kPcGameName, kPcRenderW, kPcRenderH, kPcRenderVrPct, kPcRenderAutoPct,
                                     kPcRenderGamePct})
                     store.setNa(id, frame_perf_overlay::Reason::NotConnected, t);
+                store.setEnum(kPcGameOn, 0, t);
             }
             if (k >= options.fakeGapFrom && k < options.fakeGapTo) {
                 using namespace frame_perf_overlay::metric;
@@ -1911,7 +1912,7 @@ int runOverlay(const Options& options) {
             auto set = [&](uint16_t id) { return store.intOr(id, 0) != 0; };
             const bool noHelper = set(metric::kPcHelperMissing);
             vr.setPcStreaming(read(metric::kPcCpuPct) || read(metric::kPcGpuPct) || read(metric::kPcFps) ||
-                              set(metric::kPcHeld) || noHelper, noHelper);
+                              set(metric::kPcHeld) || noHelper, noHelper, set(metric::kPcGameOn));
             vr.addPcFrames(bridge.takePcFrames(), bridge.pcSendsFrames(), nowSeconds());
             vr.setPcTop(bridge.pcTop());
             const auto hasGameMic = [](const std::vector<frame_perf_overlay::WidgetInstance>& widgets) {

@@ -297,7 +297,7 @@ public:
      */
     double updateTouch(const Config& config, bool worn, double now);
     /** @return true once after the countdown timer reached zero */
-    void setPcStreaming(bool streaming, bool noHelper) { pcStreaming_ = streaming, pcNoHelper_ = noHelper; }
+    void setPcStreaming(bool streaming, bool noHelper, bool game) { pcStreaming_ = streaming, pcNoHelper_ = noHelper, pcGame_ = game; }
     /** The layout has the Game mic card, shown or not: a game is watched for, so the card can come back */
     void setGameMicPlaced(bool placed) { gameMicPlaced_ = placed; }
     bool gameMicIdle() const { return touchCard_.gameMicIdle(); }
@@ -357,7 +357,7 @@ private:
     TouchCard touchCard_;
     bool popListShown_ = false;
     bool timerEnded_ = false;
-    bool pcStreaming_ = false, pcNoHelper_ = false;
+    bool pcStreaming_ = false, pcNoHelper_ = false, pcGame_ = false;
     unsigned pcTopVersion_ = 0;
     MicControl mic_;
     MicLevels micLevels_;

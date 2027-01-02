@@ -472,11 +472,11 @@ bool TouchCard::update(int hand, bool tracked, double u, double v, double z, dou
     if (h.near && z <= kTouchHoverM + (h.hover != NoPop ? kTouchHoverKeepM : 0)) {
         if (frame_.w > 0 && in(frame_.x, frame_.y, frame_.w, frame_.h)) {
             found = px < frame_.x + kTouchGraphX - (h.hover == PopGraphs ? slack : 0) ? PopList : PopGraphs;
-        } else if (pc_ && pcBox_.h >= kTouchFrameBoxH && in(pcBox_.x, pcBox_.y, pcBox_.w, pcBox_.h)) {
+        } else if (pcNumbers_ && pcBox_.h >= kTouchFrameBoxH && in(pcBox_.x, pcBox_.y, pcBox_.w, pcBox_.h)) {
             found = px < pcBox_.x + kTouchGraphX - (h.hover == PopPcGraphs ? slack : 0) ? PopPcList : PopPcGraphs;
         } else if (memory_.w > 0 && in(memory_.x, memory_.y, memory_.w, memory_.h)) {
-            found = pc_ ? PopMemory : PopList;
-        } else if (pc_ && streaming_.w > 0 && streaming_.h > 0 && in(streaming_.x, streaming_.y, streaming_.w, streaming_.h)) {
+            found = pcNumbers_ ? PopMemory : PopList;
+        } else if (pcNumbers_ && streaming_.w > 0 && streaming_.h > 0 && in(streaming_.x, streaming_.y, streaming_.w, streaming_.h)) {
             found = PopStream;
         } else if (power_.w > 0 && in(power_.x, power_.y, power_.w, power_.h)) {
             found = PopPower;
@@ -555,12 +555,12 @@ double TouchCard::timer(double now) const {
     return tmRunning_ ? std::max(0.0, tmEndsAt_ - now) : tmLeft_;
 }
 
-void TouchCard::setSource(bool pcStreaming, double hz, bool noHelper) {
+void TouchCard::setSource(bool pcStreaming, double hz, bool noHelper, bool game) {
     if (hz > 1) budgetMs_ = 1000.0 / hz;
     // While streaming the headset's own figures say nothing about the game: a headset run is dropped. A PC run is
     // kept through a gap in the PC's numbers
     if (pcStreaming && !pc_ && bench_.state() != Benchmark::State::Idle && !benchPc_) bench_.reset();
-    const bool numbers = pcStreaming && !noHelper;
+    const bool numbers = pcStreaming && !noHelper && game;  // as the PC's cards
     if (pcNumbers_ && !numbers) {  // the PC's pop-outs have nothing to show, and their spots are gone
         for (Pop p : {PopPcGraphs, PopPcList, PopMemory, PopStream}) close(p);
     }

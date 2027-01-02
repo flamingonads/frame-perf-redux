@@ -65,6 +65,7 @@ void setPcNa(MetricStore& store, Reason reason, double now) {
     store.setNa(metric::kPcDropped, reason, now);
     store.setNa(metric::kPcDropRecent, reason, now);
     store.setEnum(metric::kPcHeld, 0, now);
+    store.setEnum(metric::kPcGameOn, 0, now);
 }
 
 void holdPc(MetricStore& store, bool game, double now) {
@@ -172,6 +173,12 @@ bool applyPcPacket(const std::string& packet, MetricStore& store, double now) {
     const JsonValue* recent = root.get("dropped_recent");
     store.setEnum(metric::kPcDropRecent, recent != nullptr && recent->isNumber() && recent->number != 0 ? 1 : 0, now);
     store.setEnum(metric::kPcHeld, 0, now);
+    // The helper sends these two only while a game runs (up to 1.1.3 just the first)
+    const auto has = [&](uint16_t id) {
+        const auto* v = store.get(id);
+        return v != nullptr && v->ok;
+    };
+    store.setEnum(metric::kPcGameOn, has(metric::kPcFps) || has(metric::kPcGameSeconds) ? 1 : 0, now);
     return true;
 }
 
@@ -231,10 +238,12 @@ void PcLink::quiet(MetricStore& store, double now, bool expired) {
     const bool lists = !top_.cpu.empty() || !top_.ram.empty();
     if (held_) {
         if (lists && !top_.old) top_.old = true, ++top_.version;
+        noGameSince_ = -1.0;
         holdPc(store, gameRan_, now);
         return;
     }
     if (lists) top_ = {{}, {}, false, false, top_.version + 1};
+    gameOn_ = false;
     setPcNa(store, Reason::NotConnected, now);
     if (expired) streamOver_ = false;  // the helper noticed too: what it sends next is a new stream
 }
@@ -320,6 +329,15 @@ void PcLink::poll(MetricStore& store, double now) {
             const auto* fps = store.get(metric::kPcFps);
             gameRan_ = fps != nullptr && fps->ok;
             held_ = false;
+            // Only the helper itself says that a game closed, and for a few seconds on end. No numbers say nothing
+            if (store.intOr(metric::kPcGameOn, 0) != 0) {
+                gameOn_ = true;
+                noGameSince_ = -1.0;
+            } else if (gameOn_) {
+                if (noGameSince_ < 0.0) noGameSince_ = now;
+                if (now - noGameSince_ >= kGameGoneSec) gameOn_ = false;
+                else store.setEnum(metric::kPcGameOn, 1, now);
+            }
             helperAddress_ = sender.sin_addr.s_addr;
             helperPort_ = sender.sin_port;
             heard_ = now - age;

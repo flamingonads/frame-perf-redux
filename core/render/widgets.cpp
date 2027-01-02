@@ -1224,8 +1224,8 @@ int widgetHeight(const WidgetInstance& w, const WidgetContext* ctx) {
         case WidgetType::FramePerf: return kTwoUnitH;
         // Only while the PC streams; one line without its helper
         case WidgetType::PcPerf:
-            return ctx == nullptr || pcStreaming(*ctx) ? kTwoUnitH : pcHelperMissing(*ctx) ? kHelperNoticeH : 0;
-        case WidgetType::Memory: return ctx != nullptr && pcStreaming(*ctx) ? kMemoryPcH : kMemoryH;
+            return ctx == nullptr || pcShown(*ctx) ? kTwoUnitH : pcHelperMissing(*ctx) ? kHelperNoticeH : 0;
+        case WidgetType::Memory: return ctx != nullptr && pcShown(*ctx) ? kMemoryPcH : kMemoryH;
         case WidgetType::LinkAudio: return kLinkAudioH;
         case WidgetType::PowerBattery: return kPowerBatteryH;
         // No height while the PC helper is silent: the cards disappear
@@ -1337,7 +1337,7 @@ void drawWidgetDynamic(const Pen& pen, double x, double y, const WidgetInstance&
         case WidgetType::Overview: drawFpsResolution(pen, x, y, ctx); break;
         case WidgetType::FramePerf: drawDeviceBox(pen, x, y, false, ctx, history.c, history.d, frameBudgetMs(ctx)); break;
         case WidgetType::PcPerf:
-            if (pcStreaming(ctx)) drawDeviceBox(pen, x, y, true, ctx, history.a, history.b, frameBudgetMs(ctx));
+            if (pcShown(ctx)) drawDeviceBox(pen, x, y, true, ctx, history.a, history.b, frameBudgetMs(ctx));
             else if (pcHelperMissing(ctx)) drawHelperNotice(pen, x, y);
             break;
         case WidgetType::Memory: drawMemory(pen, x, y, ctx); break;

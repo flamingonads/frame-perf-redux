@@ -100,6 +100,9 @@ public:
     /** How long a stream may run without the helper before the panel says so. */
     static constexpr double kMissingSec = 30.0;
 
+    /** How long the helper must say that no game runs before the game counts as closed. */
+    static constexpr double kGameGoneSec = 3.0;
+
     /** The Alerts page's "PC helper warning" switch. */
     void setMissingWarning(bool on) { warnMissing_ = on; }
 
@@ -118,6 +121,8 @@ private:
     unsigned short helperPort_ = 0;
     bool warnMissing_ = true;
     bool gameRan_ = false;      ///< in the newest packet
+    bool gameOn_ = false;       ///< a game runs on the PC (metric kPcGameOn)
+    double noGameSince_ = -1.0; ///< since when the helper says there is none, -1 while there is
     bool held_ = false;         ///< the numbers stopped, the stream goes on
     StreamFinder stream_;
     double streamSince_ = 0.0;  ///< StreamFinder's answer

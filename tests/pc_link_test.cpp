@@ -179,6 +179,32 @@ void heldWhileTheStreamGoesOn() {
     sleepFor(PcLink::kExpireSec + 0.3);
     poll(600);
     check(flag(metric::kPcHeld) == 0 && !has(metric::kPcGameName), "ended in standby: gone at once");
+
+    // The game closes while the PC stays connected, and how that differs from a dropout
+    static const std::string kIdle = "{\"redux_pc\":1,\"cpu\":4,\"hz\":90,\"lat_total\":47}";
+    const auto idle = [&](int polls) {
+        for (int k = 0; k < polls; ++k) helper.raw(kIdle), poll();
+    };
+    proc.start(303);
+    sending(24);
+    check(flag(metric::kPcGameOn) == 1, "a game runs");
+    silence();
+    for (int k = 0; k < 20; ++k) poll();
+    check(flag(metric::kPcGameOn) == 1 && flag(metric::kPcHeld) == 2, "a dropout of 10 s: the game is still on");
+    idle(4);
+    check(flag(metric::kPcGameOn) == 1, "no game for 2 s: not yet");
+    sending(1);
+    idle(4);
+    check(flag(metric::kPcGameOn) == 1, "one reading with the game starts the wait again");
+    silence();
+    idle(4);
+    check(flag(metric::kPcGameOn) == 1, "so does a dropout");
+    idle(4);
+    check(flag(metric::kPcGameOn) == 0 && cpu(store) == 4, "closed, the PC still connected");
+    silence();
+    check(flag(metric::kPcGameOn) == 0 && flag(metric::kPcHeld) == 1, "a dropout with no game brings nothing back");
+    sending(1);
+    check(flag(metric::kPcGameOn) == 1, "the next game shows at once");
 }
 
 }  // namespace

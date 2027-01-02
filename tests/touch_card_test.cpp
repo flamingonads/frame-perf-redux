@@ -189,6 +189,12 @@ int main(int argc, char** argv) {
         CHECK(p.pops().size() == 2);
         p.setSource(true, 90, true);  // still streaming, but the helper is gone
         CHECK(p.pops().size() == 1);
+        p.setSource(true, 90);
+        p.update(0, true, graph, pcY, 0.05, w, 10, top);
+        p.update(0, true, graph, pcY, 0.0, w, 11, top);
+        CHECK(p.pops().size() == 2);
+        p.setSource(true, 90, false, false);  // still connected, but the game closed
+        CHECK(p.pops().size() == 1);
         p.setStayOpen(false);
         CHECK(p.pops().size() == (p.hovering() ? 1u : 0u));
     }

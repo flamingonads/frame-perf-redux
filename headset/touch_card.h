@@ -117,7 +117,7 @@ public:
      * Where the benchmark's figures come from, and the frame time the display allows
      * @param noHelper the PC streams, but its helper is not there to send numbers
      */
-    void setSource(bool pcStreaming, double hz, bool noHelper = false);
+    void setSource(bool pcStreaming, double hz, bool noHelper = false, bool game = true);
     /** The PC helper sends its frames, so the benchmark can run while streaming */
     void setPcFrames(bool available) { pcFrames_ = available; }
     /** The run under way, or the one shown, is the PC's */

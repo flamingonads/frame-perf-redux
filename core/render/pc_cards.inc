@@ -8,15 +8,12 @@ constexpr int kPcStatsH =
     static_cast<int>(kPad + kPcTitleH + kOvStripH + kTileGap + kOvStripH + kTileGap + kPcMemH + kPad);
 constexpr int kStreamingH = 70;  // one unit: graph and bar beside the title
 
-bool pcActive(const WidgetContext& ctx) { return pcStreaming(ctx); }
+bool pcActive(const WidgetContext& ctx) { return pcShown(ctx); }
 // The latency can drop out for a while although the stream is fine (SteamVR's numbers fail a check on the PC).
 // While the PC helper keeps sending, the card stays for this long and shows the gap instead of vanishing.
 constexpr double kStreamGapHoldSec = 60;
 double gStreamSeenAt = -1e9;
 bool gStreamShown = false;
-
-/** The PC sends these two only while a game runs there (helpers up to 1.1.3 just the first) */
-bool pcGameRuns(const WidgetContext& ctx) { return pcGame(ctx) || ok(ctx, kPcGameSeconds); }
 
 bool streamRuns(const WidgetContext& ctx) {
     if (!pcGameRuns(ctx)) {  // connected to the PC with nothing running: the stream's figures say nothing
